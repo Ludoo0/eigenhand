@@ -30,3 +30,5 @@ tests/e2e/results/
 tests/e2e/report/
 test-results/
 caddy-root.crt
+backups/
+logs/

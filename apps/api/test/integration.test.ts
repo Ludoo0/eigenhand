@@ -8,6 +8,7 @@ import { createMemoryQueue } from "../src/queue.ts";
 import { provisionAccount } from "../src/services/accounts.ts";
 import * as engine from "../src/services/engine.ts";
 import { createMemoryStorage, createS3Storage, type Storage } from "../src/storage.ts";
+import { grantHandwriting, grantLegal } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -59,6 +60,7 @@ for (const mode of ["memory", "minio"] as const)
           accounts.push(
             (await provisionAccount(db, { id, email: `${id}@test.local`, name: id })).accountId,
           );
+        for (const [i, id] of users.entries()) await grantLegal(db, accounts[i] ?? "", id);
       });
 
       afterAll(async () => {
@@ -91,6 +93,13 @@ for (const mode of ["memory", "minio"] as const)
         const pRes = await call(A, "POST", "/profiles", { displayName: "Test" });
         expect(pRes.status).toBe(201);
         const profile = (await pRes.json()) as { id: string };
+        // AK-ACC-1: ohne Einwilligung keine Probensitzung
+        const noConsent = await call(A, "POST", `/profiles/${profile.id}/sample-sessions`, {
+          templateKey: engine.listTemplates()[0]?.key,
+        });
+        expect(noConsent.status).toBe(422);
+        expect(((await noConsent.json()) as { code: string }).code).toBe("consent.required");
+        await grantHandwriting(db, accounts[0] ?? "", A, profile.id);
 
         const set = engine.listTemplates()[0];
         const tc = set ? engine.templateCells(set)[0] : undefined;

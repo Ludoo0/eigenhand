@@ -15,6 +15,13 @@
       "when": 1795792835142,
       "tag": "0001_last_proemial_gods",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795804838608,
+      "tag": "0002_tense_annihilus",
+      "breakpoints": true
     }
   ]
 }

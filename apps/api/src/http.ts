@@ -16,7 +16,7 @@ export function parseWith<S extends z.ZodType>(schema: S, data: unknown): z.infe
 export async function jsonBody<S extends z.ZodType>(
   c: Context<AppEnv>,
   schema: S,
-  maxBytes = 1_000_000,
+  maxBytes = 2 * 1024 * 1024,
 ): Promise<z.infer<S>> {
   const raw = await c.req.text();
   if (raw.length > maxBytes)

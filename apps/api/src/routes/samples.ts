@@ -19,6 +19,7 @@ import { notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
+import { hasHandwritingConsent } from "../services/consents.ts";
 import * as engine from "../services/engine.ts";
 import { enqueueJob } from "../services/jobs.ts";
 import {
@@ -113,6 +114,14 @@ samplesRoutes.post("/profiles/:id/sample-sessions", async (c) => {
   const { db } = c.get("deps");
   const { accountId } = c.get("ctx");
   await getProfileOr404(db, accountId, id);
+  // AK-ACC-1: ohne Einwilligung zur Probenspeicherung für dieses Profil keine Probensitzung.
+  if (!(await hasHandwritingConsent(db, accountId, id)))
+    throw new ProblemError(
+      422,
+      ProblemCode.consentRequired,
+      "Für dieses Profil fehlt die Einwilligung zur Speicherung der Handschriftproben.",
+      { requiredConsents: ["handwriting_storage"] },
+    );
   const set = engine.getTemplate(body.templateKey);
   if (!set) throw new ProblemError(400, ProblemCode.validationFailed, "Unbekanntes Vorlagen-Set.");
   const [row] = await db

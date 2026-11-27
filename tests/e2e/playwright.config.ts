@@ -13,6 +13,8 @@ export default defineConfig({
   outputDir: "./results",
   reporter: [["list"], ["html", { outputFolder: "./report", open: "never" }]],
   fullyParallel: false,
+  // Flows teilen sich API, Datenbank und Mailpit: seriell (parallele Projekte ließen beforeAll sporadisch scheitern)
+  workers: FLOW ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: `https://localhost:${PORT}`,
@@ -37,14 +39,28 @@ export default defineConfig({
     ...(FLOW
       ? [
           {
-            command: "bun run dev:api",
+            // ohne --watch: Dateiänderungen (parallele Entwicklung) dürfen die API mitten im Test nicht neu starten
+            command: "bun --env-file=.env apps/api/src/index.ts",
             // Better Auth prüft den Origin: muss zum Web-Origin der E2E-Läufe passen
             env: {
               PORT: String(API_PORT),
               APP_ORIGIN: `https://localhost:${PORT}`,
               API_ORIGIN: `https://localhost:${PORT}`,
+              // Rate Limits würden wiederholte Flow-Läufe bremsen (20 Magic Links/h je IP); der gezielte
+              // Rate-Limit-Test läuft mit E2E_RATE_LIMIT=1 (bun run e2e:ratelimit)
+              RATE_LIMIT_ENABLED: process.env.E2E_RATE_LIMIT === "1" ? "true" : "false",
+              TRUST_PROXY: "false",
             },
             url: `http://localhost:${API_PORT}/healthz`,
+            reuseExistingServer: false,
+            timeout: 60_000,
+            cwd: "../..",
+          },
+          // Worker (Jobs: glyphs.build, Export, Datenexport) – im Test-Lauf nötig, hat keinen HTTP-Port
+          {
+            command: "bun --env-file=.env apps/worker/src/index.ts",
+            env: { PORT: "0" },
+            wait: { stdout: /worker started/ },
             reuseExistingServer: false,
             timeout: 60_000,
             cwd: "../..",

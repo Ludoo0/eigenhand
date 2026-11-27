@@ -7,6 +7,7 @@ import { CardSkeletons, EmptyState, ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLibraryBuilding } from "@/features/profiles/building";
+import { HandednessCard } from "@/features/profiles/HandednessField";
 import { type CoverageTile, coverageTiles, percent, recordChars } from "@/features/profiles/paper";
 import { errorMessage } from "@/lib/api";
 import { useDeleteProfile, usePatchProfile, useProfile } from "@/lib/hooks";
@@ -302,6 +303,7 @@ export function ProfileDetailPage() {
           </CardContent>
         </Card>
       </div>
+      <HandednessCard id={id} value={p.handedness} />
     </section>
   );
 }

@@ -1,10 +1,13 @@
 import { MagicLinkBody, paths } from "@gng/api-contract";
 import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { MailCheck, PenLine } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { readPendingInvite } from "@/features/account/logic";
+import { PasskeyLoginButton } from "@/features/account/PasskeyLoginButton";
 import { api, errorMessage } from "@/lib/api";
 
 export function LoginPage() {
@@ -46,6 +49,16 @@ export function LoginPage() {
           Wir schicken dir einen Link per E-Mail. Ein Passwort brauchst du nicht.
         </p>
       </div>
+
+      {readPendingInvite() && (
+        <p
+          role="note"
+          data-testid="login-invite-hint"
+          className="rounded-md bg-accent/10 px-3 py-2 text-small"
+        >
+          Du wurdest eingeladen. Melde dich an, danach kannst du die Einladung annehmen.
+        </p>
+      )}
 
       {sentTo ? (
         <div
@@ -94,6 +107,18 @@ export function LoginPage() {
           </Button>
         </form>
       )}
+
+      {!sentTo && <PasskeyLoginButton />}
+
+      <p className="text-center text-small text-muted">
+        <Link
+          to={"/privacy" as "/"}
+          data-testid="login-privacy"
+          className="underline underline-offset-2"
+        >
+          Datenschutzinfo und Nutzungsregeln
+        </Link>
+      </p>
     </section>
   );
 }

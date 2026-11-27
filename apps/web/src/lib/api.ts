@@ -1,4 +1,6 @@
 import { ProblemCode, type ProblemDetails } from "@gng/api-contract";
+import { notifyApiProblem } from "@/lib/problem-bus";
+import { problemMessage } from "@/lib/problem-messages";
 
 /** Fehler der API. `problem` ist das RFC-9457-Objekt (application/problem+json), falls vorhanden. */
 export class ApiError extends Error {
@@ -71,13 +73,19 @@ export async function api<T = unknown>(path: string, options: ApiOptions<T> = {}
     }
   }
 
-  if (!res.ok) throw new ApiError(res.status, toProblem(json, res.status));
+  if (!res.ok) {
+    const problem = toProblem(json, res.status);
+    notifyApiProblem(problem, res.status);
+    throw new ApiError(res.status, problem);
+  }
   return schema ? schema.parse(json) : (json as T);
 }
 
 /** Klartext für Toasts (Spec 01 §6: keine Fachbegriffe, technische Details separat). */
 export function errorMessage(e: unknown): string {
   if (isApiError(e)) {
+    const specific = problemMessage(e.problem);
+    if (specific) return specific;
     if (e.status === 0) return "Keine Verbindung zum Server. Prüfe dein Netzwerk.";
     if (e.status === 401) return "Bitte melde dich erneut an.";
     if (e.status === 403) return "Dafür fehlt dir die Berechtigung.";

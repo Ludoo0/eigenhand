@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { PageHeader, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AccountSections } from "@/features/account/AccountSections";
 import { api, errorMessage } from "@/lib/api";
 import { qk, useMe, usePatchMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -95,9 +96,7 @@ export function SettingsPage() {
           </CardContent>
         </Card>
 
-        <p className="text-small text-muted">
-          Mitglieder, Datenexport und Löschung folgen in einer späteren Phase.
-        </p>
+        {me.data && <AccountSections role={me.data.role} isAdmin={me.data.isAdmin} />}
       </div>
     </section>
   );

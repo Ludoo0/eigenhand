@@ -6,11 +6,31 @@ export class ProblemError extends Error {
     readonly status: number,
     readonly code: string,
     readonly title: string,
-    readonly extra: { detail?: string; errors?: { path: string; message: string }[] } = {},
+    readonly extra: {
+      detail?: string;
+      errors?: { path: string; message: string }[];
+      retryAfterSeconds?: number;
+      quota?: { resource: QuotaResource; used: number; limit: number };
+      requiredConsents?: string[];
+    } = {},
   ) {
     super(title);
   }
 }
+
+export type QuotaResource = "profiles" | "documents" | "storageBytes" | "members";
+
+/** 422 `quota.exceeded` mit Ressource, Stand und Limit (REQ-API-043). */
+export const quotaExceeded = (
+  resource: QuotaResource,
+  used: number,
+  limit: number,
+  title: string,
+) => new ProblemError(422, ProblemCode.quotaExceeded, title, { quota: { resource, used, limit } });
+
+/** 403 `auth.reauth_required`: frische Anmeldung (≤ 10 min) nötig (REQ-ACC-013). */
+export const reauthRequired = () =>
+  new ProblemError(403, ProblemCode.reauthRequired, "Bitte melde dich für diese Aktion erneut an.");
 
 export const notFound = (what = "Nicht gefunden.") =>
   new ProblemError(404, ProblemCode.notFound, what);

@@ -4,16 +4,46 @@
 	local_certs
 }
 
+# Security-Header (REQ-NFR-023/024) für das Frontend; Quelle der CSP: apps/api/src/security.ts (WEB_CSP).
+# CSP: keine externen Quellen. style-src 'unsafe-inline' wegen Laufzeitstilen (React style-Attribute).
+# HSTS: GNG_HSTS (Standard in docker-compose.yml: max-age=60, damit "localhost" im Browser nicht
+# dauerhaft auf HTTPS festgenagelt wird; mit stabilem Hostnamen auf max-age=31536000; includeSubDomains setzen).
+(security_headers) {
+	header {
+		Strict-Transport-Security "{$GNG_HSTS:max-age=60}"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; font-src 'self' data:; object-src 'none'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+	}
+}
+
 {$GNG_HOSTS:localhost} {
 	encode zstd gzip
 
+	# /metrics ist nur intern (Docker-Netz) erreichbar, nie über Caddy (REQ-NFR-041)
+	@internal path /metrics /metrics/* /readyz
+	handle @internal {
+		respond 404
+	}
+
+	# Die API setzt ihre eigenen Header (CSP default-src 'none'); nur HSTS wird auf den lokalen Wert gesetzt
 	handle /api/* {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GNG_HSTS:max-age=60}"
+		}
 	}
 	handle /healthz {
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GNG_HSTS:max-age=60}"
+		}
 	}
 	handle {
+		import security_headers
 		reverse_proxy web:80
 	}
 }

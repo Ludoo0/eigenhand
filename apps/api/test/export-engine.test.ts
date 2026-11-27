@@ -10,6 +10,7 @@ import { createMemoryQueue } from "../src/queue.ts";
 import { provisionAccount } from "../src/services/accounts.ts";
 import { storeLibrary } from "../src/services/library.ts";
 import { createMemoryStorage } from "../src/storage.ts";
+import { grantLegal } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -41,6 +42,7 @@ describe.skipIf(!url)("Export mit echter Engine und Demo-Bibliothek", () => {
     accountId = (
       await provisionAccount(db, { id: userId, email: `${userId}@test.local`, name: userId })
     ).accountId;
+    await grantLegal(db, accountId, userId);
   });
   afterAll(async () => {
     await db.delete(schema.tenantAccount).where(inArray(schema.tenantAccount.id, [accountId]));

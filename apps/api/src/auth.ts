@@ -1,24 +1,39 @@
+import { passkey } from "@better-auth/passkey";
+import { ACCOUNT_LIMITS } from "@gng/api-contract";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { Db } from "./db/index.ts";
 import { schema } from "./db/index.ts";
 import type { SessionUser } from "./deps.ts";
 import type { Env } from "./env.ts";
-import { appOrigins } from "./env.ts";
+import { appOrigins, secureCookies } from "./env.ts";
 import { isSignupAllowed, provisionAccount } from "./services/accounts.ts";
+import { audit } from "./services/audit.ts";
+
+/** Interner Header, mit dem die API die ermittelte Client-IP an better-auth reicht. */
+export const CLIENT_IP_HEADER = "x-gng-client-ip";
+
+/** Inaktivitäts-Timeout 30 Tage, absolute Laufzeit 90 Tage (REQ-ACC-012). */
+export const SESSION_IDLE_SECONDS = 60 * 60 * 24 * 30;
+export const SESSION_ABSOLUTE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Name des gehärteten Session-Cookies (`__Host-`: Secure, Path=/, ohne Domain). */
+export const SESSION_COOKIE_HOST = "__Host-gng_session";
 
 /**
- * better-auth: Magic Link (Dev: Mailpit), Cookie-Sessions. Kontoanlage über `databaseHooks`:
- * vor dem Anlegen wird die Einladungs-Regel geprüft, danach das Mandantenkonto erzeugt.
- * Passkeys folgen in Phase 4.
+ * better-auth: Magic Link (Dev: Mailpit) und Passkeys (WebAuthn), Cookie-Sessions. Kontoanlage über
+ * `databaseHooks`: vor dem Anlegen wird die Einladungs-Regel geprüft, danach das Mandantenkonto erzeugt.
+ * Anmeldungen deaktivierter Konten werden abgelehnt (REQ-ACC-007).
  */
 export function createAuth(
   db: Db,
   e: Env,
   sendMail: (to: string, subject: string, text: string) => Promise<void>,
 ) {
+  const secure = secureCookies(e);
   return betterAuth({
     baseURL: e.API_ORIGIN,
     secret: e.BETTER_AUTH_SECRET,
@@ -30,10 +45,44 @@ export function createAuth(
         session: schema.session,
         account: schema.authAccount,
         verification: schema.verification,
+        passkey: schema.passkey,
       },
     }),
-    advanced: { database: { generateId: () => crypto.randomUUID() } },
-    session: { expiresIn: 60 * 60 * 24 * 30 },
+    advanced: {
+      // Die Client-IP ermittelt `app.ts` (X-Forwarded-For nur bei TRUST_PROXY, sonst Verbindungsadresse)
+      // und schreibt sie in diesen Header (überschreibt Client-Werte); so gibt es nie einen geteilten Bucket.
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      database: { generateId: () => crypto.randomUUID() },
+      useSecureCookies: secure,
+      defaultCookieAttributes: { httpOnly: true, sameSite: "lax", secure, path: "/" },
+      ...(secure
+        ? {
+            cookies: {
+              session_token: {
+                name: SESSION_COOKIE_HOST,
+                attributes: { httpOnly: true, sameSite: "lax" as const, secure: true, path: "/" },
+              },
+            },
+          }
+        : {}),
+    },
+    session: {
+      expiresIn: SESSION_IDLE_SECONDS,
+      updateAge: 60 * 60 * 24,
+      // Frische Anmeldung (REQ-ACC-013): auch für das Registrieren weiterer Passkeys.
+      freshAge: ACCOUNT_LIMITS.freshAuthMinutes * 60,
+    },
+    rateLimit: {
+      enabled: e.RATE_LIMIT_ENABLED,
+      window: 10,
+      max: 100,
+      customRules: {
+        "/sign-in/magic-link": { window: 3600, max: 20 },
+        "/magic-link/verify": { window: 60, max: 20 },
+        "/passkey/generate-authenticate-options": { window: 60, max: 20 },
+        "/passkey/verify-authentication": { window: 60, max: 20 },
+      },
+    },
     plugins: [
       magicLink({
         expiresIn: 60 * 15,
@@ -44,6 +93,11 @@ export function createAuth(
             `Hier anmelden (15 Minuten gültig, einmal verwendbar):\n\n${url}\n`,
           );
         },
+      }),
+      passkey({
+        rpID: e.PASSKEY_RP_ID,
+        rpName: e.PASSKEY_RP_NAME,
+        origin: appOrigins(e),
       }),
     ],
     databaseHooks: {
@@ -64,6 +118,36 @@ export function createAuth(
           },
         },
       },
+      session: {
+        create: {
+          before: async (session) => {
+            const [blocked] = await db
+              .select({ id: schema.tenantAccount.id })
+              .from(schema.accountMembers)
+              .innerJoin(
+                schema.tenantAccount,
+                eq(schema.tenantAccount.id, schema.accountMembers.accountId),
+              )
+              .where(
+                and(
+                  eq(schema.accountMembers.userId, session.userId),
+                  isNotNull(schema.tenantAccount.disabledAt),
+                ),
+              )
+              .limit(1);
+            if (blocked)
+              throw new APIError("FORBIDDEN", { message: "Dieses Konto ist deaktiviert." });
+          },
+          after: async (session) => {
+            await audit(db, {
+              actorUserId: session.userId,
+              action: "auth.login",
+              subjectType: "session",
+              ip: session.ipAddress ?? undefined,
+            });
+          },
+        },
+      },
     },
   });
 }
@@ -73,5 +157,14 @@ export type Auth = ReturnType<typeof createAuth>;
 export async function sessionFromAuth(auth: Auth, headers: Headers): Promise<SessionUser | null> {
   const s = await auth.api.getSession({ headers });
   if (!s) return null;
-  return { userId: s.user.id, email: s.user.email, name: s.user.name };
+  const authenticatedAt = new Date(s.session.createdAt);
+  // Absolute Laufzeit (REQ-ACC-012): ältere Sessions gelten nicht mehr, auch wenn sie verlängert wurden.
+  if (Date.now() - authenticatedAt.getTime() > SESSION_ABSOLUTE_MS) return null;
+  return {
+    userId: s.user.id,
+    email: s.user.email,
+    name: s.user.name,
+    sessionId: s.session.id,
+    authenticatedAt,
+  };
 }

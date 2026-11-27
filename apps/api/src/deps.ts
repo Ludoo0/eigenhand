@@ -6,7 +6,27 @@ export interface SessionUser {
   userId: string;
   email: string;
   name: string;
+  /** better-auth-Session-ID (für /me/sessions). */
+  sessionId?: string;
+  /** Zeitpunkt der Anmeldung (Session-Erstellung); Grundlage der frischen Authentifizierung. */
+  authenticatedAt?: Date;
 }
+
+/** Laufzeit-Konfiguration der Middleware; Tests setzen nur, was sie brauchen. */
+export interface AppConfig {
+  adminEmails: string[];
+  /** Leer = /metrics deaktiviert. */
+  metricsToken: string;
+  rateLimitEnabled: boolean;
+  trustProxy: boolean;
+}
+
+export const DEFAULT_CONFIG: AppConfig = {
+  adminEmails: [],
+  metricsToken: "",
+  rateLimitEnabled: true,
+  trustProxy: true,
+};
 
 /** Alles, was Routen von außen brauchen. Tests setzen Fakes (Session, Queue, Storage). */
 export interface Deps {
@@ -18,6 +38,7 @@ export interface Deps {
   /** Handler für `/api/auth/*` (better-auth). */
   authHandler?: (req: Request) => Promise<Response>;
   sendMail(to: string, subject: string, text: string): Promise<void>;
+  config?: Partial<AppConfig>;
 }
 
 export interface AuthCtx {
@@ -26,4 +47,6 @@ export interface AuthCtx {
   name: string;
   accountId: string;
   role: "owner" | "member";
+  sessionId?: string;
+  authenticatedAt?: Date;
 }

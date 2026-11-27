@@ -7,6 +7,29 @@ import { and, asc, eq, lt } from "drizzle-orm";
 
 const { exports: ex, documents, pages, profiles } = schema;
 
+const WARNING_CODE: Record<string, string> = {
+  missing_glyph: "missing_glyph",
+  overflow: "overflow",
+  word_too_long: "overflow",
+  unsupported_tex: "math_unsupported",
+  math_unsupported: "math_unsupported",
+  fallback_font: "fallback_font",
+  field_overflow: "field_overflow",
+};
+
+/** Engine-Warnungen als Datensatz-Felder (Spec 06): gedeckelt, Meldung ≤ 300 Zeichen. */
+export function toExportWarnings(
+  warnings: readonly { code: string; message: string }[],
+): { code: string; message: string; pageIndex: number | null }[] {
+  const out: { code: string; message: string; pageIndex: number | null }[] = [];
+  for (const w of warnings) {
+    const code = WARNING_CODE[w.code];
+    if (code) out.push({ code, message: w.message.slice(0, 300), pageIndex: null });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
 export interface ExportJobData {
   exportId: string;
   accountId: string;
@@ -28,31 +51,42 @@ export async function handleExport(
     if (!e) throw new Error(`export ${exportId} nicht gefunden`);
     await db.update(ex).set({ status: "running" }).where(where);
 
-    const [doc] = await db
-      .select()
-      .from(documents)
-      .where(inAccount(documents, accountId, eq(documents.id, e.documentId)));
-    if (!doc) throw new Error("Dokument nicht gefunden");
-    const [profile] = await db
-      .select()
-      .from(profiles)
-      .where(inAccount(profiles, accountId, eq(profiles.id, doc.profileId)));
-    if (!profile) throw new Error("Profil nicht gefunden");
-    const ps = await db
-      .select()
-      .from(pages)
-      .where(inAccount(pages, accountId, eq(pages.documentId, doc.id)))
-      .orderBy(asc(pages.position));
+    // Revisions-Snapshot (bei Alt-Datensätzen ohne Snapshot: aktueller Stand).
+    let snap = e.snapshot;
+    if (!snap) {
+      const [doc] = await db
+        .select()
+        .from(documents)
+        .where(inAccount(documents, accountId, eq(documents.id, e.documentId)));
+      if (!doc) throw new Error("Dokument nicht gefunden");
+      const [profile] = await db
+        .select()
+        .from(profiles)
+        .where(inAccount(profiles, accountId, eq(profiles.id, doc.profileId)));
+      if (!profile) throw new Error("Profil nicht gefunden");
+      const ps = await db
+        .select()
+        .from(pages)
+        .where(inAccount(pages, accountId, eq(pages.documentId, doc.id)))
+        .orderBy(asc(pages.position));
+      snap = {
+        title: doc.title,
+        source: doc.source,
+        pen: doc.pen,
+        renderParams: profile.renderParams,
+        pages: ps.map((p) => ({ format: p.format, background: p.background })),
+      };
+    }
     const library = await loadLibrary(db, accountId, e.libraryId);
 
     const out = await runExport({
       exportId,
-      title: doc.title,
-      source: doc.source,
+      title: snap.title,
+      source: snap.source,
       seed: e.seed,
-      pen: doc.pen,
-      renderParams: profile.renderParams,
-      pages: ps.map((p) => ({ format: p.format, background: p.background })),
+      pen: snap.pen,
+      renderParams: snap.renderParams,
+      pages: snap.pages,
       library,
       requestedFormat: e.requestedFormat,
       goodnotesEnabled: deps.goodnotesEnabled,
@@ -69,6 +103,8 @@ export async function handleExport(
         writerProfile: out.writerProfile,
         storageKey: key,
         sizeBytes: out.bytes.length,
+        warnings: toExportWarnings(out.warnings),
+        overflow: out.overflow.length > 0,
       })
       .where(where);
     return { exportId, warnings: out.warnings.length, overflow: out.overflow.length };

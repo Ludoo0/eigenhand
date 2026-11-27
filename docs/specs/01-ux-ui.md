@@ -206,8 +206,26 @@ Konto (E-Mail, Passkeys), Mitglieder (Phase 4), Datenschutz (Daten exportieren, 
 Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck und Lint geprüft** (nicht im Browser, nicht auf dem iPad, nicht gegen das echte Backend).
 - Rail, Routen, Light/Dark/System, Offline-Banner, Lade-/Leer-/Fehlerzustände, Toasts, Login per Magic Link (`/login`, Rückkehr `/auth/callback`), Profilübersicht und -detail, Editor mit Export-Dialog, Einstellungen (Darstellung, Abmelden).
 - **Abweichungen:**
-  - Onboarding startet direkt beim Profil-Schritt (Intro ist über „Worum geht’s?“ erreichbar). Die Einwilligung ist ein Button statt einer Checkbox. Händigkeit wird nicht abgefragt, da kein API-Feld existiert.
+  - Onboarding startet direkt beim Profil-Schritt (Intro ist über „Worum geht’s?“ erreichbar). Die Einwilligung ist ein Button statt einer Checkbox. Händigkeit wird seit Phase 4 abgefragt.
   - Profil-Detail: Abdeckung kommt von der API nur als Gesamtanteil plus Lücken, daher kein Prozentwert je Set und nur rote/gelbe Kacheln (keine gerenderte Variante 1). Die Stil-Vorschau mit Beispielsatz fehlt noch.
-  - Passkeys, Mitglieder, Datenschutz-Export/-Löschung in den Einstellungen folgen später (Phase 4).
+  - Passkeys, Mitglieder, Datenschutz-Export/-Löschung: siehe „Umsetzungsstand Phase 4“.
   - Papier/Format laufen über `PATCH /documents/:id/pages/:pageId`, weil `PatchDocumentBody` sie nicht kennt (Änderungswunsch an api-contract).
   - Lineaturen L1–L3 sind im Editor deaktiviert, bis `@gng/paper` sie kennt.
+
+## Umsetzungsstand Phase 4 (Frontend, Konto und Einstellungen, 2026-11-27) und Abweichungen
+Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck, Lint und `vite build` geprüft** (nicht im Browser, nicht auf dem iPad, nicht mit einem echten Passkey, nicht gegen die echte API).
+- **Einstellungen** (`/settings`) als Kartenliste: Konto, Darstellung, Passkeys, Angemeldete Geräte, Einwilligungen, Mitglieder (Einladen, Widerrufen, Entfernen, Inhaberschaft übertragen), Kontingente, Deine Daten (Datenexport mit Status-Polling und Download, Kontolöschung mit Karenzzeit, Namensbestätigung und Abbrechen), Verwaltung (nur `Me.isAdmin`: Konten einladen, deaktivieren, aktivieren). Inhaber-Bereiche sind für Mitglieder ausgeblendet (die API prüft unabhängig).
+- **Login:** „Mit Passkey anmelden“ zusätzlich zum Magic Link. Ohne Secure Context oder WebAuthn wird die Schaltfläche (und die Passkey-Verwaltung) ausgeblendet.
+- **Frische Authentifizierung:** `withReauth()` (`src/lib/reauth.ts`) öffnet bei `auth.reauth_required` einen Dialog (Passkey oder Magic Link) und wiederholt die Aktion einmal. Gleichzeitige Anfragen teilen sich einen Dialog.
+- **Fehlermeldungen:** `quota.exceeded` (mit Ressource, Stand, Limit) und `rate_limited` (mit Wartezeit aus `retryAfterSeconds`) sowie `account.disabled`, `invitation.*`, Export-/Löschkonflikte werden im Klartext angezeigt. `consent.required` führt automatisch auf `/consent`.
+- **Einladungslink** `/invitations/<token>`: Der Token wird über die Anmeldung hinweg in `localStorage` gemerkt und nach dem Login wieder angesteuert.
+- **Datenschutzinfo und Nutzungsregeln** (`/privacy`, ohne Anmeldung erreichbar), deutlich als „Entwurf – vom Betreiber zu prüfen“ markiert, verlinkt von Login, Einladung, Einstellungen und Einwilligungsseite.
+- **Händigkeit** (links, rechts, keine Angabe) im Onboarding und auf der Profil-Detailseite.
+- **Smartphone:** Unter 640 px steht die Navigation als untere Leiste, ab 640 px bleibt es die Rail. Der Editor und der Recorder blieben unberührt (Vollflächen-Ansichten ohne Leiste).
+- **Abweichungen:**
+  - Der Admin-Bereich ist eine Karte in den Einstellungen statt einer eigenen Route.
+  - Die Session-Liste zeigt „Angemeldet seit“, denn die API liefert kein „zuletzt aktiv“.
+  - Magic Link als Bestätigung führt den Nutzer weg von der Seite. Die Aktion wird danach nicht automatisch wiederholt, der Dialog weist darauf hin.
+  - Passkeys werden über den better-auth-Client (`addPasskey`, `signIn.passkey`) und dessen Endpunkte `/passkey/list-user-passkeys`, `update-passkey`, `delete-passkey` verwaltet. Die Pfade sind aus den Typen des Pakets abgeleitet und ungetestet.
+  - Die Einwilligungsversion im Onboarding ist weiterhin fest `"1"`; die aktuelle Version aus `GET /account/consents/current` wird nur in Einstellungen und `/consent` verwendet.
+  - Barrierefreiheit (REQ-RMP-045): Labels, Fokusringe, Rollen (radiogroup, progressbar, alert/status) und Trefferflächen ≥ 44 px sind per Code-Durchsicht umgesetzt. axe-core und iPad-Test stehen aus.

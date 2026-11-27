@@ -1,10 +1,10 @@
-import { CreateProfileBody, IdParam, PatchProfileBody, ProblemCode } from "@gng/api-contract";
+import { CreateProfileBody, IdParam, PatchProfileBody } from "@gng/api-contract";
 import { count, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
-import { notFound, ProblemError } from "../errors.ts";
+import { notFound, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
@@ -20,6 +20,7 @@ export const profileOut = (p: typeof profiles.$inferSelect) => ({
   id: p.id,
   displayName: p.displayName,
   gradeLevel: p.gradeLevel,
+  handedness: p.handedness,
   defaultPaper: p.defaultPaper,
   renderParams: p.renderParams,
   activeLibraryId: p.activeLibraryId,
@@ -62,8 +63,7 @@ profilesRoutes.post("/profiles", async (c) => {
     .select({ n: count() })
     .from(profiles)
     .where(inAccount(profiles, accountId));
-  if (acc && n >= acc.q)
-    throw new ProblemError(422, ProblemCode.quotaExceeded, "Profil-Kontingent erreicht.");
+  if (acc && n >= acc.q) throw quotaExceeded("profiles", n, acc.q, "Profil-Kontingent erreicht.");
   const [row] = await db
     .insert(profiles)
     .values({
@@ -71,6 +71,7 @@ profilesRoutes.post("/profiles", async (c) => {
       accountId,
       displayName: body.displayName,
       gradeLevel: body.gradeLevel,
+      handedness: body.handedness,
       defaultPaper: body.defaultPaper,
       renderParams: body.renderParams,
     })
@@ -110,6 +111,7 @@ profilesRoutes.patch("/profiles/:id", async (c) => {
     .set({
       ...(body.displayName !== undefined && { displayName: body.displayName }),
       ...(body.gradeLevel !== undefined && { gradeLevel: body.gradeLevel }),
+      ...(body.handedness !== undefined && { handedness: body.handedness }),
       ...(body.defaultPaper !== undefined && { defaultPaper: body.defaultPaper }),
       ...(body.renderParams !== undefined && {
         renderParams: { ...cur.renderParams, ...body.renderParams },

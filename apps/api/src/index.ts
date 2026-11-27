@@ -1,7 +1,7 @@
 import { createApp } from "./app.ts";
 import { createAuth, sessionFromAuth } from "./auth.ts";
 import { createDb } from "./db/index.ts";
-import { env } from "./env.ts";
+import { adminEmails, env } from "./env.ts";
 import { createMailer } from "./mailer.ts";
 import { createPgBossQueue } from "./queue.ts";
 import { createS3Storage } from "./storage.ts";
@@ -9,7 +9,12 @@ import { createS3Storage } from "./storage.ts";
 const db = createDb(env.DATABASE_URL);
 const sendMail = createMailer(env);
 const auth = createAuth(db, env, sendMail);
-const queue = await createPgBossQueue(env.DATABASE_URL, ["export", "glyphs.build"]);
+const queue = await createPgBossQueue(env.DATABASE_URL, [
+  "export",
+  "glyphs.build",
+  "account.export",
+  "profile.purge_samples",
+]);
 
 const app = createApp({
   db,
@@ -23,6 +28,12 @@ const app = createApp({
   getSession: (headers) => sessionFromAuth(auth, headers),
   authHandler: (req) => auth.handler(req),
   sendMail,
+  config: {
+    adminEmails: adminEmails(env),
+    metricsToken: env.METRICS_TOKEN,
+    rateLimitEnabled: env.RATE_LIMIT_ENABLED,
+    trustProxy: env.TRUST_PROXY,
+  },
 });
 
 // Bun startet den Default-Export automatisch als Server.

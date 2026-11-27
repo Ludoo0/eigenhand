@@ -58,6 +58,25 @@ So wurde Phase 1 umgesetzt. Eine neue Sitzung, die weiterarbeiten soll, folgt di
 - **Asynchrone Jobs:** `glyphs.build` läuft im Worker. Die UI zeigt `library-building-banner`, E2E pollt den Job.
 - **Agent-Berichte:** Ein Lead kann nur einen Abschlussbericht schicken. Folgeaufträge gehen per `SendMessage`, die Antwort ausdrücklich per `SendMessage` anfordern.
 
+### Ergänzt in Phase 2/4 (parallel in Worktrees)
+- **Worktrees:**
+  - Die Shell eines Agenten startet immer im Haupt-Repo. Jeder Befehl braucht deshalb ein `cd <worktree> && …`, jeder Write und Edit absolute Pfade.
+  - Jeder Worktree hat eine eigene `.env` (gitignored, nicht automatisch dabei) und ein eigenes `bun install --frozen-lockfile`.
+- **Migrationen:**
+  - `db:migrate`/drizzle-kit kann die Standard-DB `gng` treffen. In Phase 4 ist Migration 0002 so auch auf `gng` gelandet. Sie war additiv, die Daten blieben erhalten.
+  - Immer `DATABASE_URL` explizit setzen.
+  - Eine bereits angewendete Migration nie neu generieren.
+- **E2E parallel:**
+  - Es gibt nur ein Portpaar (5180/3100), und die Config nutzt `reuseExistingServer`. Deshalb gilt eine Sperre: `mkdir ../gng-wt/.e2e-lock` vor dem Lauf, `rmdir` danach.
+  - Die E2E-API läuft ohne `--watch`.
+  - Ein laufender Docker-Worker auf derselben DB beantwortet sonst unbemerkt Jobs mit altem Code.
+- **Docker:**
+  - `compose up` ohne `--no-deps` erstellt nach dem Pinning oder einer Env-Änderung auch die geteilten Container neu.
+  - Im Alpine-Container ist `localhost` die Adresse `::1`, Caddy-Admin bindet aber an 127.0.0.1.
+- **HSTS auf `localhost`** gilt im Browser für alle Ports. Lokal deshalb nur ein kurzes `max-age`.
+- **better-auth Rate Limit** braucht eine konfigurierte Client-IP (`advanced.ipAddress`), sonst gibt es einen gemeinsamen Bucket pro Pfad für alle Clients.
+- **TeX-Strings** (`\frac`) nie über Bash-Heredocs schreiben: `\f` wird dort zum Seitenvorschub.
+
 ## 6. iPad-Testumgebung (Inhaber)
 - Docker Desktop muss laufen. Dann `bun run infra:up` (postgres, minio, mailpit), `bun run db:migrate` und `bun run dev`.
 - **iPad:** `https://<LAN-IP>:5173` (Zertifikatswarnung bestätigen, Windows-Firewall TCP 5173). **Magic Link:** Mailpit auf dem PC `http://localhost:8025`.

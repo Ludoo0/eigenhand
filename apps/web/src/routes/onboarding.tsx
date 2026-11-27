@@ -1,4 +1,4 @@
-import { type ConsentBody, paths } from "@gng/api-contract";
+import { type ConsentBody, type Handedness, paths } from "@gng/api-contract";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Check, PenLine, Type } from "lucide-react";
@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { HandednessField } from "@/features/profiles/HandednessField";
 import { defaultPaperForGrade } from "@/features/profiles/paper";
 import { api, errorMessage } from "@/lib/api";
 import { useCreateProfile } from "@/lib/hooks";
@@ -21,6 +22,7 @@ export function OnboardingPage() {
   const [step, setStep] = useState(1);
   const [name, setName] = useState("");
   const [grade, setGrade] = useState("");
+  const [handedness, setHandedness] = useState<Handedness | null>(null);
 
   const consentMutation = useMutation({
     mutationFn: (body: ConsentBody) => api(paths.account.consents, { method: "POST", body }),
@@ -32,6 +34,7 @@ export function OnboardingPage() {
       const profile = await createProfile.mutateAsync({
         displayName: name.trim(),
         gradeLevel,
+        handedness,
         defaultPaper: defaultPaperForGrade(gradeLevel),
       });
       await consentMutation.mutateAsync({
@@ -122,6 +125,12 @@ export function OnboardingPage() {
               onChange={(e) => setGrade(e.target.value)}
             />
             <p className="text-small text-muted">Daraus wählen wir die passende Lineatur.</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span id="profile-handedness-label" className="text-small font-medium">
+              Händigkeit (optional)
+            </span>
+            <HandednessField value={handedness} onChange={setHandedness} />
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={() => setStep(0)}>
