@@ -2,6 +2,14 @@ import { createDb } from "@gng/api/db";
 import { createS3Storage } from "@gng/api/storage";
 import { startBoss } from "./boss.ts";
 import { parseEnv } from "./env.ts";
+import {
+  type AccountExportData,
+  handleAccountExport,
+  handleProfilePurge,
+  handlePurgeExpiredAccounts,
+  handleRetention,
+  type ProfilePurgeData,
+} from "./handlers/account.ts";
 import { cleanupExports, type ExportJobData, handleExport } from "./handlers/export.ts";
 import { type GlyphsBuildData, handleGlyphsBuild } from "./handlers/glyphs.ts";
 import { ALL_JOBS, JOB } from "./jobs.ts";
@@ -35,6 +43,25 @@ async function main(): Promise<void> {
     log("cleanup.exports", { removed: await cleanupExports({ db, storage }) });
   });
   await boss.schedule(JOB.cleanupExports, "17 3 * * *");
+
+  await boss.work<AccountExportData>(JOB.accountExport, async ([job]) => {
+    if (!job) return;
+    log("account.export start", { jobId: job.id });
+    return handleAccountExport({ db, storage }, job.data);
+  });
+  await boss.work<ProfilePurgeData>(JOB.profilePurgeSamples, async ([job]) => {
+    if (!job) return;
+    log("profile.purge_samples start", { jobId: job.id });
+    return handleProfilePurge({ db, storage }, job.data);
+  });
+  await boss.work(JOB.accountPurgeExpired, async () => {
+    log("account.purge_expired", { purged: await handlePurgeExpiredAccounts({ db, storage }) });
+  });
+  await boss.schedule(JOB.accountPurgeExpired, "7 * * * *");
+  await boss.work(JOB.cleanupRetention, async () => {
+    log("cleanup.retention", { ...(await handleRetention({ db, storage })) });
+  });
+  await boss.schedule(JOB.cleanupRetention, "41 3 * * *");
 
   log("worker started", { queues: ALL_JOBS });
   const stop = async () => {

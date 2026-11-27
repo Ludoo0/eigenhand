@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
-import { notFound, ProblemError } from "../errors.ts";
+import { notFound, ProblemError, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params, query } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
@@ -160,7 +160,7 @@ documentsRoutes.post("/documents", async (c) => {
     .from(documents)
     .where(inAccount(documents, accountId));
   if (n >= DOCUMENT_QUOTA)
-    throw new ProblemError(422, ProblemCode.quotaExceeded, "Dokument-Kontingent erreicht.");
+    throw quotaExceeded("documents", n, DOCUMENT_QUOTA, "Dokument-Kontingent erreicht.");
   const id = newId();
   const doc = await db.transaction(async (tx) => {
     const [d] = await tx

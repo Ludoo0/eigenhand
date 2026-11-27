@@ -6,6 +6,9 @@ export const JOB = {
   glyphsBuild: "glyphs.build",
   accountExport: "account.export",
   accountDelete: "account.delete",
+  accountPurgeExpired: "account.purge_expired",
+  profilePurgeSamples: "profile.purge_samples",
+  cleanupRetention: "cleanup.retention",
   cleanupExports: "cleanup.exports",
   cleanupLibraries: "cleanup.libraries",
 } as const;

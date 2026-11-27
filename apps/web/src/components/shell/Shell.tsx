@@ -3,6 +3,7 @@ import { FileText, Settings, Users, WifiOff } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
+import { AccountHost } from "@/features/account/AccountHost";
 import { useMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -14,7 +15,7 @@ const NAV_ITEMS = [
 ] as const;
 
 /** Öffentliche Pfade, die ohne Anmeldung erreichbar sind. */
-const PUBLIC_PATHS = ["/login", "/auth/callback"];
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/privacy"];
 
 /** Fokussierte Vollflächen-Ansichten ohne Rail. */
 export function isFocusedPath(pathname: string): boolean {
@@ -89,7 +90,7 @@ export function Shell(): React.JSX.Element {
       {!focused && signedIn && (
         <nav
           aria-label="Hauptnavigation"
-          className="sticky top-0 flex h-dvh w-16 shrink-0 flex-col items-center gap-2 border-r border-border bg-surface py-3 pl-[env(safe-area-inset-left)]"
+          className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:sticky sm:inset-x-auto sm:top-0 sm:h-dvh sm:w-16 sm:shrink-0 sm:flex-col sm:justify-start sm:gap-2 sm:border-t-0 sm:border-r sm:py-3 sm:pb-0 sm:pl-[env(safe-area-inset-left)]"
         >
           {NAV_ITEMS.map(({ to, label, icon: Icon, testId }) => (
             <Link
@@ -110,7 +111,8 @@ export function Shell(): React.JSX.Element {
           ))}
         </nav>
       )}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className={cn("flex min-w-0 flex-1 flex-col", !focused && signedIn && "pb-20 sm:pb-0")}>
+        <AccountHost />
         {!online && (
           <div
             role="status"

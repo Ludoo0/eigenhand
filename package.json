@@ -23,10 +23,16 @@
     "gn:dump": "bun packages/goodnotes/scripts/dump.ts",
     "spike:goodnotes": "bun packages/goodnotes/scripts/spike.ts",
     "dev:stop": "powershell -NoProfile -File infra/stop-dev.ps1",
+    "backup": "bun --env-file=.env infra/scripts/backup.ts",
+    "restore": "bun --env-file=.env infra/scripts/restore.ts",
+    "restore:test": "bun --env-file=.env infra/scripts/restore.ts --test",
+    "monitor": "bun --env-file=.env infra/scripts/monitor.ts",
     "infra:up": "docker compose -f infra/docker-compose.yml --env-file .env up -d postgres minio minio-init mailpit",
     "infra:down": "docker compose -f infra/docker-compose.yml --env-file .env --profile app down",
     "stack:up": "docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build",
-    "e2e:flow": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts phase1-flow"
+    "e2e:flow": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts phase1-flow",
+    "e2e:phase4": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts phase4-flow",
+    "e2e:ratelimit": "E2E_FLOW=1 E2E_RATE_LIMIT=1 playwright test -c tests/e2e/playwright.config.ts phase4-flow -g Rate-Limit"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

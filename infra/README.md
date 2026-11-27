@@ -33,3 +33,19 @@ Beide Varianten nutzen eigene Zertifikate (Caddy: interne CA, Vite: selbstsignie
 ## Hinweise
 - MinIO-Image: `bitnamilegacy/minio` (die offiziellen Images sind nicht mehr abrufbar); Bun ist auf 1.4.4 gepinnt.
 - Ports sind nur an 127.0.0.1 gebunden (Postgres, MinIO, Mailpit); nach außen sind nur Caddy (80/443) bzw. Vite offen.
+
+## Backup, Restore, Monitoring (lokal)
+Voraussetzung: `infra:up` läuft (Container `postgres`, `minio`). Alles nutzt nur die Docker CLI und `.env`.
+- **Backup:** `bun run backup` erzeugt `BACKUP_DIR/<Zeitstempel>/{db.dump, minio.tar, manifest.json}` (pg_dump -Fc, MinIO-Spiegel per `mc` im Container). Ist `BACKUP_PASSPHRASE` gesetzt, werden die Dateien AES-256-GCM-verschlüsselt (`*.enc`); sonst Warnung und Klartext. Ältere Backups als `BACKUP_RETENTION_DAYS` werden gelöscht. Status in `last-backup.json`. Passphrase separat sichern.
+- **Restore-Test:** `bun run restore:test [Ordner|latest]` prüft SHA-256, stellt in die Wegwerf-DB `gng_restore_test` und den Bucket `gng-restore-test` wieder her, vergleicht Zeilen-/Objektzahlen mit dem Manifest und räumt auf. Exit 1 bei Abweichung.
+- **Echte Wiederherstellung:** `bun run restore -- latest --db <neue-db> [--bucket <name>]` (nur in neue DB; geschützt: Quell-DB, `gng`, `postgres`).
+- **Zeitplan:** `powershell -NoProfile -File infra/schedule.ps1` (Backup täglich 03:00, Monitor alle 15 min; `-Remove` entfernt).
+- **Monitoring:** `bun run monitor` prüft `/healthz`, `/readyz`, `/metrics` (braucht `METRICS_TOKEN`; Standard-URL `http://localhost:3001` = API-Container, `MONITOR_API_URL` für die Dev-API), Fallback-Rate des .goodnotes-Exports (Schwelle 5 % im 60-min-Fenster), Docker-Healthstatus und Backup-Alter. Log: `logs/monitor.log`, Exit 1 bei Alarm.
+- **Header/HSTS:** Caddy setzt CSP und Security-Header fürs Frontend; `GNG_HSTS` lokal `max-age=60`, mit stabilem Hostnamen `max-age=31536000; includeSubDomains`. `/metrics` und `/readyz` sind über Caddy gesperrt (404).
+- **Images** sind per Digest gepinnt (Kommentar nennt die Version). Ein Update ändert Digest und Kommentar bewusst. Achtung: Die erste `infra:up` nach dem Pinning erstellt die Container neu (Daten bleiben in den Volumes).
+
+## E2E-Flows (lokal)
+- `bun run e2e` (Smoke, auch in CI), `bun run e2e:flow` (Phase 1), `bun run e2e:phase4` (Einladung, Mitglied, Datenexport, Löschung beantragen/abbrechen, Passkey nur Chromium, API-Header), `bun run e2e:ratelimit` (Rate Limit, schaltet Limits ein).
+- Voraussetzung: `bun run infra:up`, migrierte DB (`DATABASE_URL` in `.env`), kein laufender gng-api-/gng-worker-Container auf derselben DB. Die Playwright-Konfiguration startet API (:3100) und Worker selbst, ohne `--watch`, mit `RATE_LIMIT_ENABLED=false` (außer `e2e:ratelimit`), und führt die Flows seriell aus.
+- Parallele Läufe mehrerer Worktrees: Sperre `mkdir <repo>/../.e2e-lock` (Ports 5180/3100).
+- App-Container neben der Dev-Umgebung testen: nur eigene Dienste starten, z. B. `docker compose ... --profile app up -d --no-deps api worker web caddy`, damit postgres/minio/mailpit nicht neu erstellt werden.

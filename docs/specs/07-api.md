@@ -256,3 +256,18 @@ Vertrag in `packages/api-contract` (Schemas, `endpoints`-Tabelle, `paths`, Tests
 - **Export:** `warnings[]` (`ExportWarning { code, message, pageIndex }`), `overflow`, `documentRevision` (Stand des Dokuments beim Export; zusammen mit `libraryId` und `seed` reproduzierbar). Alle mit Defaults, Alt-Datensätze bleiben gültig.
 - **Jobarten:** `account.purge_expired`, `profile.purge_samples` ergänzt (Karenzzeit-Löschung, Widerruf `handwriting_storage`).
 - **Offen:** Rücknahme der Löschung per Link in der Bestätigungsmail (REQ-ACC-041) ist als Endpunkt noch nicht spezifiziert; bis dahin nur `DELETE /account/deletion`.
+
+## 12. Umsetzungsstand und Abweichungen Phase 4 (Backend, 2026-11-27)
+
+- **Umgesetzt:** alle Wave-0-Endpunkte (Sessions, Mitglieder, Einladungen, Consents/current, Datenexport, Löschung, Admin), Passkeys über `@better-auth/passkey` (`/api/auth/passkey/*`: `generate-register-options`, `verify-registration`, `generate-authenticate-options`, `verify-authentication`, `list-user-passkeys`, `update-passkey`, `delete-passkey`), `/healthz`, `/readyz`, `/metrics` (Prometheus-Text, `Authorization: Bearer METRICS_TOKEN`, ohne Token 404; Kennzahl `gng_export_fallback_ratio`).
+- **Rate Limits:** In-Memory je Instanz (`apps/api/src/ratelimit.ts`): Magic Link 5/h je E-Mail und 20/h je IP (Route `/api/auth/sign-in/magic-link`), Exporte 60/h je Konto, allgemein 600/min je Session-Cookie. 429 `rate_limited` mit `Retry-After` und `retryAfterSeconds`. better-auth begrenzt die übrigen Auth-Routen selbst. Die Regel `uploadsPerAccount` ist als `rateLimitPerAccount(RATE_LIMITS.uploadsPerAccount)` bereit, wird aber erst mit den Arbeitsblatt-Uploads (Phase 3) angewendet.
+- **Kontingente:** Profile (Spalte `quota_profiles`), Dokumente (`QUOTA_DEFAULTS.documents` = 2000, vorher 500), Speicher (Exporte + Datenexporte, geprüft beim Export), Mitglieder (inkl. offener Einladungen, max. 4). `quota.exceeded` trägt `quota { resource, used, limit }`.
+- **Body-Limit:** JSON ≤ 2 MB (hono `bodyLimit` für `application/json`); andere Medientypen prüfen die Routen selbst.
+- **Security-Header:** Hono `secure-headers` mit API-CSP (`default-src 'none'`); `WEB_CSP` (apps/api/src/security.ts) ist die Vorlage für Caddy.
+- **Abweichungen vom Vertrag:**
+  - `GET /account/consents/current` und `POST /account/consents` sind nur für den Owner (member → 403 `auth.forbidden`); Nutzungsbedingungen/Datenschutz bestätigt der Owner für das ganze Konto. Mitglieder erhalten bis dahin `consent.required`.
+  - Neue Einwilligungs-Versionen: `CONSENT_DEFS` in `services/consents.ts` (alle aktuell "1").
+  - `consent.required` (422) auch bei `POST /profiles/:id/sample-sessions` ohne `handwriting_storage` für das Profil (AK-ACC-1).
+  - Frische Authentifizierung = Session-Erstellung (`session.createdAt`) ≤ 10 min; jeder Login (Magic Link, Passkey) setzt sie neu. `session.freshAge` ist ebenfalls 10 min (betrifft das Registrieren weiterer Passkeys).
+  - Datenexport-Status `expired`, sobald der 24-h-Link abgelaufen ist (Datei bleibt bis 7 Tage).
+  - Export: `warnings`/`overflow`/`documentRevision` als Felder; der Worker rendert den bei der Anforderung gespeicherten Snapshot (`exports.snapshot`).

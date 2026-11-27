@@ -29,6 +29,22 @@ const EnvSchema = z.object({
   /** Kill-Switch (REQ-EXP-051): false erzwingt den PDF-Fallback. */
   GOODNOTES_EXPORT_ENABLED: bool(true),
   EXPORT_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  /** WebAuthn Relying Party: Domain ohne Schema/Port (Passkeys sind daran gebunden). */
+  PASSKEY_RP_ID: z.string().default("localhost"),
+  PASSKEY_RP_NAME: z.string().default("Handschrift → GoodNotes"),
+  /** Bearer-Token für /metrics; leer = Endpunkt deaktiviert (404). */
+  METRICS_TOKEN: z.string().default(""),
+  /** `__Host-`-Session-Cookie mit Secure (REQ-ACC-012). Leer = automatisch, wenn API_ORIGIN mit https beginnt. */
+  SECURE_COOKIES: z
+    .string()
+    .optional()
+    .transform((v) =>
+      v === undefined || v === "" ? undefined : !["false", "0", "no"].includes(v),
+    ),
+  /** Rate Limits (REQ-API-040) an/aus, nur für Tests und Lasttests abschaltbar. */
+  RATE_LIMIT_ENABLED: bool(true),
+  /** Client-IP aus `X-Forwarded-For` lesen (hinter Caddy true). */
+  TRUST_PROXY: bool(true),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -46,6 +62,9 @@ export const env: Env = new Proxy({} as Env, {
     return cached[prop as keyof Env];
   },
 });
+
+export const secureCookies = (e: Pick<Env, "SECURE_COOKIES" | "API_ORIGIN">): boolean =>
+  e.SECURE_COOKIES ?? e.API_ORIGIN.startsWith("https://");
 
 export const adminEmails = (e: Pick<Env, "ADMIN_EMAILS">): string[] =>
   e.ADMIN_EMAILS.split(",")

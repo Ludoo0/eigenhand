@@ -387,3 +387,13 @@ export const GlyphLibrary = z.object({
 ## Umsetzungsstand Wave 0 (Phase 2/4)
 
 Der Vertrag (`packages/api-contract`) erwartet für die Tracks folgende Schema-Erweiterungen (noch nicht migriert): `profiles.handedness` (text null, `left|right`), `exports.warnings` (jsonb, Default `[]`), `exports.overflow` (bool), `exports.document_revision` (int null), `invitations.kind` (`member|account`), `accounts.disabled_at` (timestamptz null), `accounts.quota_documents`/`quota_members` falls konfigurierbar. Sessions und Passkeys liegen in den better-auth-Tabellen (`session`, `passkey`).
+
+## Umsetzungsstand und Abweichungen Phase 4 (2026-11-27)
+
+Migration `apps/api/drizzle/0002_tense_annihilus.sql` (nur additiv):
+- `profiles.handedness` (`left`/`right`, null).
+- `accounts.disabled_at` (Admin-Sperre).
+- `invitations.kind` (`member`/`account`), `invitations.invited_by_user_id`, `invitations.account_id` jetzt nullable (Konto-Einladungen).
+- `exports.warnings` (jsonb), `exports.overflow`, `exports.document_revision`, `exports.snapshot` (jsonb: Titel, Quelltext, Stift, Render-Parameter, Seiten).
+- neue Tabelle `data_exports` (Status, `storage_key`, `download_expires_at`, `delete_at`), Mandantenfilter über `account_id`, CASCADE.
+Einwilligungen bleiben in `consents`; Versionen stehen im Code (`services/consents.ts`).

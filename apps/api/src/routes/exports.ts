@@ -1,16 +1,25 @@
-import { CreateExportBody, IdParam, ProblemCode } from "@gng/api-contract";
-import { eq } from "drizzle-orm";
+import {
+  CreateExportBody,
+  type ExportWarning,
+  IdParam,
+  ProblemCode,
+  RATE_LIMITS,
+} from "@gng/api-contract";
+import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
+import type { ExportSnapshot } from "../db/schema.ts";
 import { env } from "../env.ts";
-import { notFound, ProblemError } from "../errors.ts";
+import { notFound, ProblemError, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
+import { rateLimitPerAccount } from "../middleware/rate-limit.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
 import { enqueueJob } from "../services/jobs.ts";
 import { getDocumentOr404 } from "./documents.ts";
+import { storageUsed } from "./me.ts";
 import { getProfileOr404 } from "./profiles.ts";
 
 const { exports: exportsTable, documents } = schema;
@@ -25,6 +34,13 @@ export const exportOut = (e: typeof exportsTable.$inferSelect) => ({
   requestedFormat: e.requestedFormat,
   format: e.format as "goodnotes" | "pdf" | null,
   fallbackReason: e.fallbackReason,
+  warnings: e.warnings.map((w) => ({
+    code: w.code as ExportWarning["code"],
+    message: w.message,
+    pageIndex: w.pageIndex,
+  })),
+  overflow: e.overflow,
+  documentRevision: e.documentRevision,
   libraryId: e.libraryId,
   seed: e.seed,
   sizeBytes: e.sizeBytes,
@@ -35,51 +51,80 @@ export const exportOut = (e: typeof exportsTable.$inferSelect) => ({
 });
 
 /** Export starten: Datensatz + Job; der Worker rendert neu (gleicher Seed und Bibliothek, ADR-0008). */
-exportsRoutes.post("/documents/:id/exports", async (c) => {
-  const { id } = params(c, IdParam);
-  const body = await jsonBody(c, CreateExportBody);
-  const deps = c.get("deps");
-  const { accountId } = c.get("ctx");
-  const doc = await getDocumentOr404(deps.db, accountId, id);
-  const profile = await getProfileOr404(deps.db, accountId, doc.profileId);
-  if (!profile.activeLibraryId)
-    throw new ProblemError(
-      422,
-      ProblemCode.exportNoGlyphs,
-      "Das Profil hat noch keine Glyphenbibliothek.",
-    );
+exportsRoutes.post(
+  "/documents/:id/exports",
+  rateLimitPerAccount(RATE_LIMITS.exportsPerAccount),
+  async (c) => {
+    const { id } = params(c, IdParam);
+    const body = await jsonBody(c, CreateExportBody);
+    const deps = c.get("deps");
+    const { accountId } = c.get("ctx");
+    const doc = await getDocumentOr404(deps.db, accountId, id);
+    const profile = await getProfileOr404(deps.db, accountId, doc.profileId);
+    if (!profile.activeLibraryId)
+      throw new ProblemError(
+        422,
+        ProblemCode.exportNoGlyphs,
+        "Das Profil hat noch keine Glyphenbibliothek.",
+      );
 
-  const exportId = newId();
-  const [row] = await deps.db
-    .insert(exportsTable)
-    .values({
-      id: exportId,
+    // Kontingent Speicher (REQ-API-043)
+    const [acc] = await deps.db
+      .select({ q: schema.tenantAccount.quotaStorageBytes })
+      .from(schema.tenantAccount)
+      .where(eq(schema.tenantAccount.id, accountId));
+    const used = await storageUsed(deps.db, accountId);
+    if (acc && used >= acc.q)
+      throw quotaExceeded("storageBytes", used, acc.q, "Speicher-Kontingent erreicht.");
+
+    // Revisions-Snapshot: der Export rendert genau diesen Stand, nicht spätere Änderungen.
+    const pageRows = await deps.db
+      .select()
+      .from(schema.pages)
+      .where(inAccount(schema.pages, accountId, eq(schema.pages.documentId, id)))
+      .orderBy(asc(schema.pages.position));
+    const snapshot: ExportSnapshot = {
+      title: doc.title,
+      source: doc.source,
+      pen: doc.pen,
+      renderParams: profile.renderParams,
+      pages: pageRows.map((p) => ({ format: p.format, background: p.background })),
+    };
+
+    const exportId = newId();
+    const [row] = await deps.db
+      .insert(exportsTable)
+      .values({
+        documentRevision: doc.revision,
+        snapshot,
+        id: exportId,
+        accountId,
+        documentId: id,
+        requestedFormat: body.format,
+        libraryId: profile.activeLibraryId,
+        seed: doc.seed,
+        expiresAt: new Date(Date.now() + env.EXPORT_TTL_DAYS * 86_400_000),
+      })
+      .returning();
+    if (!row) throw new Error("insert failed");
+    await deps.db
+      .update(documents)
+      .set({ libraryId: profile.activeLibraryId })
+      .where(inAccount(documents, accountId, eq(documents.id, id)));
+    const job = await enqueueJob(deps, {
       accountId,
-      documentId: id,
-      requestedFormat: body.format,
-      libraryId: profile.activeLibraryId,
-      seed: doc.seed,
-      expiresAt: new Date(Date.now() + env.EXPORT_TTL_DAYS * 86_400_000),
-    })
-    .returning();
-  if (!row) throw new Error("insert failed");
-  await deps.db
-    .update(documents)
-    .set({ libraryId: profile.activeLibraryId })
-    .where(inAccount(documents, accountId, eq(documents.id, id)));
-  const job = await enqueueJob(deps, {
-    accountId,
-    kind: "export",
-    subjectType: "export",
-    subjectId: exportId,
-    data: { exportId },
-  });
-  await deps.db
-    .update(exportsTable)
-    .set({ jobId: job.id })
-    .where(inAccount(exportsTable, accountId, eq(exportsTable.id, exportId)));
-  return c.json({ export: exportOut({ ...row, jobId: job.id }), job }, 202);
-});
+      kind: "export",
+      subjectType: "export",
+      subjectId: exportId,
+      data: { exportId },
+    });
+    await deps.db
+      .update(exportsTable)
+      .set({ jobId: job.id })
+      .where(inAccount(exportsTable, accountId, eq(exportsTable.id, exportId)));
+    return c.json({ export: exportOut({ ...row, jobId: job.id }), job }, 202);
+  },
+);
 
 async function getExportOr404(deps: AppEnv["Variables"]["deps"], accountId: string, id: string) {
   const [e] = await deps.db

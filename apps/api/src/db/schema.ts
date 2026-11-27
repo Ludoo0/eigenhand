@@ -144,6 +144,8 @@ export const tenantAccount = pgTable(
       .notNull()
       .default(2 * 1024 * 1024 * 1024),
     deletionRequestedAt: ts("deletion_requested_at"),
+    /** Konto vom Instanz-Admin deaktiviert (Anmeldung gesperrt, Spec 09 REQ-ACC-007). */
+    disabledAt: ts("disabled_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -172,9 +174,11 @@ export const invitations = pgTable(
   "invitations",
   {
     id: uuid("id").primaryKey(),
-    accountId: uuid("account_id")
-      .notNull()
-      .references(() => tenantAccount.id, { onDelete: "cascade" }),
+    /** null bei Konto-Einladungen (kind = account): das Konto entsteht erst bei der Annahme. */
+    accountId: uuid("account_id").references(() => tenantAccount.id, { onDelete: "cascade" }),
+    /** member: Owner lädt ins Konto ein; account: Instanz-Admin lädt für ein neues Konto ein. */
+    kind: text("kind").$type<"member" | "account">().notNull().default("member"),
+    invitedByUserId: text("invited_by_user_id"),
     email: text("email").notNull(), // citext in der Spec
     tokenHash: text("token_hash").notNull(),
     role: text("role").$type<"member">().notNull().default("member"),
@@ -208,6 +212,7 @@ export const profiles = pgTable(
       .references(() => tenantAccount.id, { onDelete: "cascade" }),
     displayName: text("display_name").notNull(),
     gradeLevel: smallint("grade_level"),
+    handedness: text("handedness").$type<"left" | "right">(),
     defaultPaper: jsonb("default_paper").$type<PaperSpec>().notNull(),
     renderParams: jsonb("render_params").$type<RenderParams>().notNull(),
     // FK auf glyph_libraries ist zirkulär; wird in der Migration als ON DELETE SET NULL ergänzt.
@@ -495,6 +500,16 @@ export const worksheetFields = pgTable(
 // 2.4 Exporte, Jobs, Audit
 // ---------------------------------------------------------------------------
 
+export type ExportWarningRow = { code: string; message: string; pageIndex: number | null };
+
+export type ExportSnapshot = {
+  title: string;
+  source: string;
+  pen: PenSpecRow;
+  renderParams: RenderParams;
+  pages: { format: PageFormat; background: PageBackground }[];
+};
+
 export const exports = pgTable(
   "exports",
   {
@@ -520,6 +535,13 @@ export const exports = pgTable(
       .notNull()
       .default("queued"),
     jobId: uuid("job_id"),
+    /** Nicht fatale Hinweise der Engine (Spec 06), als ExportWarning[]. */
+    warnings: jsonb("warnings").$type<ExportWarningRow[]>().notNull().default([]),
+    overflow: boolean("overflow").notNull().default(false),
+    /** Dokument-Revision zum Zeitpunkt der Anforderung. */
+    documentRevision: integer("document_revision"),
+    /** Fester Stand des Dokuments (Quelltext, Stift, Seiten, Render-Parameter); der Worker rendert diesen Stand. */
+    snapshot: jsonb("snapshot").$type<ExportSnapshot>(),
     expiresAt: ts("expires_at").notNull(),
     createdAt: createdAt(),
   },
@@ -528,6 +550,29 @@ export const exports = pgTable(
     index("exports_expires_ready_idx").on(t.expiresAt).where(sql`${t.status} = 'ready'`),
     index("exports_document_id_idx").on(t.documentId),
   ],
+);
+
+/** Datenexport nach Art. 15/20 (Spec 09 REQ-ACC-040): ZIP in MinIO, 24 h Download, 7 Tage Aufbewahrung. */
+export const dataExports = pgTable(
+  "data_exports",
+  {
+    id: uuid("id").primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => tenantAccount.id, { onDelete: "cascade" }),
+    requestedByUserId: text("requested_by_user_id").notNull(),
+    status: text("status")
+      .$type<"queued" | "running" | "ready" | "failed" | "expired">()
+      .notNull()
+      .default("queued"),
+    jobId: uuid("job_id"),
+    storageKey: text("storage_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    downloadExpiresAt: ts("download_expires_at"),
+    deleteAt: ts("delete_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("data_exports_account_created_idx").on(t.accountId, t.createdAt.desc())],
 );
 
 /** Zuordnung pg-boss-Job -> Konto, damit Mandanten nur eigene Jobs sehen. */
@@ -565,6 +610,10 @@ export const auditLog = pgTable(
 // ---------------------------------------------------------------------------
 // Relationen
 // ---------------------------------------------------------------------------
+
+export const dataExportsRelations = relations(dataExports, ({ one }) => ({
+  account: one(tenantAccount, { fields: [dataExports.accountId], references: [tenantAccount.id] }),
+}));
 
 export const userRelations = relations(user, ({ many }) => ({
   memberships: many(accountMembers),

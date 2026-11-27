@@ -4,9 +4,18 @@
 #   docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build
 name: gng
 
+# Gemeinsame Härtung der App-Container (api, worker, web): keine Rechte, kein Schreiben ins Root-Dateisystem
+x-hardened: &hardened
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # 17.12
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gng}
@@ -25,7 +34,7 @@ services:
   minio:
     # Hinweis: Die offiziellen minio/minio-Images sind auf Docker Hub/Quay nicht mehr abrufbar (Stand 2026-11);
     # bitnamilegacy/minio ist ein eingefrorenes, funktionsfähiges Abbild (mc enthalten).
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-gng}
@@ -43,7 +52,7 @@ services:
 
   # Legt den Bucket einmalig an und beendet sich.
   minio-init:
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
     depends_on:
       minio:
         condition: service_healthy
@@ -61,7 +70,7 @@ services:
 
   # Mailpit als Dev-Mailer (Magic Link): Web-UI auf :8025, SMTP auf :1025
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e # Stand 2026-11-17
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
@@ -91,6 +100,22 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
       S3_ENDPOINT: http://minio:9000
       SMTP_HOST: mailpit
+    # Nur lokal gebunden: für Monitoring (bun run monitor) und /metrics; Caddy blockt /metrics nach außen
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-3001}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://localhost:3000/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    <<: *hardened
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -109,6 +134,20 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
       S3_ENDPOINT: http://minio:9000
+    # Der Worker hat keinen HTTP-Port: Prüfung = Datenbank erreichbar (pg-boss braucht sie dauerhaft)
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const s = new Bun.SQL(process.env.DATABASE_URL); s`select 1`.then(() => process.exit(0), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    <<: *hardened
     depends_on:
       postgres:
         condition: service_healthy
@@ -121,12 +160,19 @@ services:
       context: ..
       dockerfile: infra/Dockerfile.web
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    <<: *hardened
 
   caddy:
     profiles: [app]
-    image: caddy:2
+    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b # 2.11.9
     environment:
       GNG_HOSTS: ${GNG_HOSTS:-localhost}
+      GNG_HSTS: ${GNG_HSTS:-max-age=60}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -135,9 +181,16 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
-      - api
-      - web
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
 
 volumes:
   pgdata:

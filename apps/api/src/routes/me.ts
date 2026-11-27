@@ -1,55 +1,46 @@
 import {
-  ConsentBody,
+  ACCOUNT_LIMITS,
   CreateInvitationBody,
   IdParam,
+  InvitationTokenParam,
   PatchMeBody,
+  PatchMemberBody,
   ProblemCode,
+  QUOTA_DEFAULTS,
+  SessionIdParam,
   type Theme,
+  UserIdParam,
 } from "@gng/api-contract";
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, count, eq, gt, isNull, ne } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
 import { appOrigins, env } from "../env.ts";
-import { conflict, forbidden, notFound, ProblemError } from "../errors.ts";
+import { conflict, forbidden, notFound, ProblemError, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
-import { requireMember, requireOwner, requireSession } from "../middleware/session.ts";
+import { clientIp } from "../middleware/rate-limit.ts";
+import {
+  freshUntil,
+  isAdminEmail,
+  requireFreshAuth,
+  requireMember,
+  requireMemberLoose,
+  requireOwner,
+  requireSession,
+} from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
-import { sha256Hex } from "../services/accounts.ts";
+import { applyInvitation, newInviteToken, sha256Hex } from "../services/accounts.ts";
+import { audit } from "../services/audit.ts";
+import { ipHint, shortDevice } from "../services/sessions.ts";
+import { latestConsents } from "./privacy.ts";
 
-const { user, tenantAccount, accountMembers, consents, invitations } = schema;
+const { user, tenantAccount, accountMembers, invitations, session } = schema;
 
-export const MAX_MEMBERS = 4;
-export const DOCUMENT_QUOTA = 500;
-const INVITE_DAYS = 7;
+export const MAX_MEMBERS = QUOTA_DEFAULTS.members;
+export const DOCUMENT_QUOTA = QUOTA_DEFAULTS.documents;
 
 export const meRoutes = new Hono<AppEnv>();
-
-async function latestConsents(c: Context<AppEnv>, accountId: string) {
-  const rows = await c
-    .get("deps")
-    .db.select()
-    .from(consents)
-    .where(inAccount(consents, accountId))
-    .orderBy(desc(consents.createdAt));
-  const seen = new Set<string>();
-  const out = [];
-  for (const r of rows) {
-    const k = `${r.kind}|${r.profileId ?? ""}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push({
-      kind: r.kind,
-      version: r.version,
-      granted: r.granted,
-      profileId: r.profileId,
-      createdAt: iso(r.createdAt),
-    });
-  }
-  return out;
-}
 
 async function meBody(c: Context<AppEnv>) {
   const ctx = c.get("ctx");
@@ -64,6 +55,7 @@ async function meBody(c: Context<AppEnv>) {
     .from(user)
     .where(eq(user.id, ctx.userId));
   const theme = u?.theme ?? "system";
+  const fresh = freshUntil(ctx);
   return {
     userId: ctx.userId,
     email: ctx.email,
@@ -72,13 +64,15 @@ async function meBody(c: Context<AppEnv>) {
     theme: theme as Theme,
     accountId: ctx.accountId,
     role: ctx.role,
-    consents: await latestConsents(c, ctx.accountId),
+    consents: await latestConsents(c.get("deps").db, ctx.accountId),
+    isAdmin: isAdminEmail(c, ctx.email),
+    freshUntil: fresh ? iso(fresh) : null,
   };
 }
 
-meRoutes.get("/me", requireMember, async (c) => c.json(await meBody(c)));
+meRoutes.get("/me", requireMemberLoose, async (c) => c.json(await meBody(c)));
 
-meRoutes.patch("/me", requireMember, async (c) => {
+meRoutes.patch("/me", requireMemberLoose, async (c) => {
   const body = await jsonBody(c, PatchMeBody);
   const { db } = c.get("deps");
   const ctx = c.get("ctx");
@@ -99,13 +93,82 @@ meRoutes.patch("/me", requireMember, async (c) => {
   return c.json(await meBody(c));
 });
 
-meRoutes.get("/account", requireMember, async (c) => {
-  const { db } = c.get("deps");
+// ---- Sessions (REQ-ACC-012)
+
+meRoutes.get("/me/sessions", requireMemberLoose, async (c) => {
   const ctx = c.get("ctx");
-  const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, ctx.accountId));
-  if (!acc) throw notFound();
-  const members = await db
-    .select({
+  const rows = await c
+    .get("deps")
+    .db.select()
+    .from(session)
+    .where(and(eq(session.userId, ctx.userId), gt(session.expiresAt, new Date())))
+    .orderBy(session.createdAt);
+  return c.json({
+    items: rows.map((s) => ({
+      id: s.id,
+      createdAt: iso(s.createdAt),
+      expiresAt: iso(s.expiresAt),
+      device: shortDevice(s.userAgent),
+      ipHint: ipHint(s.ipAddress),
+      current: s.id === ctx.sessionId,
+    })),
+  });
+});
+
+meRoutes.delete("/me/sessions", requireMemberLoose, async (c) => {
+  const ctx = c.get("ctx");
+  const { db } = c.get("deps");
+  await db
+    .delete(session)
+    .where(
+      and(
+        eq(session.userId, ctx.userId),
+        ...(ctx.sessionId ? [ne(session.id, ctx.sessionId)] : []),
+      ),
+    );
+  await audit(db, {
+    accountId: ctx.accountId,
+    actorUserId: ctx.userId,
+    action: "session.revoke_others",
+    ip: clientIp(c),
+  });
+  return c.body(null, 204);
+});
+
+meRoutes.delete("/me/sessions/:id", requireMemberLoose, async (c) => {
+  const { id } = params(c, SessionIdParam);
+  const ctx = c.get("ctx");
+  const { db } = c.get("deps");
+  // Nur eigene Sessions: fremde IDs verhalten sich wie unbekannte (404).
+  const res = await db
+    .delete(session)
+    .where(and(eq(session.id, id), eq(session.userId, ctx.userId)))
+    .returning({ id: session.id });
+  if (res.length === 0) throw notFound();
+  await audit(db, {
+    accountId: ctx.accountId,
+    actorUserId: ctx.userId,
+    action: "session.revoke",
+    ip: clientIp(c),
+  });
+  return c.body(null, 204);
+});
+
+// ---- Konto, Mitglieder, Einladungen
+
+const invitationOut = (i: typeof invitations.$inferSelect) => ({
+  id: i.id,
+  email: i.email,
+  role: i.role,
+  kind: i.kind,
+  expiresAt: iso(i.expiresAt),
+  acceptedAt: i.acceptedAt ? iso(i.acceptedAt) : null,
+});
+
+const memberRows = (c: Context<AppEnv>, accountId: string) =>
+  c
+    .get("deps")
+    .db.select({
       userId: user.id,
       email: user.email,
       displayName: user.name,
@@ -114,11 +177,43 @@ meRoutes.get("/account", requireMember, async (c) => {
     })
     .from(accountMembers)
     .innerJoin(user, eq(user.id, accountMembers.userId))
-    .where(eq(accountMembers.accountId, ctx.accountId));
-  const invs = await db
-    .select()
-    .from(invitations)
-    .where(inAccount(invitations, ctx.accountId, isNull(invitations.acceptedAt)));
+    .where(eq(accountMembers.accountId, accountId))
+    .orderBy(accountMembers.createdAt);
+
+const memberOut = (m: Awaited<ReturnType<typeof memberRows>>[number]) => ({
+  ...m,
+  createdAt: iso(m.createdAt),
+});
+
+/** Gespeicherter Speicherverbrauch des Kontos (Exporte + Datenexporte), REQ-API-043. */
+export async function storageUsed(
+  db: AppEnv["Variables"]["deps"]["db"],
+  accountId: string,
+): Promise<number> {
+  const a = await db
+    .select({ size: schema.exports.sizeBytes })
+    .from(schema.exports)
+    .where(inAccount(schema.exports, accountId));
+  const b = await db
+    .select({ size: schema.dataExports.sizeBytes })
+    .from(schema.dataExports)
+    .where(inAccount(schema.dataExports, accountId));
+  return [...a, ...b].reduce((s, r) => s + (r.size ?? 0), 0);
+}
+
+meRoutes.get("/account", requireMemberLoose, async (c) => {
+  const { db } = c.get("deps");
+  const ctx = c.get("ctx");
+  const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, ctx.accountId));
+  if (!acc) throw notFound();
+  const members = await memberRows(c, ctx.accountId);
+  const invs =
+    ctx.role === "owner"
+      ? await db
+          .select()
+          .from(invitations)
+          .where(inAccount(invitations, ctx.accountId, isNull(invitations.acceptedAt)))
+      : [];
   const [{ n: nProfiles } = { n: 0 }] = await db
     .select({ n: count() })
     .from(schema.profiles)
@@ -127,126 +222,147 @@ meRoutes.get("/account", requireMember, async (c) => {
     .select({ n: count() })
     .from(schema.documents)
     .where(inAccount(schema.documents, ctx.accountId));
-  const storage = await db
-    .select({ size: schema.exports.sizeBytes })
-    .from(schema.exports)
-    .where(inAccount(schema.exports, ctx.accountId));
   return c.json({
     id: acc.id,
     name: acc.name,
     ownerUserId: acc.ownerUserId,
     locale: acc.locale,
-    members: members.map((m) => ({ ...m, createdAt: iso(m.createdAt) })),
-    invitations: invs.map((i) => ({
-      id: i.id,
-      email: i.email,
-      role: i.role,
-      expiresAt: iso(i.expiresAt),
-      acceptedAt: i.acceptedAt ? iso(i.acceptedAt) : null,
-    })),
+    members: members.map(memberOut),
+    invitations: invs.map(invitationOut),
     quota: {
       profiles: { used: nProfiles, limit: acc.quotaProfiles },
       documents: { used: nDocs, limit: DOCUMENT_QUOTA },
-      storageBytes: {
-        used: storage.reduce((a, r) => a + (r.size ?? 0), 0),
-        limit: acc.quotaStorageBytes,
-      },
+      storageBytes: { used: await storageUsed(db, ctx.accountId), limit: acc.quotaStorageBytes },
+      members: { used: members.length, limit: MAX_MEMBERS },
     },
     deletionRequestedAt: acc.deletionRequestedAt ? iso(acc.deletionRequestedAt) : null,
     createdAt: iso(acc.createdAt),
   });
 });
 
-// ---- Einwilligungen
+meRoutes.get("/account/members", requireMember, async (c) =>
+  c.json({ items: (await memberRows(c, c.get("ctx").accountId)).map(memberOut) }),
+);
 
-const consentOut = (r: typeof consents.$inferSelect) => ({
-  id: r.id,
-  kind: r.kind,
-  version: r.version,
-  granted: r.granted,
-  profileId: r.profileId,
-  grantedByUserId: r.grantedByUserId,
-  createdAt: iso(r.createdAt),
-});
+/** Rolle ändern; `owner` überträgt die Inhaberschaft (genau ein Owner je Konto, REQ-ACC-003). */
+meRoutes.patch(
+  "/account/members/:userId",
+  requireMember,
+  requireOwner,
+  requireFreshAuth,
+  async (c) => {
+    const { userId } = params(c, UserIdParam);
+    const body = await jsonBody(c, PatchMemberBody);
+    const ctx = c.get("ctx");
+    const { db } = c.get("deps");
+    const [target] = await db
+      .select()
+      .from(accountMembers)
+      .where(and(eq(accountMembers.accountId, ctx.accountId), eq(accountMembers.userId, userId)));
+    if (!target) throw notFound();
+    if (body.role === "owner" && userId !== ctx.userId) {
+      await db.transaction(async (tx) => {
+        await tx
+          .update(accountMembers)
+          .set({ role: "member" })
+          .where(
+            and(eq(accountMembers.accountId, ctx.accountId), eq(accountMembers.userId, ctx.userId)),
+          );
+        await tx
+          .update(accountMembers)
+          .set({ role: "owner" })
+          .where(
+            and(eq(accountMembers.accountId, ctx.accountId), eq(accountMembers.userId, userId)),
+          );
+        await tx
+          .update(tenantAccount)
+          .set({ ownerUserId: userId })
+          .where(eq(tenantAccount.id, ctx.accountId));
+      });
+      await audit(db, {
+        accountId: ctx.accountId,
+        actorUserId: ctx.userId,
+        action: "member.owner_transferred",
+        ip: clientIp(c),
+      });
+    } else if (body.role === "member" && target.role === "owner")
+      // Es muss einen Owner geben: erst die Inhaberschaft übertragen.
+      throw new ProblemError(
+        422,
+        ProblemCode.validationFailed,
+        "Der Inhaber kann seine Rolle nur durch Übertragen der Inhaberschaft abgeben.",
+      );
+    const m = (await memberRows(c, ctx.accountId)).find((x) => x.userId === userId);
+    if (!m) throw notFound();
+    return c.json(memberOut(m));
+  },
+);
 
-meRoutes.get("/account/consents", requireMember, async (c) => {
+meRoutes.get("/account/invitations", requireMember, requireOwner, async (c) => {
   const rows = await c
     .get("deps")
     .db.select()
-    .from(consents)
-    .where(inAccount(consents, c.get("ctx").accountId))
-    .orderBy(desc(consents.createdAt));
-  return c.json({ items: rows.map(consentOut) });
+    .from(invitations)
+    .where(inAccount(invitations, c.get("ctx").accountId))
+    .orderBy(invitations.expiresAt);
+  return c.json({ items: rows.map(invitationOut) });
 });
-
-meRoutes.post("/account/consents", requireMember, requireOwner, async (c) => {
-  const body = await jsonBody(c, ConsentBody);
-  const ctx = c.get("ctx");
-  const { db } = c.get("deps");
-  if (body.profileId) {
-    const [p] = await db
-      .select({ id: schema.profiles.id })
-      .from(schema.profiles)
-      .where(inAccount(schema.profiles, ctx.accountId, eq(schema.profiles.id, body.profileId)));
-    if (!p) throw notFound("Profil nicht gefunden.");
-  }
-  const [row] = await db
-    .insert(consents)
-    .values({
-      id: newId(),
-      accountId: ctx.accountId,
-      profileId: body.profileId ?? null,
-      kind: body.kind,
-      version: body.version,
-      granted: body.granted,
-      grantedByUserId: ctx.userId,
-    })
-    .returning();
-  if (!row) throw new Error("insert failed");
-  return c.json(consentOut(row), 201);
-});
-
-// ---- Einladungen und Mitglieder (Kern in Phase 1, Härtung/UI in Phase 4)
 
 meRoutes.post("/account/invitations", requireMember, requireOwner, async (c) => {
   const body = await jsonBody(c, CreateInvitationBody);
   const ctx = c.get("ctx");
   const { db, sendMail } = c.get("deps");
   const email = body.email.toLowerCase();
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: count() })
-    .from(accountMembers)
-    .where(eq(accountMembers.accountId, ctx.accountId));
-  if (n >= MAX_MEMBERS)
-    throw new ProblemError(422, ProblemCode.quotaExceeded, "Höchstens 4 Mitglieder pro Konto.");
+  const members = await memberRows(c, ctx.accountId);
+  if (members.some((m) => m.email.toLowerCase() === email))
+    throw conflict(ProblemCode.invitationAlreadyMember, "Diese Person ist schon Mitglied.");
+  const open = await db
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(
+      inAccount(
+        invitations,
+        ctx.accountId,
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    );
+  if (members.length + open.length >= MAX_MEMBERS)
+    throw quotaExceeded(
+      "members",
+      members.length + open.length,
+      MAX_MEMBERS,
+      "Höchstens 4 Mitglieder pro Konto.",
+    );
 
-  const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
+  const token = newInviteToken();
   const [row] = await db
     .insert(invitations)
     .values({
       id: newId(),
       accountId: ctx.accountId,
+      kind: "member",
+      invitedByUserId: ctx.userId,
       email,
       tokenHash: sha256Hex(token),
-      expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000),
+      expiresAt: new Date(Date.now() + ACCOUNT_LIMITS.invitationTtlDays * 86_400_000),
     })
     .returning();
   if (!row) throw new Error("insert failed");
   await sendMail(
     email,
     "Einladung",
-    `Du wurdest eingeladen. Link (7 Tage gültig):\n\n${appOrigins(env)[0]}/invite/${token}\n`,
+    `Du wurdest eingeladen. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${appOrigins(env)[0]}/invitations/${token}\n`,
   );
-  return c.json(
-    {
-      id: row.id,
-      email: row.email,
-      role: row.role,
-      expiresAt: iso(row.expiresAt),
-      acceptedAt: null,
-    },
-    201,
-  );
+  await audit(db, {
+    accountId: ctx.accountId,
+    actorUserId: ctx.userId,
+    action: "invitation.created",
+    subjectType: "invitation",
+    subjectId: row.id,
+    ip: clientIp(c),
+  });
+  return c.json(invitationOut(row), 201);
 });
 
 meRoutes.delete("/account/invitations/:id", requireMember, requireOwner, async (c) => {
@@ -262,7 +378,7 @@ meRoutes.delete("/account/invitations/:id", requireMember, requireOwner, async (
 });
 
 meRoutes.post("/invitations/:token/accept", requireSession, async (c) => {
-  const { token } = params(c, z.object({ token: z.string().min(16).max(256) }));
+  const { token } = params(c, InvitationTokenParam);
   const u = c.get("user");
   const { db } = c.get("deps");
   const [inv] = await db
@@ -279,28 +395,47 @@ meRoutes.post("/invitations/:token/accept", requireSession, async (c) => {
     .select()
     .from(accountMembers)
     .where(eq(accountMembers.userId, u.userId));
-  if (existing.some((m) => m.accountId === inv.accountId))
+  if (inv.accountId && existing.some((m) => m.accountId === inv.accountId))
     return c.json({ accountId: inv.accountId });
   if (existing.length > 0)
     throw conflict(ProblemCode.invitationAlreadyMember, "Bereits Mitglied eines Kontos.");
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(accountMembers)
-      .values({ accountId: inv.accountId, userId: u.userId, role: "member" });
-    await tx.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, inv.id));
+  const r = await applyInvitation(db, inv, { id: u.userId, email: u.email, name: u.name });
+  if (r === "full")
+    throw quotaExceeded("members", MAX_MEMBERS, MAX_MEMBERS, "Das Konto hat schon 4 Mitglieder.");
+  await audit(db, {
+    accountId: r.accountId,
+    actorUserId: u.userId,
+    action: "invitation.accepted",
+    subjectType: "invitation",
+    subjectId: inv.id,
+    ip: clientIp(c),
   });
-  return c.json({ accountId: inv.accountId });
+  return c.json({ accountId: r.accountId });
 });
 
-meRoutes.delete("/account/members/:userId", requireMember, requireOwner, async (c) => {
-  const { userId } = params(c, z.object({ userId: z.string().min(1) }));
-  const ctx = c.get("ctx");
-  if (userId === ctx.userId) throw forbidden("Der Inhaber kann sich nicht selbst entfernen.");
-  const res = await c
-    .get("deps")
-    .db.delete(accountMembers)
-    .where(and(eq(accountMembers.accountId, ctx.accountId), eq(accountMembers.userId, userId)))
-    .returning({ u: accountMembers.userId });
-  if (res.length === 0) throw notFound();
-  return c.body(null, 204);
-});
+meRoutes.delete(
+  "/account/members/:userId",
+  requireMember,
+  requireOwner,
+  requireFreshAuth,
+  async (c) => {
+    const { userId } = params(c, UserIdParam);
+    const ctx = c.get("ctx");
+    if (userId === ctx.userId) throw forbidden("Der Inhaber kann sich nicht selbst entfernen.");
+    const { db } = c.get("deps");
+    const res = await db
+      .delete(accountMembers)
+      .where(and(eq(accountMembers.accountId, ctx.accountId), eq(accountMembers.userId, userId)))
+      .returning({ u: accountMembers.userId });
+    if (res.length === 0) throw notFound();
+    // Entferntes Mitglied verliert sofort alle Sessions.
+    await db.delete(session).where(eq(session.userId, userId));
+    await audit(db, {
+      accountId: ctx.accountId,
+      actorUserId: ctx.userId,
+      action: "member.removed",
+      ip: clientIp(c),
+    });
+    return c.body(null, 204);
+  },
+);

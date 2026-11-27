@@ -9,7 +9,8 @@
     "apps/worker/test/**/*",
     "apps/pencil-lab/src/**/*",
     "apps/pencil-lab/vite.config.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "infra/scripts/**/*.ts"
   ],
   "exclude": ["**/node_modules", "**/drizzle"]
 }

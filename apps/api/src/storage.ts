@@ -5,6 +5,8 @@ export interface Storage {
   /** Streamt die Datei (Download). */
   stream(key: string): ReadableStream<Uint8Array>;
   remove(key: string): Promise<void>;
+  /** Alle Schlüssel mit Präfix. */
+  list(prefix: string): Promise<string[]>;
   /** Presigned GET-URL (kurzlebig). */
   presign(key: string, expiresInSeconds: number): string;
   /** Erreichbarkeit (readyz). */
@@ -37,6 +39,16 @@ export function createS3Storage(cfg: S3Config): Storage {
     },
     async remove(key) {
       await client.delete(key);
+    },
+    async list(prefix) {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const res = await client.list({ prefix, continuationToken: token });
+        for (const c of res.contents ?? []) keys.push(c.key);
+        token = res.isTruncated ? res.nextContinuationToken : undefined;
+      } while (token);
+      return keys;
     },
     presign(key, expiresInSeconds) {
       return client.presign(key, { expiresIn: expiresInSeconds, method: "GET" });
@@ -72,6 +84,9 @@ export function createMemoryStorage(): Storage & { objects: Map<string, Uint8Arr
     },
     async remove(key) {
       objects.delete(key);
+    },
+    async list(prefix) {
+      return [...objects.keys()].filter((k) => k.startsWith(prefix));
     },
     presign: (key) => `memory://${key}`,
     ping: async () => true,

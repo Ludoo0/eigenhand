@@ -118,3 +118,17 @@ Testdaten: Eine **synthetische Test-Handschrift** (selbst geschriebene Entwickle
 - Läuft die Engine-Vorschau im Web Worker mit OffscreenCanvas, oder zeichnet der Haupt-Thread SVG? Hängt von Messungen in Phase 1 ab.
 - Self-hosted Error-Tracking (z. B. GlitchTip) oder nur eigener Endpunkt?
 - Wird ein Staging-Server dauerhaft betrieben, oder reicht eine Compose-Umgebung, die bei Bedarf startet?
+
+## 11. Umsetzungsstand Betrieb (Phase 4, lokal per Docker)
+
+> **Stand:** 2026-11-27. Betrieb nur lokal per Docker (Absprache mit dem Inhaber), kein EU-Server. REQ-NFR-030/032 gelten daher mit Abweichung (siehe unten).
+
+| ID | Stand |
+|---|---|
+| REQ-NFR-023/024 | Umgesetzt in `infra/Caddyfile` für das Frontend (CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP/CORP, X-Frame-Options). Die API setzt eigene Header (`apps/api/src/security.ts`). HSTS lokal `max-age=60` (`GNG_HSTS`), damit `localhost` nicht dauerhaft auf HTTPS festgenagelt wird. |
+| REQ-NFR-028 | Images per Digest gepinnt (postgres, MinIO, Mailpit, Caddy, bun, nginx); Compose-Härtung der App-Container (read-only, cap_drop ALL, no-new-privileges). Trivy-Scan: offen. |
+| REQ-NFR-030 | Lokal: `docker compose` mit Healthchecks für api, worker, web, caddy. Prod-Server entfällt. |
+| REQ-NFR-032 | `bun run backup`: pg_dump + MinIO-Spiegel, AES-256-GCM (`BACKUP_PASSPHRASE`), Aufbewahrung `BACKUP_RETENTION_DAYS`. Abweichung: kein restic, kein zweiter Standort; Zielverzeichnis `BACKUP_DIR` (Kopie auf externes Medium manuell). Zeitplan: `infra/schedule.ps1`. |
+| REQ-NFR-033 | `bun run restore:test`: Wegwerf-DB und -Bucket, Hash-, Zeilen- und Objektvergleich. Manuell statt monatlich automatisch (Aufgabenplanung möglich). |
+| REQ-NFR-041/042 | `/metrics` (Token) vorhanden, über Caddy gesperrt. `bun run monitor` prüft Health, Fallback-Rate im Zeitfenster, Docker-Health, Backup-Alter und schreibt `logs/monitor.log`. Alerts für 5xx-Rate, Queue-Wartezeit, Zertifikat: offen. |
+| CI | `.github/workflows/ci.yml`: check, Compose-/Caddy-Validierung, actionlint, E2E-Smoke, wöchentlicher `bun audit`. Nie auf GitHub gelaufen. |

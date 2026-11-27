@@ -19,6 +19,7 @@ import { validateGoodnotes } from "@gng/goodnotes";
 import { expect, test } from "@playwright/test";
 import {
   API,
+  acceptTermsIfAsked,
   circle,
   fetchMagicLink,
   MAILPIT,
@@ -53,6 +54,7 @@ test.describe("Phase-1-Hauptablauf", () => {
     });
 
     await step("Profil anlegen (Onboarding)", async () => {
+      await acceptTermsIfAsked(page, "onboarding-profile-name");
       await (await need(page, "onboarding-profile-name")).fill("E2E Kind");
       await (await need(page, "onboarding-continue")).click();
       await (await need(page, "consent-accept")).click();
@@ -115,7 +117,9 @@ test.describe("Phase-1-Hauptablauf", () => {
       }
       // WebKit (Playwright) meldet Downloads über <a download> nicht immer: Datei dann per API holen
       expect(href, "export-download hat keinen href").toBeTruthy();
-      const res = await page.request.get(href as string);
+      // Retry: ein hängender <a download>-Request von WebKit kann den ersten API-Request blockieren
+      let res = await page.request.get(href as string, { timeout: 15_000 }).catch(() => null);
+      res ??= await page.request.get(href as string, { timeout: 30_000 });
       expect(res.ok(), `Download-URL antwortet ${res.status()}`).toBe(true);
       expect(res.headers()["content-disposition"] ?? "").toMatch(/.goodnotes/);
       return new Uint8Array(await res.body());

@@ -14,7 +14,7 @@ export async function step<T>(name: string, fn: () => Promise<T>): Promise<T> {
     } catch (e) {
       const msg = e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e);
       throw new Error(
-        `Phase-1-Hauptablauf, Schritt „${name}“ fehlgeschlagen oder noch nicht umgesetzt: ${msg}`,
+        `E2E-Flow, Schritt „${name}“ fehlgeschlagen oder noch nicht umgesetzt: ${msg}`,
       );
     }
   });
@@ -111,4 +111,57 @@ export function circle(cx = 0.5, cy = 0.5, r = 0.2): PenPoint[] {
     x: cx + r * Math.cos((i / 24) * Math.PI * 2),
     y: cy + r * Math.sin((i / 24) * Math.PI * 2),
   }));
+}
+
+/**
+ * Seit Phase 4 verlangt die API vor der ersten Nutzung die Einwilligung in Nutzungsbedingungen und
+ * Datenschutz (REQ-ACC-030, Seite /consent). Klickt „alle akzeptieren“, falls die Seite erscheint;
+ * `next` ist die erwartete Folgeseite (data-testid), die sonst direkt sichtbar wäre.
+ */
+export async function acceptTermsIfAsked(page: Page, next: string): Promise<void> {
+  const nextEl = page.getByTestId(next);
+  const consent = page.getByTestId("consent-accept-all");
+  await expect(nextEl.or(consent), "weder Folgeseite noch Einwilligungsseite sichtbar").toBeVisible(
+    {
+      timeout: 15_000,
+    },
+  );
+  if (await consent.isVisible()) {
+    await consent.click();
+    await expect(nextEl, `nach der Einwilligung fehlt ${next}`).toBeVisible({ timeout: 15_000 });
+  }
+}
+
+/** Holt den ersten Link aus der neuesten Mail an `email`, dessen URL `pattern` erfüllt (Mailpit). */
+export async function fetchMailLink(
+  email: string,
+  pattern: RegExp,
+  timeoutMs = 15000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
+    const list = (await res.json()) as { messages?: { ID: string }[] };
+    for (const m of list.messages ?? []) {
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as {
+        Text?: string;
+        HTML?: string;
+      };
+      const link = `${msg.Text ?? ""}\n${msg.HTML ?? ""}`
+        .match(/https?:\/\/[^\s"'<>)]+/g)
+        ?.find((u) => pattern.test(u));
+      if (link) return link.replace(/&amp;/g, "&");
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`keine Mail an ${email} mit Link ${pattern} in Mailpit`);
+}
+
+/** Meldet `email` per Magic Link an (öffnet /login, holt den Link aus Mailpit). */
+export async function loginWithMagicLink(page: Page, email: string): Promise<void> {
+  await page.goto("/login");
+  await (await need(page, "login-email")).fill(email);
+  await (await need(page, "login-submit")).click();
+  await need(page, "login-sent");
+  await page.goto(await fetchMagicLink(email));
 }
