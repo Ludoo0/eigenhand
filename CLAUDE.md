@@ -52,6 +52,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 
 ## Umgebung
 - Windows 11, Bun 1.4.4, Git 2.49. Shell: PowerShell oder Git Bash.
+- Testgerät des Inhabers: iPad 9. Gen. mit Goodnotes 7.1.36, No-Name-Stift **ohne Drucksensor** (mit Neigung). Die App muss mit und ohne Druck funktionieren.
 - Test auf dem iPad mit Safari ≥ 18.2: Die Pencil-Testseite braucht **HTTPS im LAN** (Secure Context für `getCoalescedEvents`).
 
 ## Befehle
@@ -63,11 +64,12 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 | `bun run lint` / `bun run format` | Biome prüfen bzw. automatisch korrigieren |
 | `bun run check` | typecheck + lint + test (vor jedem Commit) |
 | `bun run lab` | Pencil-Lab (`apps/pencil-lab`) mit HTTPS (selbstsigniert) auf Port 5173, auch im LAN |
+| `bun run gn:dump <datei.goodnotes> [ordner]` | .goodnotes in lesbares JSON zerlegen (Analyse). Dumps der Golden Files liegen in `fixtures/private/dumps/` |
 
 Geplant: `bun run spike:goodnotes` (Phase 0), `docker compose up` (ab Phase 1).
 
 ## Repo-Layout (aktuell)
 - `packages/ink-core`: zod-Schemas (InkDocument usw., Spec 08), Einheiten (mm/pt/GoodNotes), Seeded RNG
-- `packages/goodnotes`: Platzhalter für Reader/Writer (Phase 0)
+- `packages/goodnotes`: schemaloser Protobuf-Decoder (`src/protobuf.ts`), Apple-LZ4 (`src/lz4.ts`), Dump-Skript. Typisierter Reader und Writer folgen. **Formatwissen steht in `docs/research/01-goodnotes-dateiformat.md` §8b** (gegen echte Exporte geprüft, gilt vor Community-Angaben).
 - `apps/pencil-lab`: Wegwerf-Messseite für Phase 0 (REQ-RMP-005), wird nicht Teil von `apps/web`
 - `fixtures/private/`: Golden Files des Inhabers, per `.gitignore` ausgeschlossen. `*.goodnotes` ist global ignoriert.

@@ -12,7 +12,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "check": "bun run typecheck && bun run lint && bun test",
-    "lab": "bun run --filter @gng/pencil-lab dev"
+    "lab": "bun run --filter @gng/pencil-lab dev",
+    "gn:dump": "bun packages/goodnotes/scripts/dump.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

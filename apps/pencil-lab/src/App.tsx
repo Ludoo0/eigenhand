@@ -180,7 +180,11 @@ export function App() {
     const onUp = (e: PointerEvent) => {
       const a = activeRef.current;
       if (!a || e.pointerType !== a.stroke.pointerType) return;
-      a.stroke.points.push(toLabPoint(e, a.rect, mmPerPxRef.current, a.startTs));
+      // REQ-SMP-022: pointerup liegt auf iPadOS oft zeitlich vor dem letzten coalesced Punkt.
+      const last = a.stroke.points[a.stroke.points.length - 1];
+      if (!last || e.timeStamp >= last.ts) {
+        a.stroke.points.push(toLabPoint(e, a.rect, mmPerPxRef.current, a.startTs));
+      }
       strokesRef.current = [...strokesRef.current, a.stroke];
       activeRef.current = null;
       setStats(computeStats(strokesRef.current));

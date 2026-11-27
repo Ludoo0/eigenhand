@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@gng/ink-core": "workspace:*"
+    "@gng/ink-core": "workspace:*",
+    "fflate": "^0.8.3"
   }
 }

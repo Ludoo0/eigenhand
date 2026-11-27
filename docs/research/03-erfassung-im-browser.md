@@ -1,6 +1,6 @@
 # Recherche 03 – Handschrift-Erfassung im Browser
 
-> **Status:** Abgeschlossen (Recherche) · **Stand:** 2026-11-26 · **Verwandt:** [Specs 02 Handschriftproben](../specs/02-handschriftproben.md), [Recherche 02 Synthese](02-handschrift-synthese.md), [Recherche 05 Datenschutz](05-datenschutz-und-auth.md)
+> **Status:** Abgeschlossen (Recherche) · **Stand:** 2026-11-27 · **Verwandt:** [Specs 02 Handschriftproben](../specs/02-handschriftproben.md), [Recherche 02 Synthese](02-handschrift-synthese.md), [Recherche 05 Datenschutz](05-datenschutz-und-auth.md)
 
 Legende: **[V]** = in aktueller Primärquelle geprüft · **[U]** = Sekundärquelle, älter oder eigene Einschätzung, vor Umsetzung prüfen.
 
@@ -26,6 +26,29 @@ Legende: **[V]** = in aktueller Primärquelle geprüft · **[U]** = Sekundärque
 | Abtastrate | **[U]** | Ein Bericht meldet ~240 Hz (120 Hz im Stromsparmodus), ein anderer (Pencil Pro, 03/2025) gröbere `pointermove`- als `touchmove`-Daten. Auf Zielgeräten messen (Roadmap Phase 0) und `touchmove` (`touch.force`, `altitudeAngle`, `azimuthAngle`) als Fallback vorsehen. |
 | Hover (Pencil 2/Pro, M2+) | **[V]** | `pointermove` ohne Kontakt. Nützlich als Cursor-Vorschau, nicht für die Aufnahme. |
 | Barrel Roll (`twist`) | **[U]** | Offener Feature-Wunsch, nicht einplanen. |
+
+## 1a. Messung Phase 0 (2026-11-27) **[V, eigenes Gerät]**
+
+Messung mit `apps/pencil-lab`: 93 Striche, 5131 Punkte, ca. 21 s Kontaktzeit. Rohdaten in `fixtures/private/` (nicht im Repo).
+
+| Größe | Ergebnis | Folgerung |
+|---|---|---|
+| Gerät | iPad (9. Gen.), iPadOS mit Safari 26.6. Der UA meldet „Macintosh“ (Desktop-Modus, Standard auf dem iPad), `maxTouchPoints` = 5, DPR 2, Bildschirm 810 × 1080 CSS-px | **iPad nicht per UA erkennen**, sondern über `maxTouchPoints > 1` bzw. Features |
+| Stift | Kein Original-Pencil, sondern ein „Apple-Pencil-kompatibler“ No-Name-Stift. Er meldet sich als `pointerType: "pen"`, Palm Rejection funktioniert | Pen-Filter (REQ-SMP-001) passt |
+| `getCoalescedEvents` / `getPredictedEvents` | vorhanden, Secure Context nötig (HTTPS) | REQ-SMP-003 bestätigt |
+| Event-Rate `pointermove` | ≈ 60 Hz | Die Events folgen der Bildwiederholrate |
+| Punkte pro Event | ≈ 4,2 | Coalescing liefert die Zwischenpunkte |
+| **Effektive Abtastrate** | **≈ 250 Hz** (Punktabstand meist 3–5 ms) | Mehr als genug |
+| `touchmove` (`touchType: "stylus"`) | ≈ 53 Hz, keine Zwischenpunkte | **Kein Fallback nötig** (REQ-SMP-007 gestrichen) |
+| **Druck** | **konstant 0,12** (beim `pointerup` 0), also nur 2 Werte | **Stift ohne Drucksensor** → REQ-SMP-021: `p` weglassen, Druck in der Darstellung aus der Geschwindigkeit simulieren |
+| Neigung (`tiltX/Y`, `altitudeAngle`, `azimuthAngle`) | vorhanden und variabel (61/75/50/477 unterschiedliche Werte) | Speichern, aktuell aber nicht nötig |
+| Hover | 0 Events | Erwartet: Hover gibt es erst bei Pencil 2/Pro auf M2-iPads |
+| pointerId-Abweichungen (iOS-18.2-Bug) | 0 | Workaround schadet nicht, bleibt drin |
+| Zeitstempel | **Der `pointerup`-Punkt liegt bei fast jedem Strich 4–28 ms *vor* dem letzten coalesced Punkt.** 5 doppelte Zeitstempel | REQ-SMP-022: monotone Zeitstempel erzwingen |
+| Ortsauflösung | Kleinste Schrittweite ≈ 0,094 mm = ½ CSS-px. Median-Schritt 0,13 mm | Gerundet auf 0,01 mm zu speichern (REQ-DAT-031) ist verlustfrei genug |
+| Kalibrierung | 0,1896 mm/CSS-px (Startwert 0,1924 für 132 CSS-px/Zoll) | Der Startwert lag nur 1,5 % daneben |
+
+**Offen:** Mit einem echten Apple Pencil (1. Gen. auf diesem iPad) wäre Druck verfügbar. Die App muss beide Fälle können.
 
 ### Praxis-Setup
 - Zeichenfläche: `touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;` gegen Scrollen, Zoom, Lupe und Textauswahl.

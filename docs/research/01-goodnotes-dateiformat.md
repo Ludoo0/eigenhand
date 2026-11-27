@@ -197,6 +197,101 @@ Der Writer läuft isomorph. In der Produktion erzeugt ihn der Worker ([Architekt
 
 ---
 
+## 8b. Gegen Golden Files geprüft (2026-11-27) **[V, eigene Exporte]**
+
+**Quelle:** sechs Exporte aus **Goodnotes 7.1.36** (iPad 9. Gen.): leer, liniert breit, kariert, Arbeitsblatt (PDF), Kugelschreiber, Lasso. Sie liegen in `fixtures/private/`, nicht im Repo. Analyse mit `packages/goodnotes/scripts/dump.ts`.
+
+### Container & Framing
+- ZIP mit `schema.pb`, `document.info.pb` (leer), `index.notes.pb`, `index.attachments.pb`, `index.search.pb` + `search/<id>`, `index.events.pb`, `notes/<id>`, `attachments/<id>`, `thumbnail.jpg`.
+- **`schema.pb` = `{1: 24}`.** Das ist dieselbe Schemaversion, die goodnotes-codec schreibt.
+- `.pb`-Dateien bestehen aus Datensätzen der Form `[varint Länge][Protobuf-Nachricht]` (unsigned LEB128, Länge in Bytes). Die Datensätze sind flach hintereinander, nicht verschachtelt.
+- IDs sind **UUID-Strings in Großbuchstaben** (Format 8-4-4-4-12).
+- **Seiten-ID vs. Notes-ID:** Die Notes-ID ist die Seiten-ID mit der letzten Hex-Ziffer **+1**, z. B. Seite `…5882` → `notes/…5883`.
+
+### Apple-LZ4
+- Aufbau: `"bv41"`, `u32 LE` dekomprimierte Größe, `u32 LE` komprimierte Größe, dann ein **roher LZ4-Block** (kein Frame) und am Ende `"bv4$"`.
+- Der eigene Decoder (`src/lz4.ts`) dekomprimiert alle Striche fehlerfrei.
+
+### TPL (Kugelschreiber)
+- Aufbau: `"tpl\0"`, `u32 LE` Gesamtgröße (inklusive Header), Formatstring mit abschließendem `\0`, danach die Werte **little-endian, ohne Padding**.
+- Kodierung: `v` = u16, `u` = u32 bzw. float32-Bits, `f` = f32, `A(x)` = u32-Anzahl plus Elemente, `S()` = Struct.
+- Beispiel `vuA(v)A(S(uu))A(S(uuuu))vA(f)` = `2`, `1.0391` (Breite), `[0,1,1,1]` (Befehle: 0 = move, 1 = quad), `[(484.2, 537.5)]` (Move-Punkte), 3 × `(cx, cy, x, y)` (quadratische Bézier-Segmente), `1`, `[]` (Breiten-Samples leer).
+  - Damit stimmt **FORMAT.md von goodnotes-codec**: quadratische Kurven. Die Beschreibung von natural-ink („Liniensegmente“) ist für diese Version falsch.
+- Koordinaten in **Seiteneinheiten** (PDF-pt × 11/6), Ursprung oben links.
+
+### Strich-Element (`notes/<id>`)
+Jedes Element besteht aus zwei Datensätzen.
+
+**Meta-Datensatz:**
+
+| Feld | Bedeutung |
+|---|---|
+| 1 | Element-UUID |
+| 2 | Versionsstempel `{1 Zähler, 2 Zufalls-u32}` |
+| 3 | `1` = **gelöscht** (gelöschte Striche bleiben in der Datei) |
+| 8 | Geräte-ID (u64 varint) |
+| 9 | Erzeugungs-Sequenz |
+| 14 | `5381` |
+| 16 | `24` |
+
+**Payload-Datensatz** `{7: Strich}`:
+
+| Feld | Bedeutung |
+|---|---|
+| 1 | UUID |
+| 2 | Geometrie-Blob (`bv41…bv4$`) |
+| 3 | Stifttyp, fehlt bei Kugelschreiber = 0 (proto3-Default) |
+| 4 | Farbe `{1 r, 2 g, 3 b, 4 a}` als **float32** (fixed32). Fehlende Kanäle = 0, also Schwarz = `{4: 1.0}` |
+| 6 | `""` |
+| 7 | `{1 {1 Zähler, 2 Zufall}}` |
+| 9 | `""` |
+| 14 | `1` bei gelöschten Strichen |
+| 15 | Versionsstempel wie Meta-Feld 2 |
+| 20 | `""` |
+| 21 | `24` |
+
+Die Reihenfolge der Datensätze bestimmt die z-Ordnung.
+
+### Ereignislog (`index.events.pb`)
+Jeder Datensatz hat die Form `{1 Ziel-ID, <Typ>: Body}`. Bodies enthalten u. a.:
+- 10: Zeitstempel als **double**, ms seit Unix-Epoche
+- 11: Event-UUID
+- 13: Geräte-ID
+- 14: HLC/Lamport als varint (mitunter in Feld 15, 17 oder 18 je nach Typ)
+- Schema 24 im letzten Feld
+
+Beobachtete Typen und ihre Reihenfolge, z. B. bei kariert: `30, 6, 2, 54, 104, 105, 10`.
+
+| Typ | Inhalt |
+|---|---|
+| 30 | Dokument, mit Titel, Sprache `de_DE` und weiteren Feldern |
+| 6 | Anhang: Größe, Dokument-ID, `12 pageRange {1 erste Seite, 2 Anzahl}` |
+| 2 | Papier-Layer: `4` Anhang-ID, `5` PDF-Seite, `7` Linienabstand (double), `8 {1 w, 2 h}` Seitengröße (float), `9` Vorlagenname, `18` Schreibbereich |
+| 54 | Seite: `2` Seiten-ID, `3 {1 Layer-ID}`, `4 {1 Order-Key z. B. "OEyOS"}`, `17` Farben |
+| 104 / 105 | Notes-Version bzw. Suchindex, pro Änderung ein Paar |
+| 102 | Ink verlinkt |
+| 10 | Seite eingefügt |
+
+### Seitengröße A4 = **1091,35 × 1543,46** Einheiten
+Das entspricht genau 595,28 × 841,89 pt × 11/6, **der Faktor 11/6 ist damit bestätigt**.
+
+| Papier | Linienabstand (Feld 7) | Vorlagenname |
+|---|---|---|
+| kariert | 29,33 (= 16 pt × 11/6 ≈ 5,64 mm) | `…_a4_1_2 - White` |
+| liniert breit | 45,83 (= 25 pt × 11/6 ≈ 8,82 mm) | |
+
+**GoodNotes-Karo ist also kein 5-mm-Raster.** Eigene Papiere legen wir selbst als PDF an, siehe Spec 05.
+
+### Arbeitsblatt
+Das Original-PDF (32 Seiten, 4,1 MB) wird **komplett** als ein Anhang eingebettet. Der Anhang deklariert `pageRange {1, 32}`, die Seite zeigt über den Papier-Layer auf PDF-Seite 1. Seitengröße aus der MediaBox: 1091,29 × 1543,67.
+
+### Weitere Beobachtungen
+- `leer` hat zwei Papier-Layer-Events (erst kariert, dann blanko). Das letzte Event gewinnt.
+- **Lasso:** Der Export „Lasso“ hat dieselbe Geometrie wie „Kugelschreiber“, nur die Reihenfolge der Elemente ist anders (die ausgewählten Striche stehen am Ende). Eine Verschiebung ist **nicht** sichtbar, Feld 6 im Strich bleibt leer. **[U]** Entweder wurde nicht verschoben, oder GoodNotes speichert Verschiebungen anders. Mit einem neuen Export klären.
+- **Gelöschte Striche** bleiben mit Meta-Feld 3 = 1 und Payload-Feld 14 = 1 in der Datei, z. B. 7 von 13 in „Kugelschreiber“.
+
+---
+
 ## 9. Quellen
 
 **Reverse-Engineering-Projekte**

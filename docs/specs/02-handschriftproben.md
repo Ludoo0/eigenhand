@@ -1,6 +1,6 @@
 # 02 – Handschriftproben (Erfassung & Glyphen-Bibliothek)
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
 
 ## 1. Ziel
 Pro Profil entsteht eine **Glyphen-Bibliothek**: echte, live geschriebene Striche je Zeichen in mehreren Varianten, normalisiert auf ein gemeinsames Koordinatensystem. Daraus setzt die [Render-Engine](04-render-engine.md) beliebigen Text zusammen.
@@ -37,8 +37,15 @@ Die Sätze dienen der Messung von Wortabstand, Zeilen-Drift, Neigung, Größe un
 - **REQ-SMP-003 (MUSS, 1):** Punkte kommen aus `getCoalescedEvents()` (falls vorhanden), sonst aus dem Event selbst. `getPredictedEvents()` dient **nur** dem Zeichnen und wird nicht gespeichert.
 - **REQ-SMP-004 (MUSS, 1):** Pro Punkt werden gespeichert: `x, y` (mm, relativ zum Feld-Ursprung), `t` (ms seit Strichbeginn), `p` (pressure 0–1), `tx, ty` (tilt in Grad). Altitude und Azimuth werden gespeichert, wenn vorhanden.
 - **REQ-SMP-005 (MUSS, 1):** Kalibrierung: Die Feldgröße ist in mm definiert (Basis-Feld 24 × 24 mm, Hilfslinien bei x-Höhe 4 mm). Die Umrechnung px → mm erfolgt über Feld-Bounding-Box und `devicePixelRatio`. Mitgespeichert werden `dpr`, `canvasPx`, `mmPerPx` und der User-Agent.
+  - Browser kennen die physische Pixelgröße nicht. Deshalb gibt es eine **einmalige Kalibrierung pro Gerät** (Scheckkarte 85,6 mm an einen Balken anlegen, wie im Pencil-Lab). Der Wert wird pro Gerät gespeichert.
+- **REQ-SMP-021 (MUSS, 1):** **Stifte ohne Drucksensor** werden unterstützt.
+  - Erkennung: Alle Punkte eines Strichs haben denselben `pressure`-Wert (außer 0 beim `pointerup`).
+  - Dann wird `p` beim Speichern weggelassen (`p` fehlt im Punkt), statt einen Scheinwert zu speichern.
+  - Die Darstellung simuliert Druck aus der Geschwindigkeit (perfect-freehand `simulatePressure`).
+  - Grund: Phase-0-Messung, Recherche 03 §1a.
+- **REQ-SMP-022 (MUSS, 1):** Zeitstempel werden **monoton** gemacht. Der `pointerup`-Punkt wird nur übernommen, wenn sein `timeStamp` ≥ dem letzten Punkt ist, sonst wird er verworfen. Doppelte Zeitstempel bleiben erlaubt. Grund: Messung, `pointerup` lag bis zu 28 ms *vor* dem letzten coalesced Punkt.
 - **REQ-SMP-006 (SOLL, 1):** Ein Workaround für den iOS-18.2-Bug mit falschen `pointerId`s in coalesced events: Zuordnung über den aktiven Strich statt über die ID.
-- **REQ-SMP-007 (SOLL, 1):** Fallback auf `touchmove` mit `touch.force`, falls die gemessene `pointermove`-Rate auf dem Gerät unter 100 Hz liegt (Messung beim ersten Strich, Ergebnis pro Gerät gecacht).
+- ~~**REQ-SMP-007 (SOLL, 1):** Fallback auf `touchmove` mit `touch.force`, falls die gemessene `pointermove`-Rate auf dem Gerät unter 100 Hz liegt.~~ Gestrichen (2026-11-27): Laut Messung liefert `touchmove` nur ~53 Hz ohne Zwischenpunkte, Pointer Events mit Coalescing dagegen ~250 Hz (Recherche 03 §1a).
 
 ### 3.2 Darstellung im Recorder
 - Live-Zeichnung mit **perfect-freehand** (`thinning 0.5, smoothing 0.5, streamline 0.4`) auf einem Canvas mit `desynchronized: true`.
