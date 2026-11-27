@@ -1,0 +1,49 @@
+import { createDb } from "@gng/api/db";
+import { createS3Storage } from "@gng/api/storage";
+import { startBoss } from "./boss.ts";
+import { parseEnv } from "./env.ts";
+import { cleanupExports, type ExportJobData, handleExport } from "./handlers/export.ts";
+import { type GlyphsBuildData, handleGlyphsBuild } from "./handlers/glyphs.ts";
+import { ALL_JOBS, JOB } from "./jobs.ts";
+
+/** Entry des Worker-Prozesses. */
+async function main(): Promise<void> {
+  const env = parseEnv(process.env);
+  const boss = await startBoss(env.DATABASE_URL);
+  const db = createDb(env.DATABASE_URL);
+  const storage = createS3Storage({
+    endpoint: env.S3_ENDPOINT,
+    accessKeyId: env.S3_ACCESS_KEY,
+    secretAccessKey: env.S3_SECRET_KEY,
+    bucket: env.S3_BUCKET,
+  });
+  const log = (msg: string, extra: object = {}) =>
+    console.log(JSON.stringify({ level: "info", msg, ...extra }));
+
+  // Handler laufen einzeln (Batch-Größe 1); Fehler werfen = Job `failed`.
+  await boss.work<ExportJobData>(JOB.export, async ([job]) => {
+    if (!job) return;
+    log("export start", { jobId: job.id });
+    return handleExport({ db, storage, goodnotesEnabled: env.GOODNOTES_EXPORT_ENABLED }, job.data);
+  });
+  await boss.work<GlyphsBuildData>(JOB.glyphsBuild, async ([job]) => {
+    if (!job) return;
+    log("glyphs.build start", { jobId: job.id });
+    return handleGlyphsBuild({ db }, job.data);
+  });
+  await boss.work(JOB.cleanupExports, async () => {
+    log("cleanup.exports", { removed: await cleanupExports({ db, storage }) });
+  });
+  await boss.schedule(JOB.cleanupExports, "17 3 * * *");
+
+  log("worker started", { queues: ALL_JOBS });
+  const stop = async () => {
+    await boss.stop();
+    await db.close();
+    process.exit(0);
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}
+
+if (import.meta.main) await main();

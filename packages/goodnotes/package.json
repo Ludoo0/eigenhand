@@ -10,5 +10,8 @@
     "@gng/ink-core": "workspace:*",
     "@gng/paper": "workspace:*",
     "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "pdf-lib": "^1.17.1"
   }
 }

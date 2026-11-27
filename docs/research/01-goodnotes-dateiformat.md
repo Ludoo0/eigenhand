@@ -1,6 +1,6 @@
 # Recherche 01 – GoodNotes-Dateiformat: `.goodnotes`-Dateien mit nativen, editierbaren Stiftstrichen erzeugen
 
-> **Status:** Abgeschlossen (Recherche) · **Stand:** 2026-11-26 · **Verwandt:** [Spec 06 Export](../specs/06-export.md), [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md), [Roadmap Phase 0](../specs/11-roadmap.md)
+> **Status:** Abgeschlossen (Recherche) · **Stand:** 2026-11-27 · **Verwandt:** [Spec 06 Export](../specs/06-export.md), [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md), [Roadmap Phase 0](../specs/11-roadmap.md)
 
 Methode: Websuche, GitHub-Repos/-Issues/-Wikis, GoodNotes-Support/Feedback-Seiten (teilweise nur über Suchmaschinen-Snippets erreichbar, da `support.goodnotes.com` automatisierte Abrufe mit HTTP 403 blockiert).
 
@@ -310,6 +310,14 @@ Das Original-PDF (32 Seiten, 4,1 MB) wird **komplett** als ein Anhang eingebette
 - Akzeptiert GoodNotes die Datei?
 - Bleiben Lasso, Radieren und Umfärben nach dem Import nutzbar?
 - Wie verhält sich der Sync?
+
+(Import, Lasso, Radieren, Umfärben inzwischen auf dem iPad bestätigt, siehe ADR-0010. Sync weiter offen.)
+
+**Nachtrag Phase 1 (2026-11-27), Struktur unverändert:**
+- Das weiße Thumbnail ist als Base64 eingebettet (`src/thumbnail.ts`, bytegleich mit `assets/thumbnail-blank.jpg`), daher läuft der Writer ohne `Bun.file` im Browser und im Worker.
+- Neue optionale Writer-Eingaben: `profile` (nur `gn7-schema24`), `deviceId` und `thumbnail`. Sie ändern Werte, nicht die Feldstruktur. Die Zufallsfolge bleibt gleich, die Geräte-ID wird immer gezogen. Ein eigenes Thumbnail (`thumbnail`) ist **auf dem iPad ungetestet [U]**.
+- Adapter `inkDocumentToGoodnotes` (`src/ink-document.ts`): mehrseitig, Hintergründe pro Schlüssel dedupliziert, ein Arbeitsblatt = ein Anhang mit `pdfPage` je Seite. Er nutzt die Ereignisfolge von oben unverändert.
+- Der Golden-Strukturvergleich ist jetzt ein Test (`test/ink-document.test.ts`): Feldnummer und Wire-Typ der obersten Ebene je Eventtyp, Meta- und Element-Datensatz müssen in den Golden Files vorkommen [V, lokal]. Mehrseitige Dateien und Arbeitsblätter mit mehreren Seiten (`pageCount` > 1) sind **auf dem iPad noch nicht getestet [U]**.
 
 ---
 

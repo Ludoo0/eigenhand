@@ -1,6 +1,6 @@
 # CLAUDE.md – Handschrift → GoodNotes
 
-Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STATUS.md` (wo wir stehen, was als Nächstes kommt), dann `docs/README.md` (Index).
+Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STATUS.md` (wo wir stehen, was als Nächstes kommt), dann `docs/process/hypervisor-runbook.md` (wie die Umsetzung per Agenten-Hierarchie läuft: Rollen, Modelle, Regeln, Fallstricke), dann `docs/README.md` (Index).
 
 ## Worum es geht
 - Eine Web-App, die **getippten oder eingefügten Text** in die **eigene Handschrift** eines Profils umsetzt und als **`.goodnotes`-Datei mit nativen, editierbaren Kugelschreiber-Strichen** exportiert.
@@ -29,6 +29,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 ## Zusammenarbeit mit dem Projektinhaber
 - **Sprache: Deutsch.** Code-Bezeichner, Pfade und Commit-Messages auf Englisch.
 - **Erst denken, dann bauen:** Der Inhaber will vor der Umsetzung Recherche, Plan und Rückfragen. Wenn er eine Frage stellt oder „mach noch nichts“ sagt, nur antworten bzw. planen, nichts umsetzen. Größere Schritte vor dem Start kurz vorschlagen und auf Freigabe warten.
+- **Arbeitsweise ab Phase 1:** Hypervisor orchestriert Team Leads und Worker (Runbook). Jeder Sub-Agent bekommt explizit ein passendes Modell (haiku/sonnet/opus), der Inhaber will keine Verschwendung.
 - **Bei echten Entscheidungen fragen** (Optionen mit Empfehlung). Konventionelle Details selbst entscheiden und nennen.
 - **Git:**
   - Es gelten die globalen Git-Regeln des Inhabers (Commit-Identität, keine Claude-Attribution).
@@ -44,6 +45,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 | Thema | Datei |
 |---|---|
 | Stand & nächste Schritte | `docs/STATUS.md` |
+| Arbeitsweise mit Agenten-Hierarchie | `docs/process/hypervisor-runbook.md` |
 | Index, Konventionen, Glossar | `docs/README.md` |
 | Architektur, Monorepo-Layout, Datenfluss | `docs/architecture/overview.md` |
 | Anforderungen | `docs/specs/00`–`11` (Roadmap = `11-roadmap.md`) |
@@ -56,26 +58,24 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 - Test auf dem iPad mit Safari ≥ 18.2: Die Pencil-Testseite braucht **HTTPS im LAN** (Secure Context für `getCoalescedEvents`).
 
 ## Befehle
+Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur per `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres minio minio-init mailpit`.
+
 | Befehl | Zweck |
 |---|---|
-| `bun install` | Abhängigkeiten aller Workspaces |
-| `bun test` | Tests (`packages/*/test`) |
-| `bun run typecheck` | `tsc --noEmit` über alle Pakete und Apps |
-| `bun run lint` / `bun run format` | Biome prüfen bzw. automatisch korrigieren |
-| `bun run check` | typecheck + lint + test (vor jedem Commit) |
-| `bun run lab` | Pencil-Lab (`apps/pencil-lab`) mit HTTPS (selbstsigniert) auf Port 5173, auch im LAN |
-| `bun run gn:dump <datei.goodnotes> [ordner]` | .goodnotes in lesbares JSON zerlegen (Analyse). Dumps der Golden Files liegen in `fixtures/private/dumps/` |
-| `bun run spike:goodnotes [--lab <messung.json>] [--out <ordner>]` | Test-.goodnotes-Dateien für den iPad-Import nach `out/` (ignoriert) |
+| `bun run dev` | api (:3000) + worker + web (https://localhost:5173) parallel |
+| `bun run dev:web` / `dev:api` / `dev:worker` | einzeln |
+| `bun run check` | typecheck + lint + test (muss grün sein) |
+| `bun run typecheck` / `lint` / `format` / `test` | einzeln |
+| `bun run e2e` | Playwright (Chromium + WebKit/iPad) gegen den Vite-Dev-Server, Port 5180 |
+| `bun run db:generate` / `db:migrate` | Drizzle-Migrationen (apps/api, Ordner `apps/api/drizzle`) |
+| `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
+| `bun run infra:up` / `infra:down` / `stack:up` | Postgres+MinIO+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
+| `bun run lab` | Pencil-Lab (HTTPS, LAN) |
+| `bun run gn:dump`, `bun run spike:goodnotes` | Phase-0-Werkzeuge |
 
-Geplant: `docker compose up` (ab Phase 1). Tests gegen Golden Files laufen automatisch, wenn `fixtures/private/` (oder `GOLDEN_DIR`) existiert, sonst werden sie übersprungen.
+Hinweis: `bun add`/`bun install` nur zentral ausführen (sonst Konflikte in `bun.lock`). Tests setzen kein laufendes Docker voraus.
 
-## Repo-Layout (aktuell)
-- `packages/ink-core`: zod-Schemas (InkDocument usw., Spec 08), Einheiten (mm/pt/GoodNotes), Seeded RNG
-- `packages/goodnotes`:
-  - `reader.ts` (`readGoodnotes`), `writer.ts` (`writeGoodnotes`), `validate.ts`
-  - Bausteine: Protobuf (`protobuf.ts`, `pb-writer.ts`), LZ4 (`lz4.ts`, `lz4-compress.ts`), TPL (`tpl.ts`), Kurven (`geometry.ts`)
-  - Werkzeuge: `scripts/dump.ts`, `scripts/spike.ts`
-  - **Formatwissen steht in `docs/research/01-goodnotes-dateiformat.md` §8b/§8c** (gegen echte Exporte geprüft, gilt vor Community-Angaben)
-- `packages/paper`: Papier-PDFs (pdf-lib) aus `PaperSpec`
-- `apps/pencil-lab`: Wegwerf-Messseite für Phase 0 (REQ-RMP-005), wird nicht Teil von `apps/web`
-- `fixtures/private/`: Golden Files des Inhabers, per `.gitignore` ausgeschlossen. `*.goodnotes` ist global ignoriert.
+## Repo-Layout
+- `apps/web` React+Vite+Tailwind v4+shadcn (`@/*`-Alias, eigene tsconfig), `apps/api` Hono+Drizzle (`src/db/schema.ts`, `src/routes/*`), `apps/worker` pg-boss (Job-Namen in `src/jobs.ts`), `apps/pencil-lab` Messseite.
+- `packages/ink-core` (Basis), `markup` (AST + parse), `handwriting-engine` (`layout()`, Typen), `paper`, `goodnotes`, `pdf-export`, `worksheet`, `api-contract` (zod-Schemas, `endpoints`-Tabelle, `paths`).
+- `infra/` Compose, Caddyfile, Dockerfiles. `tests/e2e/` Playwright. `.github/workflows/ci.yml`.

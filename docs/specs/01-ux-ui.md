@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -201,3 +201,13 @@ Konto (E-Mail, Passkeys), Mitglieder (Phase 4), Datenschutz (Daten exportieren, 
 - Akzentfarbe Indigo oder eher ein wärmeres „Tinte“-Blau? Das wird beim ersten klickbaren Prototyp entschieden.
 - Soll das Kind selbst einen vereinfachten Modus bekommen (nur Recorder), etwa als eigener Profil-Login per PIN?
 - Ist die Web Share API mit `.goodnotes`-Dateien auf iPadOS zuverlässig? Das wird im Spike geprüft ([Roadmap Phase 0](11-roadmap.md)).
+
+## Umsetzungsstand Phase 1 (Frontend, 2026-11-27) und Abweichungen
+Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck und Lint geprüft** (nicht im Browser, nicht auf dem iPad, nicht gegen das echte Backend).
+- Rail, Routen, Light/Dark/System, Offline-Banner, Lade-/Leer-/Fehlerzustände, Toasts, Login per Magic Link (`/login`, Rückkehr `/auth/callback`), Profilübersicht und -detail, Editor mit Export-Dialog, Einstellungen (Darstellung, Abmelden).
+- **Abweichungen:**
+  - Onboarding startet direkt beim Profil-Schritt (Intro ist über „Worum geht’s?“ erreichbar). Die Einwilligung ist ein Button statt einer Checkbox. Händigkeit wird nicht abgefragt, da kein API-Feld existiert.
+  - Profil-Detail: Abdeckung kommt von der API nur als Gesamtanteil plus Lücken, daher kein Prozentwert je Set und nur rote/gelbe Kacheln (keine gerenderte Variante 1). Die Stil-Vorschau mit Beispielsatz fehlt noch.
+  - Passkeys, Mitglieder, Datenschutz-Export/-Löschung in den Einstellungen folgen später (Phase 4).
+  - Papier/Format laufen über `PATCH /documents/:id/pages/:pageId`, weil `PatchDocumentBody` sie nicht kennt (Änderungswunsch an api-contract).
+  - Lineaturen L1–L3 sind im Editor deaktiviert, bis `@gng/paper` sie kennt.

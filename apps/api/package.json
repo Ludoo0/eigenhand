@@ -1,0 +1,41 @@
+{
+  "name": "@gng/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@gng/api-contract": "workspace:*",
+    "@gng/goodnotes": "workspace:*",
+    "@gng/handwriting-engine": "workspace:*",
+    "@gng/ink-core": "workspace:*",
+    "@gng/markup": "workspace:*",
+    "@gng/paper": "workspace:*",
+    "@gng/pdf-export": "workspace:*",
+    "@hono/zod-validator": "^0.9.1",
+    "better-auth": "^1.7.28",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "nodemailer": "^10.6.1",
+    "pg-boss": "^12.40.0",
+    "postgres": "^4.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
+    "drizzle-kit": "^0.31.11"
+  },
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
+  },
+  "exports": {
+    "./db": "./src/db/index.ts",
+    "./schema": "./src/db/schema.ts",
+    "./services/*": "./src/services/*.ts",
+    "./storage": "./src/storage.ts",
+    "./queue": "./src/queue.ts",
+    "./scope": "./src/scope.ts"
+  }
+}

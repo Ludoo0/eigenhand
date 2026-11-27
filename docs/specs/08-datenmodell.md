@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -375,3 +375,11 @@ export const GlyphLibrary = z.object({
 - Sollen Glyphenvarianten mit `account_id` verschlüsselt auf Anwendungsebene gespeichert werden (zusätzlich zur Verschlüsselung at rest)? Siehe 09.
 - Gemeinsames Bearbeiten durch zwei Elternteile: Reicht Optimistic Locking, oder braucht es später CRDT bzw. Merging?
 - Brauchen wir `pages` als eigene Tabelle, oder reicht ein `jsonb` im Dokument? Die eigene Tabelle erleichtert Arbeitsblatt-Bezüge und Sortierung.
+
+## Abweichungen Umsetzung Phase 1 (2026-11-27)
+
+- `documents` hat kein `engine_version`/`library_version`; beides ergibt sich aus `library_id` (Bibliothek trägt `version` und `engine_version`). `exports.writer_profile` enthält `engine:<v>;gn-schema:<n>`.
+- Kein `theme`-Feld für Nutzer (`/me` liefert `system`).
+- `glyph_libraries.content_hash` ist der Basis-Hash; der wirksame Hash (ETag) berücksichtigt deaktivierte Varianten (SHA-256 über Basis-Hash und sortierte IDs).
+- `pages (document_id, position)` ist nicht deferrable; Umsortieren erfolgt zweistufig (negative Zwischenwerte).
+- Mandantentrennung: jede Abfrage nutzt `inAccount()` (`apps/api/src/scope.ts`), Tests in `apps/api/test`.

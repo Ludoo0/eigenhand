@@ -25,6 +25,15 @@ InkDocument (mm, Seed fix)
        fehlt/kaputt → PdfExporter.write() → MinIO, format = pdf, fallback_reason gesetzt
 ```
 
+**Umsetzungsstand Phase 1 (2026-11-27, ungetestet auf dem iPad):**
+- `@gng/goodnotes`:
+  - `resolveBackgrounds(doc, { loadWorksheet })` → `BackgroundMap`, dedupliziert nach `backgroundKey(page)` (REQ-EXP-033).
+  - `inkDocumentToGoodnotes(doc, backgrounds, options)` → `{ ok: true, bytes, filename, validation }` oder `{ ok: false, fallbackReason, filename, issues }`. Er schreibt, liest zurück und validiert (REQ-EXP-041/042). Der Kill-Switch läuft über `options.enabled` mit `isGoodnotesExportEnabled(env)` (REQ-EXP-051). Das Profil steht in `options.profile` (REQ-EXP-050).
+  - Dateiname über `exportFilename()` (REQ-EXP-080).
+  - `pageBackgrounds()` liefert die Hintergründe für pdf-export.
+- `@gng/pdf-export`: `renderInkPdf(doc, { backgrounds, stampNotice })` (REQ-EXP-060/064), `strokeOutlineMm()` für die Vorschau, `FALLBACK_NOTICE_DE` (Text aus REQ-EXP-063).
+- Die Struktur des Profils `gn7-schema24` ist unverändert. Ein Golden-Strukturvergleich läuft als Test (REQ-EXP-071).
+
 ## 3. `.goodnotes`-Writer
 
 ### 3.1 Container

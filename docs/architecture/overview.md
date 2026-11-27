@@ -58,9 +58,10 @@ goodnotes-generator/
 
 **Abhängigkeitsregeln:**
 - `ink-core` ist die Basis ohne Abhängigkeiten.
-- `markup`, `paper` und `handwriting-engine` hängen nur von `ink-core` ab.
+- `markup` und `paper` hängen nur von `ink-core` ab.
+- `handwriting-engine` hängt von `ink-core`, `markup` (AST-Typen) und `paper` (Linienlagen über `paperGeometry`) ab (geändert in Wave 0, 2026-11-27).
 - `goodnotes`, `pdf-export` und `worksheet` hängen von `ink-core` und `paper` ab.
-- Die Apps hängen von den Paketen ab, nie umgekehrt.
+- Die Apps hängen von den Paketen ab, nie umgekehrt. Ausnahme: `apps/worker` importiert das Drizzle-Schema aus `apps/api` (`@gng/api/schema`).
 - Alle Pakete außer `worksheet`, dem Server-Teil von `goodnotes` und `pdf-export` sind **browser-tauglich**: kein `node:`-Import, keine Bun-APIs.
 
 ## 5. Datenfluss
@@ -116,7 +117,7 @@ Editor: Felder bestätigen/ändern, Text pro Feld ─► Engine layoutet in Feld
 | [0007](decisions/ADR-0007-inkdocument-mm.md) | InkDocument in mm als Zwischenformat |
 | [0008](decisions/ADR-0008-isomorphe-engine-seed.md) | Isomorphe Engine mit deterministischem Seed |
 | [0009](decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repository ggf. Open Source |
-| [0010](decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export (vorgeschlagen) |
+| [0010](decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export |
 
 ## 8. Größte Risiken
 1. **`.goodnotes`-Import auf dem iPad** ist unbewiesen → Phase 0 Spike ([Recherche 01](../research/01-goodnotes-dateiformat.md)).

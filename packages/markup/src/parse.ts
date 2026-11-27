@@ -1,0 +1,548 @@
+import type { Block, Document, Inline, InlineMark, ListItem, SourceSpan, Warning } from "./ast.ts";
+
+/**
+ * Normalisierung nach REQ-MKP-001 (NFC, Zeilenenden, Tabs, geschützte Leerzeichen)
+ * und REQ-MKP-002 (Typografie). `…` und `–` bleiben bewusst unverändert:
+ * Den Glyphen-Fallback kennt nur die Engine (sie kennt die Bibliothek).
+ */
+export function normalize(text: string): string {
+  return (
+    text
+      .normalize("NFC")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\t/g, "    ")
+      // U+00A0 (NBSP) und U+202F (schmales NBSP) -> normales Leerzeichen
+      .replace(/[  ]/g, " ")
+      // Zero-width (U+200B, U+FEFF) und Soft-Hyphen (U+00AD) entfernen
+      .replace(/[​﻿­]/g, "")
+      .replace(/”/g, "“")
+      .replace(/[‚‘’]/g, "'")
+      // gerades " : nach Zeilenanfang/Leerzeichen/Klammer öffnend, sonst schließend
+      .replace(/"/g, (_m, off: number, s: string) =>
+        off === 0 || /[\s([{]/.test(s.charAt(off - 1)) ? "„" : "“",
+      )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Inline-Parser
+// ---------------------------------------------------------------------------
+
+const ESCAPABLE = "$_#\\~*-";
+const BIT_UNDERLINE = 1;
+const BIT_STRIKE = 2;
+
+function marksOf(bits: number): InlineMark[] | undefined {
+  if (bits === 0) return undefined;
+  const marks: InlineMark[] = [];
+  if (bits & BIT_UNDERLINE) marks.push("underline");
+  if (bits & BIT_STRIKE) marks.push("strike");
+  return marks;
+}
+
+function sameMarks(a: InlineMark[] | undefined, b: InlineMark[] | undefined): boolean {
+  return (a?.join() ?? "") === (b?.join() ?? "");
+}
+
+function pushText(out: Inline[], text: string, start: number, end: number, bits: number): void {
+  if (text === "") return;
+  const marks = marksOf(bits);
+  const last = out[out.length - 1];
+  if (last?.type === "text" && sameMarks(last.marks, marks)) {
+    last.text += text;
+    last.span.end = end;
+    return;
+  }
+  out.push(
+    marks
+      ? { type: "text", text, marks, span: { start, end } }
+      : { type: "text", text, span: { start, end } },
+  );
+}
+
+/** Sucht den schließenden Marker (`__`/`~~`), überspringt Escapes und Inline-Mathe. */
+function findClose(src: string, from: number, to: number, marker: string): number {
+  let j = from;
+  while (j < to) {
+    const c = src[j];
+    if (c === "\\") {
+      j += 2;
+    } else if (c === "$" && src[j + 1] !== "$") {
+      const e = findMathEnd(src, j + 1, to);
+      j = e < 0 ? j + 1 : e + 1;
+    } else if (c === marker[0] && src[j + 1] === marker[1]) {
+      return j;
+    } else {
+      j++;
+    }
+  }
+  return -1;
+}
+
+function findMathEnd(src: string, from: number, to: number): number {
+  for (let j = from; j < to; j++) {
+    const c = src[j];
+    if (c === "\\") j++;
+    else if (c === "$") return j;
+  }
+  return -1;
+}
+
+/** Parst eine einzelne Zeile (Bereich [from,to) im Quelltext) in Inlines und hängt sie an `out`. */
+function parseInlineRange(
+  src: string,
+  from: number,
+  to: number,
+  out: Inline[],
+  bits: number,
+): void {
+  let i = from;
+  while (i < to) {
+    const c = src[i] as string;
+    if (c === "\\" && i + 1 < to && ESCAPABLE.includes(src[i + 1] as string)) {
+      pushText(out, src[i + 1] as string, i, i + 2, bits);
+      i += 2;
+      continue;
+    }
+    if ((c === "_" || c === "~") && src[i + 1] === c && i + 1 < to) {
+      const marker = c + c;
+      const close = findClose(src, i + 2, to, marker);
+      if (close > i + 2) {
+        const before = out.length;
+        parseInlineRange(src, i + 2, close, out, bits | (c === "_" ? BIT_UNDERLINE : BIT_STRIKE));
+        if (out.length > before) (out[before] as Inline).span.start = i;
+        const last = out[out.length - 1];
+        if (last) last.span.end = close + 2;
+        i = close + 2;
+      } else {
+        pushText(out, marker, i, i + 2, bits);
+        i += 2;
+      }
+      continue;
+    }
+    if (c === "$") {
+      if (src[i + 1] === "$") {
+        pushText(out, "$$", i, i + 2, bits);
+        i += 2;
+        continue;
+      }
+      const end = findMathEnd(src, i + 1, to);
+      if (end > i + 1) {
+        out.push({ type: "math", tex: src.slice(i + 1, end), span: { start: i, end: end + 1 } });
+        i = end + 1;
+      } else {
+        pushText(out, "$", i, i + 1, bits);
+        i++;
+      }
+      continue;
+    }
+    // Lauf aus gewöhnlichen Zeichen am Stück übernehmen
+    let j = i + 1;
+    while (j < to) {
+      const d = src[j];
+      if (d === "\\" || d === "_" || d === "~" || d === "$") break;
+      j++;
+    }
+    pushText(out, src.slice(i, j), i, j, bits);
+    i = j;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Block-Parser
+// ---------------------------------------------------------------------------
+
+interface Line {
+  /** Beginn der Zeile (roh) */
+  start: number;
+  /** Position des Zeilenendes (`\n` oder Textende) */
+  end: number;
+  /** getrimmter Bereich [ts, te) */
+  ts: number;
+  te: number;
+  /** getrimmter Text */
+  t: string;
+}
+
+type Kind = "blank" | "fence" | "math" | "newpage" | "rule" | "heading" | "list" | "task" | "text";
+
+const RE_RULE = /^([-*_])\1{2,}$/;
+const RE_HEADING = /^(#{1,6})[ ]+(\S.*)$/;
+const RE_ITEM = /^([-*]|\d{1,9}[.)])[ ]+(\S.*)$/;
+const RE_TASK = /^([A-Za-z]\))[ ]+(\S.*)$/;
+
+function splitLines(src: string): Line[] {
+  const lines: Line[] = [];
+  let pos = 0;
+  while (pos <= src.length) {
+    let end = src.indexOf("\n", pos);
+    if (end < 0) end = src.length;
+    let ts = pos;
+    while (ts < end && src.charCodeAt(ts) === 32) ts++;
+    let te = end;
+    while (te > ts && src.charCodeAt(te - 1) === 32) te--;
+    lines.push({ start: pos, end, ts, te, t: src.slice(ts, te) });
+    pos = end + 1;
+  }
+  return lines;
+}
+
+const RECHNEN_WARNING =
+  "Schriftliches Rechnen folgt in Phase 2 – der Inhalt wird vorerst als Text übernommen.";
+
+export function parse(text: string): Document {
+  const source = normalize(text);
+  const lines = splitLines(source);
+  const n = lines.length;
+  const blocks: Block[] = [];
+  const warnings: Warning[] = [];
+
+  const mathCache = new Map<number, { endLine: number; tex: string } | null>();
+  function matchMath(i: number): { endLine: number; tex: string } | null {
+    const cached = mathCache.get(i);
+    if (cached !== undefined) return cached;
+    let res: { endLine: number; tex: string } | null = null;
+    const l = lines[i] as Line;
+    if (l.t.startsWith("$$")) {
+      if (l.t.length >= 4 && l.t.endsWith("$$")) {
+        const tex = l.t.slice(2, -2).trim();
+        if (tex !== "") res = { endLine: i, tex };
+      } else {
+        for (let k = i + 1; k < n; k++) {
+          const lk = lines[k] as Line;
+          if (lk.t === "") break;
+          if (lk.t.endsWith("$$")) {
+            const tex = source.slice(l.ts + 2, lk.te - 2).trim();
+            if (tex !== "") res = { endLine: k, tex };
+            break;
+          }
+        }
+      }
+    }
+    mathCache.set(i, res);
+    return res;
+  }
+
+  function classify(i: number): Kind {
+    const l = lines[i] as Line;
+    const t = l.t;
+    if (t === "") return "blank";
+    if (t.startsWith("```")) return "fence";
+    if (t.startsWith("$$") && matchMath(i)) return "math";
+    if (t === ">>") return "newpage";
+    if (RE_RULE.test(t)) return "rule";
+    const indent = l.ts - l.start;
+    if (indent <= 3 && RE_HEADING.test(t)) return "heading";
+    if (RE_ITEM.test(t)) return "list";
+    if (indent <= 1 && RE_TASK.test(t)) return "task";
+    return "text";
+  }
+
+  /** Inlines für Zeilen [a,b], erste Zeile ab `firstFrom` (Marker übersprungen). */
+  function inlinesOf(a: number, b: number, firstFrom: number): Inline[] {
+    const out: Inline[] = [];
+    for (let k = a; k <= b; k++) {
+      const l = lines[k] as Line;
+      parseInlineRange(source, k === a ? firstFrom : l.ts, l.te, out, 0);
+      if (k < b) out.push({ type: "break", span: { start: l.end, end: l.end + 1 } });
+    }
+    return out;
+  }
+
+  function contentStart(l: Line, group: string): number {
+    return l.te - group.length;
+  }
+
+  let i = 0;
+  while (i < n) {
+    const l = lines[i] as Line;
+    const kind = classify(i);
+    switch (kind) {
+      case "blank":
+        i++;
+        break;
+      case "fence": {
+        const info = l.t.slice(3).trim();
+        let k = i + 1;
+        while (k < n && (lines[k] as Line).t !== "```") k++;
+        const closed = k < n;
+        const lastContent = closed ? k - 1 : n - 1;
+        const out: Inline[] = [];
+        for (let c = i + 1; c <= lastContent; c++) {
+          const lc = lines[c] as Line;
+          let e = lc.end;
+          while (e > lc.start && source.charCodeAt(e - 1) === 32) e--;
+          if (e > lc.start) pushText(out, source.slice(lc.start, e), lc.start, e, 0);
+          if (c < lastContent)
+            out.push({ type: "break", span: { start: lc.end, end: lc.end + 1 } });
+        }
+        const endPos = closed ? (lines[k] as Line).te : (lines[n - 1] as Line).te;
+        const span: SourceSpan = { start: l.ts, end: Math.max(endPos, l.te) };
+        if (out.length > 0) blocks.push({ type: "paragraph", inlines: out, span });
+        if (info.startsWith("rechnen")) {
+          warnings.push({ code: "unknown", message: RECHNEN_WARNING, span });
+        }
+        i = closed ? k + 1 : n;
+        break;
+      }
+      case "math": {
+        const m = matchMath(i) as { endLine: number; tex: string };
+        const endPos = (lines[m.endLine] as Line).te;
+        blocks.push({
+          type: "math",
+          display: true,
+          tex: m.tex,
+          span: { start: l.ts, end: endPos },
+        });
+        i = m.endLine + 1;
+        break;
+      }
+      case "newpage":
+        blocks.push({ type: "newpage", span: { start: l.ts, end: l.te } });
+        i++;
+        break;
+      case "rule":
+        blocks.push({ type: "rule", span: { start: l.ts, end: l.te } });
+        i++;
+        break;
+      case "heading": {
+        const m = RE_HEADING.exec(l.t) as RegExpExecArray;
+        blocks.push({
+          type: "heading",
+          level: (m[1] as string).length === 1 ? 1 : 2,
+          inlines: inlinesOf(i, i, contentStart(l, m[2] as string)),
+          span: { start: l.ts, end: l.te },
+        });
+        i++;
+        break;
+      }
+      case "list": {
+        const firstOrdered = /^\d/.test(l.t);
+        const items: ListItem[] = [];
+        let j = i;
+        while (
+          j < n &&
+          classify(j) === "list" &&
+          /^\d/.test((lines[j] as Line).t) === firstOrdered
+        ) {
+          const lj = lines[j] as Line;
+          const m = RE_ITEM.exec(lj.t) as RegExpExecArray;
+          let last = j;
+          while (last + 1 < n) {
+            const ln = lines[last + 1] as Line;
+            const k = classify(last + 1);
+            if (ln.ts - ln.start < 2) break;
+            if (
+              k === "blank" ||
+              k === "list" ||
+              k === "fence" ||
+              k === "math" ||
+              k === "newpage" ||
+              k === "rule"
+            )
+              break;
+            last++;
+          }
+          items.push({
+            marker: m[1] as string,
+            inlines: inlinesOf(j, last, contentStart(lj, m[2] as string)),
+            span: { start: lj.ts, end: (lines[last] as Line).te },
+          });
+          j = last + 1;
+        }
+        const first = items[0] as ListItem;
+        const lastItem = items[items.length - 1] as ListItem;
+        blocks.push({
+          type: "list",
+          ordered: firstOrdered,
+          items,
+          span: { start: first.span.start, end: lastItem.span.end },
+        });
+        i = j;
+        break;
+      }
+      case "task": {
+        const m = RE_TASK.exec(l.t) as RegExpExecArray;
+        let last = i;
+        while (last + 1 < n && classify(last + 1) === "text") last++;
+        const cs = contentStart(l, m[2] as string);
+        const endPos = (lines[last] as Line).te;
+        blocks.push({
+          type: "task",
+          label: m[1] as string,
+          blocks: [
+            {
+              type: "paragraph",
+              inlines: inlinesOf(i, last, cs),
+              span: { start: cs, end: endPos },
+            },
+          ],
+          span: { start: l.ts, end: endPos },
+        });
+        i = last + 1;
+        break;
+      }
+      default: {
+        let last = i;
+        while (last + 1 < n && classify(last + 1) === "text") last++;
+        blocks.push({
+          type: "paragraph",
+          inlines: inlinesOf(i, last, l.ts),
+          span: { start: l.ts, end: (lines[last] as Line).te },
+        });
+        i = last + 1;
+      }
+    }
+  }
+
+  warnings.sort((a, b) => (a.span?.start ?? 0) - (b.span?.start ?? 0));
+  return { blocks, warnings, source };
+}
+
+// ---------------------------------------------------------------------------
+// HTML -> Markup-Text (REQ-MKP-003), ohne DOM
+// ---------------------------------------------------------------------------
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  auml: "ä",
+  ouml: "ö",
+  uuml: "ü",
+  Auml: "Ä",
+  Ouml: "Ö",
+  Uuml: "Ü",
+  szlig: "ß",
+  euro: "€",
+  hellip: "…",
+  ndash: "–",
+  mdash: "—",
+  laquo: "«",
+  raquo: "»",
+  bdquo: "„",
+  ldquo: "“",
+  rdquo: "”",
+  lsquo: "‘",
+  rsquo: "’",
+  sect: "§",
+  deg: "°",
+  middot: "·",
+  bull: "•",
+};
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, body: string) => {
+    if (body[0] === "#") {
+      const cp =
+        body[1] === "x" || body[1] === "X"
+          ? Number.parseInt(body.slice(2), 16)
+          : Number.parseInt(body.slice(1), 10);
+      if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return m;
+      return String.fromCodePoint(cp);
+    }
+    return NAMED_ENTITIES[body] ?? m;
+  });
+}
+
+const PARA_TAGS = new Set(["p", "ul", "ol", "table", "blockquote", "pre", "section", "article"]);
+const LINE_TAGS = new Set(["div", "tr"]);
+const MARKER_TAGS: Record<string, string> = {
+  u: "__",
+  ins: "__",
+  s: "~~",
+  del: "~~",
+  strike: "~~",
+};
+
+/**
+ * Wandelt HTML (z. B. aus der Zwischenablage, auch Word) in Markup-Text für `parse`.
+ * Reiner String-Tokenizer, isomorph, ohne DOM.
+ */
+export function htmlToText(html: string): string {
+  const cleaned = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!\[[^\]]*\]>/g, "")
+    .replace(/<(style|script|head|title|xml)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<o:p\b[^>]*>[\s\S]*?<\/o:p\s*>/gi, "")
+    .replace(/<o:p\s*\/>/gi, "");
+
+  let out = "";
+  const lists: { ordered: boolean; count: number }[] = [];
+  const marks: { marker: string; pos: number }[] = [];
+  let liDepth = 0;
+
+  const ensureBreak = (count: number): void => {
+    if (out === "") return;
+    let have = 0;
+    while (have < count && out[out.length - 1 - have] === "\n") have++;
+    out += "\n".repeat(count - have);
+  };
+
+  const re = /<(\/?)([a-zA-Z][\w:-]*)\b[^>]*?(\/?)>|<|[^<]+/g;
+  for (let m = re.exec(cleaned); m !== null; m = re.exec(cleaned)) {
+    const full = m[0];
+    if (m[2] === undefined) {
+      // Text (oder verirrtes `<`)
+      let txt = decodeEntities(full.replace(/[ \t\r\n\f]+/g, " ")).replace(/ /g, " ");
+      if (out === "" || out.endsWith("\n") || out.endsWith(" ")) txt = txt.replace(/^ +/, "");
+      out += txt;
+      continue;
+    }
+    const closing = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    if (tag === "br") {
+      out += "\n";
+    } else if (/^h[1-6]$/.test(tag)) {
+      ensureBreak(2);
+      if (!closing) out += tag === "h1" ? "# " : "## ";
+    } else if (tag === "ul" || tag === "ol") {
+      ensureBreak(lists.length > 0 ? 1 : 2);
+      if (closing) lists.pop();
+      else lists.push({ ordered: tag === "ol", count: 0 });
+    } else if (tag === "li") {
+      if (closing) {
+        liDepth = Math.max(0, liDepth - 1);
+        ensureBreak(1);
+      } else {
+        ensureBreak(1);
+        const top = lists[lists.length - 1];
+        if (top) top.count++;
+        out += "  ".repeat(Math.max(0, lists.length - 1));
+        out += top?.ordered ? `${top.count}. ` : "- ";
+        liDepth++;
+      }
+    } else if (liDepth > 0 && (tag === "p" || tag === "div")) {
+      // Absatz innerhalb eines Listeneintrags: kein Umbruch
+    } else if (PARA_TAGS.has(tag)) {
+      ensureBreak(2);
+    } else if (LINE_TAGS.has(tag)) {
+      ensureBreak(1);
+    } else if (tag === "td" || tag === "th") {
+      if (closing) out += " ";
+    } else if (tag in MARKER_TAGS) {
+      const marker = MARKER_TAGS[tag] as string;
+      if (!closing) {
+        marks.push({ marker, pos: out.length });
+        out += marker;
+      } else {
+        const idx = marks.map((x) => x.marker).lastIndexOf(marker);
+        if (idx >= 0) {
+          const open = marks.splice(idx, 1)[0] as { marker: string; pos: number };
+          const inner = out.slice(open.pos + marker.length);
+          out = inner.trim() === "" ? out.slice(0, open.pos) + inner : out + marker;
+        }
+      }
+    }
+  }
+
+  return out
+    .split("\n")
+    .map((line) => line.replace(/^([ ]*)[•·][ ]+/, "$1- ").replace(/ +$/, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

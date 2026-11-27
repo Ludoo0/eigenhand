@@ -1,0 +1,196 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { inArray } from "drizzle-orm";
+import { handleExport } from "../../worker/src/handlers/export.ts";
+import { handleGlyphsBuild } from "../../worker/src/handlers/glyphs.ts";
+import { createApp } from "../src/app.ts";
+import { createDb, schema } from "../src/db/index.ts";
+import { createMemoryQueue } from "../src/queue.ts";
+import { provisionAccount } from "../src/services/accounts.ts";
+import * as engine from "../src/services/engine.ts";
+import { createMemoryStorage, createS3Storage, type Storage } from "../src/storage.ts";
+
+const url = process.env.DATABASE_URL;
+
+const device = { pointerType: "pen", userAgent: "test" };
+
+for (const mode of ["memory", "minio"] as const)
+  describe.skipIf(!url || (mode === "minio" && !process.env.S3_ENDPOINT))(
+    `API-Integration (Postgres, ${mode})`,
+    () => {
+      const db = createDb(url ?? "");
+      const queue = createMemoryQueue();
+      const memory = createMemoryStorage();
+      const storage: Storage =
+        mode === "minio"
+          ? createS3Storage({
+              endpoint: process.env.S3_ENDPOINT ?? "",
+              accessKeyId: process.env.S3_ACCESS_KEY ?? "gng",
+              secretAccessKey: process.env.S3_SECRET_KEY ?? "gng-dev-secret",
+              bucket: process.env.S3_BUCKET ?? "gng",
+            })
+          : memory;
+      const tag = crypto.randomUUID().slice(0, 8);
+      const users = [`a-${tag}`, `b-${tag}`];
+      let accounts: string[] = [];
+
+      const app = createApp({
+        db,
+        queue,
+        storage,
+        sendMail: async () => {},
+        getSession: async (h) => {
+          const id = h.get("x-test-user");
+          return id ? { userId: id, email: `${id}@test.local`, name: id } : null;
+        },
+      });
+
+      const call = async (as: string | null, method: string, path: string, body?: unknown) =>
+        app.request(`/api/v1${path}`, {
+          method,
+          headers: { ...(as ? { "x-test-user": as } : {}), "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+
+      beforeAll(async () => {
+        for (const id of users)
+          await db.insert(schema.user).values({ id, name: id, email: `${id}@test.local` });
+        accounts = [];
+        for (const id of users)
+          accounts.push(
+            (await provisionAccount(db, { id, email: `${id}@test.local`, name: id })).accountId,
+          );
+      });
+
+      afterAll(async () => {
+        await db.delete(schema.tenantAccount).where(inArray(schema.tenantAccount.id, accounts));
+        await db.delete(schema.user).where(inArray(schema.user.id, users));
+        await db.close();
+      });
+
+      const [A, B] = users as [string, string];
+
+      test("ohne Session: 401 Problem+JSON", async () => {
+        const res = await call(null, "GET", "/profiles");
+        expect(res.status).toBe(401);
+        expect(((await res.json()) as { code: string }).code).toBe("auth.unauthenticated");
+      });
+
+      test("readyz prüft DB und Speicher", async () => {
+        const res = await app.request("/readyz");
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+          status: "ok",
+          checks: { database: true, storage: true },
+        });
+      });
+
+      test("Profil, Probe, Bibliothek, Dokument, Export und Mandantentrennung", async () => {
+        const me = (await (await call(A, "GET", "/me")).json()) as { role: string };
+        expect(me.role).toBe("owner");
+
+        const pRes = await call(A, "POST", "/profiles", { displayName: "Test" });
+        expect(pRes.status).toBe(201);
+        const profile = (await pRes.json()) as { id: string };
+
+        const set = engine.listTemplates()[0];
+        const tc = set ? engine.templateCells(set)[0] : undefined;
+        expect(tc).toBeDefined();
+        if (!set || !tc) return;
+        const sRes = await call(A, "POST", `/profiles/${profile.id}/sample-sessions`, {
+          templateKey: set.key,
+        });
+        expect(sRes.status).toBe(201);
+        const session = (await sRes.json()) as { id: string };
+        const strokes = [
+          {
+            points: Array.from({ length: 12 }, (_, i) => ({
+              x: 4 + i * 0.8,
+              y: tc.guide.baselineMm - Math.sin(i / 3) * 3 - 2,
+              t: i * 8,
+            })),
+          },
+        ];
+        const cellPath = `/sample-sessions/${session.id}/cells/${encodeURIComponent(tc.cellKey)}`;
+        const put1 = await call(A, "PUT", cellPath, { strokes, device });
+        expect(put1.status, JSON.stringify(await put1.clone().json())).toBe(200);
+        // idempotent
+        const put2 = await call(A, "PUT", cellPath, { strokes, device });
+        expect(put2.status, JSON.stringify(await put1.clone().json())).toBe(200);
+
+        const complete = await call(A, "POST", `/sample-sessions/${session.id}/complete`);
+        expect(complete.status).toBe(202);
+        const job = (await complete.json()) as { id: string; kind: string };
+        expect(job.kind).toBe("glyphs.build");
+        const queued = queue.jobs.find((j) => j.id === job.id);
+        expect(queued).toBeDefined();
+        await handleGlyphsBuild({ db }, queued?.data as { accountId: string; profileId: string });
+
+        const lib = await call(A, "GET", `/profiles/${profile.id}/glyph-library`);
+        expect(lib.status).toBe(200);
+        expect(lib.headers.get("etag")).toBeTruthy();
+        expect((await call(A, "GET", `/profiles/${profile.id}`)).status).toBe(200);
+
+        const dRes = await call(A, "POST", "/documents", {
+          profileId: profile.id,
+          title: "Übung ä",
+          background: { kind: "paper", paper: { kind: "ruled", lineatur: "adult", marginMm: 0 } },
+        });
+        expect(dRes.status).toBe(201);
+        const doc = (await dRes.json()) as { id: string; revision: number };
+        const p1 = await call(A, "PATCH", `/documents/${doc.id}`, {
+          revision: doc.revision,
+          source: "Hallo Welt",
+        });
+        expect(p1.status).toBe(200);
+        const stale = await call(A, "PATCH", `/documents/${doc.id}`, {
+          revision: doc.revision,
+          source: "x",
+        });
+        expect(stale.status).toBe(409);
+        expect(((await stale.json()) as { code: string }).code).toBe("document.revision_conflict");
+
+        const eRes = await call(A, "POST", `/documents/${doc.id}/exports`, { format: "goodnotes" });
+        expect(eRes.status).toBe(202);
+        const exp = (await eRes.json()) as { export: { id: string }; job: { id: string } };
+        expect((await call(A, "GET", `/exports/${exp.export.id}/file`)).status).toBe(409);
+        const exportJob = queue.jobs.find((j) => j.id === exp.job.id);
+        await handleExport(
+          { db, storage, goodnotesEnabled: true },
+          exportJob?.data as { exportId: string; accountId: string },
+        );
+        const file = await call(A, "GET", `/exports/${exp.export.id}/file`);
+        expect(file.status).toBe(200);
+        expect(file.headers.get("content-disposition") ?? "").toStartWith("attachment; filename=");
+        const st = (await (await call(A, "GET", `/exports/${exp.export.id}`)).json()) as {
+          format: string;
+        };
+        expect(file.headers.get("content-type")).toBe(
+          st.format === "pdf" ? "application/pdf" : "application/octet-stream",
+        );
+        expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(100);
+
+        // Mandantentrennung: Konto B sieht nichts von A.
+        for (const path of [
+          `/profiles/${profile.id}`,
+          `/profiles/${profile.id}/glyph-library`,
+          `/sample-sessions/${session.id}`,
+          `/documents/${doc.id}`,
+          `/exports/${exp.export.id}`,
+          `/exports/${exp.export.id}/file`,
+          `/jobs/${job.id}`,
+        ])
+          expect((await call(B, "GET", path)).status, path).toBe(404);
+        expect(
+          (await call(B, "PATCH", `/documents/${doc.id}`, { revision: 2, title: "x" })).status,
+        ).toBe(404);
+        expect((await call(B, "DELETE", `/profiles/${profile.id}`)).status).toBe(404);
+        const listB = (await (await call(B, "GET", "/profiles")).json()) as { items: unknown[] };
+        expect(listB.items).toHaveLength(0);
+
+        // Löschen räumt die Export-Datei auf
+        expect((await call(A, "DELETE", `/documents/${doc.id}`)).status).toBe(204);
+        if (mode === "memory") expect(memory.objects.size).toBe(0);
+        else expect(await storage.ping()).toBe(true);
+      });
+    },
+  );

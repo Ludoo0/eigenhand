@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -234,3 +234,12 @@ Standard-Statuscodes:
 - Reicht Polling plus SSE für Job-Fortschritt, oder wird später WebSocket gebraucht (z. B. für gemeinsames Bearbeiten)?
 - Rate-Limit-Speicher: Postgres reicht für eine Instanz. Bei horizontaler Skalierung neu bewerten.
 - Brauchen Kinderprofile einen eigenen eingeschränkten Gerätezugang (PIN) für die Probenerfassung auf dem iPad des Kindes? (siehe [09](09-konten-und-datenschutz.md))
+
+## 10. Umsetzungsstand Phase 1 (Backend, 2026-11-27)
+
+- Umgesetzt unter `/api/v1`: `/me`, `/account`, Einwilligungen, Einladungen (Kern), Profile, Vorlagen, Probensitzungen/Zellen, Glyphenbibliothek (ETag, Versionen, Aktivieren, Varianten), Abdeckung, Dokumente (Revision/409, Seiten, Duplizieren), Exporte (Job + Download-Stream), Jobs (Status, SSE per Polling), `/healthz`, `/readyz` (DB + MinIO, 503 bei Ausfall). Nicht umgesetzt: Arbeitsblätter (Phase 2), `/metrics`, Rate-Limits.
+- Fehler als Problem+JSON mit `X-Request-Id`. Zusätzliche Codes (nicht im Vertrag): `session.not_open` (409), `session.empty` (422), `export.not_ready` (409), `export.expired` (410), `document.last_page` (422), `invitation.already_member` (409).
+- Download: Stream über die API (kein Presigned-Redirect), `Content-Disposition: attachment`, `application/octet-stream` bzw. `application/pdf`.
+- Zellschlüssel: `<fieldKey>:<n>` (z. B. `basis.a:0`).
+- `PUT` einer Zelle akzeptiert höchstens 512 KB; Rohstriche werden unverändert gespeichert, Druck optional (REQ-SMP-021/022), `device_info.pressureAvailable` wird abgeleitet.
+- Der Server nutzt beim Export immer die **aktive** Bibliothek des Profils zum Anfragezeitpunkt (wird in `exports.library_id` und `documents.library_id` festgehalten).

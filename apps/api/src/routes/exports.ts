@@ -1,0 +1,121 @@
+import { CreateExportBody, IdParam, ProblemCode } from "@gng/api-contract";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import type { AppEnv } from "../app.ts";
+import { newId } from "../db/ids.ts";
+import { schema } from "../db/index.ts";
+import { env } from "../env.ts";
+import { notFound, ProblemError } from "../errors.ts";
+import { iso, jsonBody, params } from "../http.ts";
+import { requireMember } from "../middleware/session.ts";
+import { inAccount } from "../scope.ts";
+import { enqueueJob } from "../services/jobs.ts";
+import { getDocumentOr404 } from "./documents.ts";
+import { getProfileOr404 } from "./profiles.ts";
+
+const { exports: exportsTable, documents } = schema;
+
+export const exportsRoutes = new Hono<AppEnv>();
+exportsRoutes.use("/exports/*", requireMember);
+exportsRoutes.use("/documents/:id/exports", requireMember);
+
+export const exportOut = (e: typeof exportsTable.$inferSelect) => ({
+  id: e.id,
+  documentId: e.documentId,
+  requestedFormat: e.requestedFormat,
+  format: e.format as "goodnotes" | "pdf" | null,
+  fallbackReason: e.fallbackReason,
+  libraryId: e.libraryId,
+  seed: e.seed,
+  sizeBytes: e.sizeBytes,
+  status: e.status,
+  jobId: e.jobId,
+  expiresAt: iso(e.expiresAt),
+  createdAt: iso(e.createdAt),
+});
+
+/** Export starten: Datensatz + Job; der Worker rendert neu (gleicher Seed und Bibliothek, ADR-0008). */
+exportsRoutes.post("/documents/:id/exports", async (c) => {
+  const { id } = params(c, IdParam);
+  const body = await jsonBody(c, CreateExportBody);
+  const deps = c.get("deps");
+  const { accountId } = c.get("ctx");
+  const doc = await getDocumentOr404(deps.db, accountId, id);
+  const profile = await getProfileOr404(deps.db, accountId, doc.profileId);
+  if (!profile.activeLibraryId)
+    throw new ProblemError(
+      422,
+      ProblemCode.exportNoGlyphs,
+      "Das Profil hat noch keine Glyphenbibliothek.",
+    );
+
+  const exportId = newId();
+  const [row] = await deps.db
+    .insert(exportsTable)
+    .values({
+      id: exportId,
+      accountId,
+      documentId: id,
+      requestedFormat: body.format,
+      libraryId: profile.activeLibraryId,
+      seed: doc.seed,
+      expiresAt: new Date(Date.now() + env.EXPORT_TTL_DAYS * 86_400_000),
+    })
+    .returning();
+  if (!row) throw new Error("insert failed");
+  await deps.db
+    .update(documents)
+    .set({ libraryId: profile.activeLibraryId })
+    .where(inAccount(documents, accountId, eq(documents.id, id)));
+  const job = await enqueueJob(deps, {
+    accountId,
+    kind: "export",
+    subjectType: "export",
+    subjectId: exportId,
+    data: { exportId },
+  });
+  await deps.db
+    .update(exportsTable)
+    .set({ jobId: job.id })
+    .where(inAccount(exportsTable, accountId, eq(exportsTable.id, exportId)));
+  return c.json({ export: exportOut({ ...row, jobId: job.id }), job }, 202);
+});
+
+async function getExportOr404(deps: AppEnv["Variables"]["deps"], accountId: string, id: string) {
+  const [e] = await deps.db
+    .select()
+    .from(exportsTable)
+    .where(inAccount(exportsTable, accountId, eq(exportsTable.id, id)));
+  if (!e) throw notFound("Export nicht gefunden.");
+  return e;
+}
+
+exportsRoutes.get("/exports/:id", async (c) => {
+  const { id } = params(c, IdParam);
+  const e = await getExportOr404(c.get("deps"), c.get("ctx").accountId, id);
+  return c.json(exportOut(e));
+});
+
+/** Download als Stream mit korrekten Headern (Spec 06, REQ-EXP-080). */
+exportsRoutes.get("/exports/:id/file", async (c) => {
+  const { id } = params(c, IdParam);
+  const deps = c.get("deps");
+  const e = await getExportOr404(deps, c.get("ctx").accountId, id);
+  if (e.status === "expired" || (e.status === "ready" && e.expiresAt < new Date()))
+    throw new ProblemError(410, ProblemCode.exportExpired, "Der Export ist abgelaufen.");
+  if (e.status !== "ready" || !e.storageKey)
+    throw new ProblemError(409, ProblemCode.exportNotReady, "Der Export ist noch nicht fertig.");
+  const ext = e.format === "pdf" ? "pdf" : "goodnotes";
+  const filename = e.storageKey.split("/").pop() ?? `export.${ext}`;
+  const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
+  return new Response(deps.storage.stream(e.storageKey), {
+    headers: {
+      "content-type": ext === "pdf" ? "application/pdf" : "application/octet-stream",
+      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      ...(e.sizeBytes ? { "content-length": String(e.sizeBytes) } : {}),
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+      "x-request-id": c.get("requestId"),
+    },
+  });
+});

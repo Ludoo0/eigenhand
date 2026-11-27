@@ -1,0 +1,59 @@
+import { z } from "zod";
+
+const bool = (def: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? def : !["false", "0", "no"].includes(v)));
+
+const EnvSchema = z.object({
+  NODE_ENV: z.string().default("development"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().min(1).default("postgres://gng:gng@localhost:5432/gng"),
+  S3_ENDPOINT: z.string().default("http://localhost:9000"),
+  S3_ACCESS_KEY: z.string().default("gng"),
+  S3_SECRET_KEY: z.string().default("gng-dev-secret"),
+  S3_BUCKET: z.string().default("gng"),
+  // Dev-Default; in Produktion MUSS ein eigener Wert gesetzt werden.
+  BETTER_AUTH_SECRET: z.string().min(16).default("dev-only-secret-change-me-please-0123456789"),
+  /** Öffentliche Basis-URL der API (better-auth baseURL). */
+  API_ORIGIN: z.string().default("http://localhost:3000"),
+  APP_ORIGIN: z.string().default("http://localhost:5173"),
+  SMTP_HOST: z.string().default("localhost"),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_FROM: z.string().default("gng@localhost"),
+  /** Kommagetrennte Instanz-Admins (Spec 09, REQ-ACC-007). */
+  ADMIN_EMAILS: z.string().default(""),
+  /** Phase 1 (Dev): erster Login legt ein Konto an. Ab Phase 4 auf false (nur per Einladung, ADR-0009). */
+  OPEN_SIGNUP: bool(true),
+  /** Kill-Switch (REQ-EXP-051): false erzwingt den PDF-Fallback. */
+  GOODNOTES_EXPORT_ENABLED: bool(true),
+  EXPORT_TTL_DAYS: z.coerce.number().int().positive().default(7),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  return EnvSchema.parse(source);
+}
+
+let cached: Env | undefined;
+
+/** Lazy: wird erst beim ersten Zugriff geparst. */
+export const env: Env = new Proxy({} as Env, {
+  get(_t, prop) {
+    cached ??= parseEnv(process.env);
+    return cached[prop as keyof Env];
+  },
+});
+
+export const adminEmails = (e: Pick<Env, "ADMIN_EMAILS">): string[] =>
+  e.ADMIN_EMAILS.split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+/** `APP_ORIGIN` darf mehrere kommagetrennte Origins enthalten (Vite direkt und Caddy im LAN). */
+export const appOrigins = (e: Pick<Env, "APP_ORIGIN">): string[] =>
+  e.APP_ORIGIN.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);

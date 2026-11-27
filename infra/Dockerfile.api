@@ -1,0 +1,15 @@
+# Build-Kontext: Repo-Root (context: ..). Bun-basiert.
+FROM oven/bun:1.4.4-slim AS base
+WORKDIR /app
+COPY package.json bun.lock tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/api ./apps/api
+COPY apps/worker/package.json ./apps/worker/package.json
+COPY apps/web/package.json ./apps/web/package.json
+COPY apps/pencil-lab/package.json ./apps/pencil-lab/package.json
+RUN bun install --frozen-lockfile --filter @gng/api
+
+USER bun
+EXPOSE 3000
+ENV PORT=3000
+CMD ["bun", "apps/api/src/index.ts"]

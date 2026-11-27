@@ -1,0 +1,20 @@
+import { Hono } from "hono";
+import type { AppEnv } from "../app.ts";
+import { documentsRoutes } from "./documents.ts";
+import { exportsRoutes } from "./exports.ts";
+import { jobsRoutes } from "./jobs.ts";
+import { meRoutes } from "./me.ts";
+import { profilesRoutes } from "./profiles.ts";
+import { samplesRoutes } from "./samples.ts";
+import { worksheetsRoutes } from "./worksheets.ts";
+
+/** Wird unter `/api/v1` eingehängt. Die Teil-Router sind vorerst leer. */
+export const routes = new Hono<AppEnv>();
+
+routes.route("/", meRoutes);
+routes.route("/", profilesRoutes);
+routes.route("/", samplesRoutes);
+routes.route("/", documentsRoutes);
+routes.route("/", worksheetsRoutes);
+routes.route("/", exportsRoutes);
+routes.route("/", jobsRoutes);

@@ -1,0 +1,46 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { Skeleton } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { qk, useMe } from "@/lib/hooks";
+
+/** Rückkehrroute nach dem Magic Link: Sitzung prüfen, dann zur Startseite. */
+export function AuthCallbackPage() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const me = useMe();
+
+  // Beim Eintritt den (evtl. gecachten 401) Nutzer neu laden.
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: qk.me });
+  }, [qc]);
+
+  useEffect(() => {
+    if (me.data) void navigate({ to: "/", replace: true });
+  }, [me.data, navigate]);
+
+  const failed = !me.isFetching && me.data === null;
+
+  return (
+    <section
+      data-testid="page-auth-callback"
+      className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 p-6 text-center"
+    >
+      {failed ? (
+        <>
+          <h1 className="text-h1">Der Link ist abgelaufen</h1>
+          <p className="text-muted">Fordere einfach einen neuen Link an.</p>
+          <Button onClick={() => void navigate({ to: "/login" })} data-testid="callback-retry">
+            Zur Anmeldung
+          </Button>
+        </>
+      ) : (
+        <div role="status" className="flex flex-col items-center gap-3">
+          <Skeleton className="h-6 w-48" />
+          <p className="text-muted">Du wirst angemeldet …</p>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 # Spec 09 – Konten, Rollen und Datenschutz
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
 
 > Hinweis: Diese Spec ist keine Rechtsberatung.
 
@@ -113,3 +113,9 @@ Inhalte der DSFA: Verarbeitungsbeschreibung, Notwendigkeit, Risiken (Fälschung,
 - Kostenpflichtiges Angebot später: Wer ist Vertragspartner, und welche Pflichten (Impressum, Widerrufsrecht) kommen dazu?
 - Soll ein Profil auch ohne Kind-Bezug ausdrücklich „Ich selbst“ sein können? Dann wäre die Einwilligung vereinfacht.
 - Muss der AI Act Art. 50 (Kennzeichnung synthetischer Inhalte) berücksichtigt werden, obwohl keine KI eingesetzt wird? Vermutlich nein (regelbasierte Engine), aber prüfen, sobald Phase 5 (ML) kommt.
+
+## Umsetzungsstand Phase 1 (2026-11-27)
+
+- Anmeldung: better-auth, Magic Link (15 Min., einmalig) über Mailpit, Cookie `better-auth.session_token`.
+- Dev-Modus: `OPEN_SIGNUP=true` (Standard) – der erste Login legt Nutzer, Konto (Owner) an. Mit `OPEN_SIGNUP=false` sind nur `ADMIN_EMAILS` und Nutzer mit offener Einladung zugelassen (ADR-0009, REQ-ACC-007 vorbereitet).
+- Einladungen (Token als SHA-256, 7 Tage, max. 4 Mitglieder) und Einwilligungen sind als API vorhanden; Passkeys, Datenexport und Kontolöschung folgen in Phase 4.

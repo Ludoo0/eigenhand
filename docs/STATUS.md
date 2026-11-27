@@ -1,43 +1,72 @@
 # Projektstatus
 
-> **Stand:** 2026-11-27 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf).
+> **Stand:** 2026-11-27 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
-- **Phase:** 0 – Spike ([Roadmap](specs/11-roadmap.md#phase-0--spike)), **läuft** (seit 2026-11-27).
-- **Erledigt:**
-  - Grundgerüst (Commit `becd122`): Bun-Workspace, `packages/ink-core`, Biome, TS strict.
-  - `apps/pencil-lab`: **auf dem iPad gemessen**, Ergebnisse in [Recherche 03 §1a](research/03-erfassung-im-browser.md). Wichtigster Befund: Der Stift des Inhabers hat **keinen Drucksensor** (→ REQ-SMP-021/022).
-  - Golden Files liegen in `fixtures/private/`: Goodnotes 7.1.36, iPad 9. Gen., No-Name-Stift.
-  - Commit `e9ea571`: Protobuf-/LZ4-Decoder, Dump-Werkzeug, Phase-0-Befunde in der Doku.
-  - **Reader, Writer und Validator** in `packages/goodnotes` (noch nicht committet):
-    - `readGoodnotes()` liest alle 7 Golden Files, inklusive Lasso-Versatz und gelöschter Striche.
-    - `writeGoodnotes()` erzeugt Dateien mit eigenem PDF-Hintergrund. Die Feldsignaturen sind identisch zu den Golden Files.
-    - `validateGoodnotes()` prüft vor der Auslieferung.
-    - Dazu `packages/paper` (Papier-PDFs: leer, kariert 5 mm, liniert L4/Erwachsene, gepunktet). 23 Tests grün.
-  - **Testdateien für das iPad:** `bun run spike:goodnotes [--lab <messung.json>]` erzeugt `out/spike-*.goodnotes` (siehe [Recherche 01 §8c](research/01-goodnotes-dateiformat.md)).
-  - Commit `0fbd5f4`: Reader, Writer, Validator, Papier-PDFs.
-  - **iPad-Test bestanden** (Goodnotes 7.1.36): Import, Lasso, alle drei Radierer, Umfärben, Weiterschreiben, Wiederöffnen. Sync nicht getestet. Ergebnis in [Spec 06 §7](specs/06-export.md).
-  - Papier korrigiert (nach Gerätetest, **vom Inhaber auf dem iPad bestätigt**): randlos wie GoodNotes, Karo ab Blattecke ausgerichtet, `paperGeometry()`. Die Spike-Kreuze lagen 1 mm neben dem Raster, weil das alte Karo bei y = 11 mm begann. Das war ein Fehler in den Testdaten, kein Skalierungsfehler.
-- **Wartet auf den Projektinhaber:**
-  1. **Freigabe von [ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)** (Go, Status „Vorgeschlagen“). Der Inhaber gibt eigene Anweisungen, sobald alles für Phase 1 bereit ist.
-  2. Anweisungen für Phase 1 (kommen vom Inhaber).
+- **Phase 1 – Kern: abgeschlossen** (2026-11-27). Der iPad-Test des Inhabers ist bestanden: „alles funktioniert und ist verständlich“.
+  - Geprüft wurden Login per Magic Link, Onboarding, Recorder mit dem No-Name-Stift, Editor mit Live-Vorschau, Export und Import in GoodNotes.
+  - **Commit von Phase 1 steht noch aus** und wartet auf die Freigabe des Inhabers.
+- **Phase 0 – Spike: abgeschlossen** ([ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
+- **Nächstes:** Phasen 2 (Mathe), 3 (Arbeitsblätter) und 4 (Multi-User & Betrieb). Sie können parallel laufen, siehe unten. Der Inhaber entscheidet über den Start.
+- **Arbeitsweise:** Agenten-Hierarchie mit Hypervisor, Team Leads und Workern. Alles Nötige steht im [Hypervisor-Runbook](process/hypervisor-runbook.md).
+- **Absprachen mit dem Inhaber:**
+  - Commits nur am Phasen-Gate nach Rückfrage.
+  - iPad-Test pro Phase.
+  - Betrieb nur lokal per Docker, kein Server.
 
-## Nächste Schritte (Phase 0)
-1. ~~`git init` und `.gitignore`~~ ✓
-2. ~~Bun-Workspace-Grundgerüst~~ ✓ (REQ-RMP-001)
-3. ~~Reader~~ ✓ (REQ-RMP-003)
-4. ~~Writer-Prototyp + `bun run spike:goodnotes`~~ ✓ (REQ-RMP-002). Offen: Thumbnail wird über `Bun.file` geladen, das ist noch nicht browser-tauglich (für Phase 0 egal).
-5. ~~Pencil-Messseite + Messung~~ ✓ (REQ-RMP-005)
-6. iPad-Test des Inhabers nach Checkliste REQ-EXP-073. Optional die `/Ink`-Gegenprobe (REQ-RMP-006).
-7. Ergebnis festhalten:
-   - Go/No-Go als ADR-0010
-   - Kompatibilitätsmatrix in [Spec 06](specs/06-export.md) §7 ausfüllen
+## Was es gibt (Stand Phase 1)
+| Bereich | Stand |
+|---|---|
+| `packages/ink-core` | Schemas, Einheiten, Seeded RNG |
+| `packages/markup` | `parse()`: Absätze, Überschriften, Unterstreichen, Listen, Aufgabennummern. `$…$` wird noch als TeX-Text gesetzt |
+| `packages/handwriting-engine` (`ENGINE_VERSION` 0.1.0) | `TEMPLATE_SETS`, `normalizeSample`, `buildLibrary`, `computeCoverage`, `createDemoLibrary`, `layout()` → `{doc, warnings, overflow}`; 1.500 Zeichen/A4 in 7–18 ms (Desktop) |
+| `packages/paper` | Lineaturen L1–L4, Erwachsene, Karo 5 mm, gepunktet, A4/A5, `paperGeometry()` |
+| `packages/goodnotes` | Reader/Writer/Validator, Adapter `inkDocumentToGoodnotes`, Kill-Switch, Writer-Profil `gn7-schema24` (eingefroren) |
+| `packages/pdf-export` | `renderInkPdf` (Fallback), `strokeOutlineMm` (gleiche Optik wie die Vorschau) |
+| `packages/api-contract` | zod-Schemas aller Endpunkte, `endpoints`-Tabelle, `parseCellKey` |
+| `apps/api` + `apps/worker` | Hono, better-auth (Magic Link), Drizzle/Postgres, pg-boss-Jobs (`glyphs.build`, Export), MinIO, Mandantentrennung `inAccount()` |
+| `apps/web` | React/Vite/Tailwind/shadcn: Shell, Login, Onboarding, Profile, Recorder, Editor mit Live-Vorschau, Export-Dialog (Teilen/Download) |
+| `infra/` | Compose (postgres, minio, mailpit, migrate, api, worker, web, caddy), Dockerfiles, `infra/README.md` (LAN, Zertifikat, APP_ORIGIN) |
+| Tests | `bun run check` grün. `bun run e2e:flow` grün auf Chromium + WebKit/iPad (ein bekannter Flake im WebKit-Download-Fallback) |
 
-## Offene Punkte (außer Phase 0)
-- Lineatur-Maße in [Spec 05](specs/05-seiten-und-arbeitsblaetter.md) an echten Heften nachmessen (aktuell [U]).
-- Offene Fragen am Ende jeder Spec.
+## Offene Punkte aus Phase 1 (klein, bei Gelegenheit)
+- **Recorder/Profil:**
+  - Profil-Metriken aus den Kontrollsätzen fehlen (Wortabstand, Drift, Tempo). `meanStrokeWidthMm` ist konstant 0,5.
+  - Die Stil-Vorschau mit Beispielsatz im Profil fehlt.
+  - Händigkeit fehlt (kein API-Feld).
+- **Papier:**
+  - Lineatur-Maße und A5-Ränder sind [U] und müssen an echten Heften nachgemessen werden.
+  - Die Farben aus REQ-PAP-004 sind vorbereitet, aber nicht aktiv.
+  - Die PDFs von L1–L3 sind nicht visuell geprüft.
+- **iPad-Test noch offen** (neue Eingabekombinationen, Struktur unverändert): mehrere Seiten in einer Datei, Arbeitsblatt-Anhang mit vielen Seiten, eigenes Thumbnail.
+- **Export:**
+  - Warnungen und Überlauf landen nur als Zähler im Job-Output (kein Feld im Export-Datensatz).
+  - Exporte rendern den aktuellen Dokumentstand, keinen Revisions-Snapshot.
+- **Bundle:** Das Web-Bundle ist ca. 1,1 MB groß, weil `@gng/paper` pdf-lib mitzieht. Geometrie und PDF sollten getrennt werden.
+- **Tests:** Der WebKit-Download-Fallback im E2E ist ein Flake (`apiRequestContext.get` Timeout).
+- **Dev-Umgebung:**
+  - Mailpit-UI ist nur auf `127.0.0.1:8025`. Den Magic Link öffnet der Inhaber auf dem iPad, indem er ihn manuell vom PC aufs iPad bringt.
+  - Die Freigabe von Mailpit fürs LAN hat die Rechteprüfung abgelehnt und braucht die ausdrückliche Zustimmung des Inhabers.
+- Sync (iCloud/Goodnotes Cloud) ist ungetestet (ADR-0010).
+- Bitnami-MinIO-Image ist nicht auf eine Version gepinnt. Die CI ist nie gelaufen.
+
+## Nächste Phasen (Roadmap `specs/11-roadmap.md`)
+| Phase | Inhalt | Beteiligte Leads |
+|---|---|---|
+| **2 Mathe** | Mathe-Notation (`3/4`, `2^3`, `sqrt()`), `$LaTeX$` über mathjax-full mit Glyphen aus den Proben, schriftliches Rechnen (```` ```rechnen ````), Vorlagen-Sets „mathe“/„griechisch“ im Recorder, Editor-Hilfe | Engine (Hauptlast), Frontend |
+| **3 Arbeitsblätter** | PDF-/Foto-Import, Entzerrung per 4 Punkte, Feldvorschläge (pdfjs-Vektoren, opencv-js), Feld-Editor, Text pro Feld, Layout in Feld-Boxen (Feld-ID an `overflow`), Export auf das Original-Blatt; bisher lehnt die API Arbeitsblatt-Dokumente mit 422 ab | Documents (`packages/worksheet`), Backend (Upload-/Analyse-Jobs), Frontend (Arbeitsblatt-Modus), Engine (Feldlayout) |
+| **4 Multi-User & Betrieb** | Konten nur per Einladung (ADR-0009), Rollen owner/member, Passkeys, versionierte Einwilligungen, Datenexport (InkML) und Kontolöschung, Aufbewahrungsjobs, Rate Limits/Kontingente, Security-Header/CSP, Backups + Restore-Test, Monitoring, Datenschutzinfo für Eingeladene | Backend (Hauptlast), Frontend (Einstellungen/Mitglieder), Platform (Backups, Härtung) |
 
 ## Verlauf
+- **2026-11-27 (7):**
+  - Phase 1 umgesetzt (Wave 0 + 5 Leads).
+  - Integration: Contract-Korrekturen (CellKey am letzten `:`), ZIP-Datum-Klemme, APP_ORIGIN mehrfach.
+  - E2E grün, **iPad-Test bestanden**.
+  - Handover-Doku (Runbook) geschrieben.
+- **2026-11-27 (6):**
+  - ADR-0010 beschlossen.
+  - Phase 1–4 per Agenten-Hierarchie beauftragt.
+  - Wave 0 gestartet.
 - **2026-11-27 (5):**
   - iPad-Test bestanden.
   - ADR-0010 (Go) vorgeschlagen.

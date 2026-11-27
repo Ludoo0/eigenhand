@@ -1,6 +1,6 @@
 # ADR-0010 – Phase 0: Go für den nativen `.goodnotes`-Export
 
-> **Status:** Vorgeschlagen (wartet auf Freigabe des Inhabers) · **Datum:** 2026-11-27 · **Bestätigt:** [ADR-0006](ADR-0006-goodnotes-export-pdf-fallback.md) · **Verwandt:** [Recherche 01 §8b/§8c](../../research/01-goodnotes-dateiformat.md), [Spec 06 §7](../../specs/06-export.md)
+> **Status:** Beschlossen (freigegeben vom Inhaber am 2026-11-27) · **Datum:** 2026-11-27 · **Bestätigt:** [ADR-0006](ADR-0006-goodnotes-export-pdf-fallback.md) · **Verwandt:** [Recherche 01 §8b/§8c](../../research/01-goodnotes-dateiformat.md), [Spec 06 §7](../../specs/06-export.md)
 
 ## Kontext
 ADR-0006 stand unter dem Vorbehalt eines Gerätetests: Nimmt GoodNotes eine in TypeScript erzeugte `.goodnotes`-Datei mit editierbaren Strichen an?

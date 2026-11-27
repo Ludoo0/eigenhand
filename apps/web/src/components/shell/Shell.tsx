@@ -1,0 +1,129 @@
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { FileText, Settings, Users, WifiOff } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
+import { ErrorState, Skeleton } from "@/components/states";
+import { Toaster } from "@/components/ui/sonner";
+import { useMe } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui";
+
+const NAV_ITEMS = [
+  { to: "/", label: "Dokumente", icon: FileText, testId: "nav-documents" },
+  { to: "/profiles", label: "Profile", icon: Users, testId: "nav-profiles" },
+  { to: "/settings", label: "Einstellungen", icon: Settings, testId: "nav-settings" },
+] as const;
+
+/** Öffentliche Pfade, die ohne Anmeldung erreichbar sind. */
+const PUBLIC_PATHS = ["/login", "/auth/callback"];
+
+/** Fokussierte Vollflächen-Ansichten ohne Rail. */
+export function isFocusedPath(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/auth/callback" ||
+    pathname === "/onboarding" ||
+    /^\/profiles\/[^/]+\/record\/?$/.test(pathname) ||
+    /^\/documents\/[^/]+(\/|$)/.test(pathname)
+  );
+}
+
+const subscribeOnline = (cb: () => void) => {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+};
+
+function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+}
+
+export function Shell(): React.JSX.Element {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+  const online = useOnline();
+  const me = useMe();
+  const focused = isFocusedPath(pathname);
+  const setTheme = useUiStore((st) => st.setTheme);
+  const serverTheme = me.data?.theme;
+
+  // Das serverseitig gespeicherte Theme (Me.theme) in die lokale Einstellung übernehmen.
+  useEffect(() => {
+    if (serverTheme) setTheme(serverTheme);
+  }, [serverTheme, setTheme]);
+  const isPublic = PUBLIC_PATHS.includes(pathname);
+  const signedIn = Boolean(me.data);
+
+  // Anmeldung erzwingen bzw. eingeloggte Nutzer von /login wegleiten.
+  useEffect(() => {
+    if (me.isPending) return;
+    if (me.data === null && !isPublic) void navigate({ to: "/login" });
+    if (me.data && pathname === "/login") void navigate({ to: "/" });
+  }, [me.isPending, me.data, isPublic, pathname, navigate]);
+
+  let content: React.JSX.Element;
+  if (isPublic) content = <Outlet />;
+  else if (me.isPending)
+    content = (
+      <div className="p-6" data-testid="loading">
+        <Skeleton className="h-10 w-64" />
+      </div>
+    );
+  else if (me.isError)
+    content = (
+      <div className="p-6">
+        <ErrorState error={me.error} onRetry={() => void me.refetch()} />
+      </div>
+    );
+  else if (!signedIn) content = <div />;
+  else content = <Outlet />;
+
+  return (
+    <div data-testid="app-shell" className="flex min-h-dvh bg-bg text-text">
+      {!focused && signedIn && (
+        <nav
+          aria-label="Hauptnavigation"
+          className="sticky top-0 flex h-dvh w-16 shrink-0 flex-col items-center gap-2 border-r border-border bg-surface py-3 pl-[env(safe-area-inset-left)]"
+        >
+          {NAV_ITEMS.map(({ to, label, icon: Icon, testId }) => (
+            <Link
+              key={to}
+              data-testid={testId}
+              // Cast: Shell ist Teil des Router-Typs (zirkuläre Typableitung der Link-Pfade).
+              to={to as "/"}
+              aria-label={label}
+              title={label}
+              activeOptions={{ exact: to === "/" }}
+              className={cn(
+                "flex size-11 items-center justify-center rounded-md text-muted outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring",
+                "data-[status=active]:bg-surface-2 data-[status=active]:text-accent",
+              )}
+            >
+              <Icon className="size-5" aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
+      )}
+      <main className="flex min-w-0 flex-1 flex-col">
+        {!online && (
+          <div
+            role="status"
+            data-testid="offline-banner"
+            className="flex items-center gap-2 bg-warning/15 px-4 py-2 text-small text-text"
+          >
+            <WifiOff className="size-4 text-warning" aria-hidden="true" />
+            Offline – Änderungen werden gespeichert, sobald du wieder online bist.
+          </div>
+        )}
+        {content}
+      </main>
+      <Toaster />
+    </div>
+  );
+}

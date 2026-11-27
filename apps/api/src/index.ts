@@ -1,0 +1,29 @@
+import { createApp } from "./app.ts";
+import { createAuth, sessionFromAuth } from "./auth.ts";
+import { createDb } from "./db/index.ts";
+import { env } from "./env.ts";
+import { createMailer } from "./mailer.ts";
+import { createPgBossQueue } from "./queue.ts";
+import { createS3Storage } from "./storage.ts";
+
+const db = createDb(env.DATABASE_URL);
+const sendMail = createMailer(env);
+const auth = createAuth(db, env, sendMail);
+const queue = await createPgBossQueue(env.DATABASE_URL, ["export", "glyphs.build"]);
+
+const app = createApp({
+  db,
+  storage: createS3Storage({
+    endpoint: env.S3_ENDPOINT,
+    accessKeyId: env.S3_ACCESS_KEY,
+    secretAccessKey: env.S3_SECRET_KEY,
+    bucket: env.S3_BUCKET,
+  }),
+  queue,
+  getSession: (headers) => sessionFromAuth(auth, headers),
+  authHandler: (req) => auth.handler(req),
+  sendMail,
+});
+
+// Bun startet den Default-Export automatisch als Server.
+export default { port: env.PORT, fetch: app.fetch };

@@ -1,0 +1,263 @@
+/**
+ * Vorlagen-Sets für den Proben-Recorder (Spec 02 §2). Reine Daten, browser- und servertauglich.
+ * Abweichung von Spec 02 §2: Die Sets liegen als TS-Daten hier statt als JSON in `ink-core`
+ * (eine Quelle, typgeprüft, von Recorder und Backend gleichermaßen importierbar).
+ * Feldmaße und Hilfslinien in mm ab Feld-Oberkante, Werte [U] (am iPad zu prüfen).
+ */
+import type {
+  FieldGuides,
+  GuideKind,
+  PromptKind,
+  SampleGuide,
+  TemplateField,
+  TemplateSet,
+  TemplateSetKey,
+} from "./sample-types.ts";
+
+/** Kleinbuchstaben ohne Ober-/Unterlänge: Grundlage der gemessenen x-Höhe (Spec 02 §4 Schritt 4). */
+export const X_HEIGHT_CHARS: readonly string[] = [..."acemnorsuvwxz"];
+
+/** Einzelzeichen-Feld: 24 × 24 mm, x-Höhe 4 mm (REQ-SMP-005). */
+const GLYPH_FIELD = { widthMm: 24, heightMm: 24 } as const;
+const GLYPH_GUIDES: FieldGuides = { ascenderY: 8, xHeightY: 12, baselineY: 16, descenderY: 20 };
+/** Bigramm-/Trigramm-Feld: breiter, gleiche Hilfslinien. */
+const BIGRAM_FIELD = { widthMm: 40, heightMm: 24 } as const;
+/** Satz-Feld: eine Zeile, x-Höhe 3 mm (näher an der Schreibgröße im Heft). */
+const SENTENCE_FIELD = { widthMm: 180, heightMm: 20 } as const;
+const SENTENCE_GUIDES: FieldGuides = { ascenderY: 7, xHeightY: 10, baselineY: 13, descenderY: 16 };
+
+const LOWER = [..."abcdefghijklmnopqrstuvwxyz"];
+const UPPER = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+const UMLAUTS = [..."äöüßÄÖÜ"];
+const DIGITS = [..."0123456789"];
+const PUNCTUATION = [".", ",", ";", ":", "!", "?", "-", "–", "(", ")", '"', "„", "“", "'", "/"];
+
+/** ca. 40 häufige deutsche Bigramme/Trigramme (Spec 02 §2). */
+const BIGRAMS = [
+  "en",
+  "er",
+  "ch",
+  "de",
+  "ei",
+  "ie",
+  "in",
+  "te",
+  "nd",
+  "ge",
+  "st",
+  "un",
+  "sch",
+  "ck",
+  "es",
+  "be",
+  "an",
+  "ng",
+  "re",
+  "au",
+  "ne",
+  "ic",
+  "ri",
+  "he",
+  "di",
+  "it",
+  "el",
+  "ns",
+  "se",
+  "ss",
+  "ll",
+  "tt",
+  "nn",
+  "mm",
+  "ar",
+  "ra",
+  "ur",
+  "or",
+  "al",
+  "ung",
+];
+
+/**
+ * Mathe-Symbole (Phase 2). `( ) :` und das Komma stehen schon im Basis-Set und werden dort
+ * auch für Mathe verwendet; `─` ist das Bruchstrich-Muster.
+ */
+const MATH = [
+  "+",
+  "−",
+  "·",
+  "×",
+  "÷",
+  "=",
+  "≠",
+  "<",
+  ">",
+  "≤",
+  "≥",
+  "≈",
+  "%",
+  "€",
+  "°",
+  "[",
+  "]",
+  "{",
+  "}",
+  "√",
+  "π",
+  "∞",
+  "∠",
+  "⊥",
+  "∥",
+  "→",
+  "⇒",
+  "─",
+];
+
+const GREEK = [..."αβγδλμσφΔΣΩ∫∑"];
+
+/** 8 Kontrollsätze (Pangramme und Schulsätze), je eine Zeile. */
+const SENTENCES = [
+  "Franz jagt im Taxi quer durch Bayern.",
+  "Zwölf Boxkämpfer jagen Viktor quer über den Deich.",
+  "Falsches Üben von Xylophonmusik quält jeden Zwerg.",
+  "Heute schreiben wir eine Arbeit über Brüche.",
+  "Die Hausaufgaben sind bis Freitag fertig.",
+  "Im Sachunterricht lernen wir, wie Pflanzen wachsen.",
+  "Mein Buch liegt auf dem Tisch neben der Lampe.",
+  "Am Wochenende fahren wir mit dem Rad zum See!",
+];
+
+function field(
+  set: TemplateSetKey,
+  kind: PromptKind,
+  text: string,
+  variants: number,
+  opts: {
+    key?: string;
+    glyphKind: TemplateField["glyphKind"];
+    size: { widthMm: number; heightMm: number };
+    guides: FieldGuides;
+    guide: GuideKind;
+  },
+): TemplateField {
+  return {
+    key: opts.key ?? `${set}.${text}`,
+    set,
+    kind,
+    text,
+    glyphKind: opts.glyphKind,
+    variants,
+    minVariants: Math.min(3, variants),
+    widthMm: opts.size.widthMm,
+    heightMm: opts.size.heightMm,
+    guide: opts.guide,
+    guides: { ...opts.guides },
+  };
+}
+
+const glyphField = (
+  set: TemplateSetKey,
+  ch: string,
+  variants: number,
+  kind: "char" | "math_symbol",
+) =>
+  field(set, "glyph", ch, variants, {
+    glyphKind: kind,
+    size: GLYPH_FIELD,
+    guides: GLYPH_GUIDES,
+    guide: kind === "math_symbol" ? "karo" : "lineatur",
+  });
+
+export const TEMPLATE_SETS: readonly TemplateSet[] = [
+  {
+    key: "basis",
+    version: 1,
+    title: "Basis",
+    description: "Klein- und Großbuchstaben, Umlaute, Ziffern und Satzzeichen",
+    required: true,
+    phase: 1,
+    fields: [
+      ...[...LOWER, ...UPPER, ...UMLAUTS].map((c) => glyphField("basis", c, 4, "char")),
+      ...DIGITS.map((c) => glyphField("basis", c, 5, "char")),
+      ...PUNCTUATION.map((c) => glyphField("basis", c, 4, "char")),
+    ],
+  },
+  {
+    key: "verbindungen",
+    version: 1,
+    title: "Verbindungen",
+    description: "Häufige Buchstabenverbindungen (empfohlen, Pflicht bei Schreibschrift)",
+    required: false,
+    phase: 1,
+    fields: BIGRAMS.map((b) =>
+      field("verbindungen", "bigram", b, 3, {
+        glyphKind: "ligature",
+        size: BIGRAM_FIELD,
+        guides: GLYPH_GUIDES,
+        guide: "lineatur",
+      }),
+    ),
+  },
+  {
+    key: "saetze",
+    version: 1,
+    title: "Kontrollsätze",
+    description: "Sätze für Wortabstand, Neigung, Zeilen-Drift und Schreibtempo",
+    required: true,
+    phase: 1,
+    fields: SENTENCES.map((s, i) =>
+      field("saetze", "sentence", s, 1, {
+        key: `saetze.${String(i + 1).padStart(2, "0")}`,
+        glyphKind: null,
+        size: SENTENCE_FIELD,
+        guides: SENTENCE_GUIDES,
+        guide: "lineatur",
+      }),
+    ),
+  },
+  {
+    key: "mathe",
+    version: 1,
+    title: "Mathe",
+    description: "Rechenzeichen, Relationen und Symbole",
+    required: true,
+    phase: 2,
+    fields: MATH.map((c) => glyphField("mathe", c, 3, "math_symbol")),
+  },
+  {
+    key: "griechisch",
+    version: 1,
+    title: "Griechisch & Extra",
+    description: "Griechische Buchstaben, Integral und Summe (optional)",
+    required: false,
+    phase: 2,
+    fields: GREEK.map((c) => glyphField("griechisch", c, 2, "math_symbol")),
+  },
+];
+
+const BY_KEY = new Map<string, TemplateField>(
+  TEMPLATE_SETS.flatMap((s) => s.fields.map((f) => [f.key, f] as const)),
+);
+
+export function getTemplateSet(key: TemplateSetKey): TemplateSet {
+  const set = TEMPLATE_SETS.find((s) => s.key === key);
+  if (!set) throw new Error(`Unbekanntes Vorlagen-Set: ${key}`);
+  return set;
+}
+
+export function findTemplateField(fieldKey: string): TemplateField | undefined {
+  return BY_KEY.get(fieldKey);
+}
+
+/** Alle Felder der Sets, die bis einschließlich `phase` angeboten werden. */
+export function templateFieldsForPhase(phase: 1 | 2): TemplateField[] {
+  return TEMPLATE_SETS.filter((s) => s.phase <= phase).flatMap((s) => s.fields);
+}
+
+/** Hilfslinien eines Felds im Format von `CellGuide` (api-contract). */
+export function toSampleGuide(f: TemplateField): SampleGuide {
+  return {
+    widthMm: f.widthMm,
+    heightMm: f.heightMm,
+    baselineMm: f.guides.baselineY,
+    xHeightMm: f.guides.baselineY - f.guides.xHeightY,
+  };
+}

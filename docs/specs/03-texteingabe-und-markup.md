@@ -1,6 +1,6 @@
 # 03 – Texteingabe & Markup
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
+> **Status:** Entwurf, Phase 1 umgesetzt (ohne Mathe) · **Stand:** 2026-11-27 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
 
 ## 1. Ziel
 Nutzer:innen tippen Text oder fügen ihn ein, etwa aus einer Mail, einem Dokument oder einer Webseite. Ein **leichtgewichtiges Markup** steuert Struktur, Mathe und schriftliches Rechnen. Ohne jedes Markup ergibt sich trotzdem ein sinnvolles Ergebnis aus Fließtext mit Absätzen.
@@ -151,6 +151,15 @@ interface ParseResult { blocks: Block[]; warnings: Warning[]; sourceMap: SourceS
 ```
 - **REQ-MKP-014 (MUSS, 1):** Jedes AST-Element trägt einen `SourceSpan`. Damit kann die UI Warnungen und Klicks in der Vorschau auf die Textstelle abbilden (bidirektionales Highlighting, SOLL).
 - **REQ-MKP-015 (MUSS, 1):** Der Parser ist rein funktional, deterministisch und braucht weniger als 5 ms für 5.000 Zeichen.
+
+### 5.1 Umsetzung Phase 1 (2026-11-27)
+`packages/markup` exportiert `normalize(text)`, `parse(text): Document` und `htmlToText(html)` (ohne DOM). Der AST-Vertrag (`src/ast.ts`) ist unverändert; `Document.source` ist der normalisierte Text, auf den sich alle Spans beziehen. Entscheidungen:
+- `…` und `–` ersetzt **nicht** der Parser, sondern die Engine als Glyphen-Fallback, weil nur sie die Bibliothek kennt (REQ-MKP-002). Das gerade `"` wird nach Zeilenanfang, Leerzeichen oder `( [ {` zu `„`, sonst zu `“`.
+- Ein Absatz endet auch ohne Leerzeile an einer Zeile, die eine Überschrift, Liste, Aufgabe, `---`, `>>`, einen Fence oder `$$` beginnt. Folge: `3. Mai …` am Zeilenanfang wird zur Liste.
+- Listen sind flach (eingerückte Marker = weiteres Item). Aufgaben nur mit `a)`, nicht `a.`.
+- `$…$` und `$$…$$` werden schon als `math`-Knoten mit rohem TeX ausgegeben (keine Validierung). ```` ```rechnen ```` bleibt bis Phase 2 ein Absatz mit dem wörtlichen Inhalt und der Warnung `unknown`.
+- Gemessen: `parse()` 0,16 ms Median für 5.000 Zeichen (Limit 5 ms, REQ-MKP-015).
+- `htmlToText` wurde nur mit selbstgebautem, Word-ähnlichem HTML getestet, nicht mit echter Zwischenablage.
 
 ## 6. Fehlende Glyphen
 - **REQ-MKP-020 (MUSS, 1):** Vor dem Rendern ermittelt die Engine, welche Zeichen im Text keine Glyphe im Profil haben. Das Ergebnis geht als Warnung an die UI mit Liste, Positionen und Direktsprung zum Recorder.

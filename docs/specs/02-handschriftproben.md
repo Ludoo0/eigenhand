@@ -1,12 +1,14 @@
 # 02 – Handschriftproben (Erfassung & Glyphen-Bibliothek)
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
+> **Status:** Entwurf, Phase 1 in Umsetzung · **Stand:** 2026-11-27 (Engine: Vorlagen, Normalisierung, Abdeckung) · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
 
 ## 1. Ziel
 Pro Profil entsteht eine **Glyphen-Bibliothek**: echte, live geschriebene Striche je Zeichen in mehreren Varianten, normalisiert auf ein gemeinsames Koordinatensystem. Daraus setzt die [Render-Engine](04-render-engine.md) beliebigen Text zusammen.
 
 ## 2. Vorlagen-Sets
-Die Sets sind als Daten (`packages/ink-core/src/templates/*.json`) definiert, nicht im Code. Jedes Set besteht aus **Prompts**:
+Die Sets sind als Daten definiert. Jedes Set besteht aus **Prompts**:
+
+> **Umsetzung (Phase 1, 2026-11-27):** Abweichend vom ursprünglichen Plan (`ink-core/src/templates/*.json`) liegen die Sets als typgeprüfte TS-Daten in `packages/handwriting-engine/src/templates.ts` (`TEMPLATE_SETS`, `findTemplateField`, `templateFieldsForPhase`, `toSampleGuide`). Feld-Schlüssel: `${set}.${text}` (z. B. `basis.a`, `verbindungen.sch`), Sätze `saetze.01`–`08`. Maße [U]: Einzelzeichen 24 × 24 mm (Grundlinie 16, x-Höhe 4, Oberlänge bis y = 8, Unterlänge bis y = 20), Bigramme 40 × 24 mm, Sätze 180 × 20 mm mit x-Höhe 3 mm. Im Mathe-Set fehlen `( ) :` und das Komma, weil sie aus dem Basis-Set kommen; `─` ist das Bruchstrich-Muster. Die Verträge (`TemplateField`, `SampleInput`, `NormalizedSample`, `CoverageReport` …) stehen in `src/sample-types.ts`.
 
 ```ts
 type PromptKind = "glyph" | "bigram" | "word" | "sentence";
@@ -100,6 +102,14 @@ Läuft in `packages/handwriting-engine/src/normalize.ts` und ist isomorph. Ergeb
 
 Eine automatische Zeichenerkennung (HWR) ist **nicht** vorgesehen (keine externen Dienste, siehe [ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)). Die Kontrolle übernimmt der Mensch über die Vorschau.
 
+### 5.1 Umsetzung (Phase 1, 2026-11-27, ungetestet mit echten Proben)
+- `normalizeSample()` (`src/normalize.ts`) und `buildLibrary()`/`computeCoverage()` (`src/library.ts`) setzen §4–§6 um. Getestet wurde nur mit synthetischen Strichen.
+- Resampling verteilt die Punkte gleichmäßig (`L/(n−1)`, ≈ 0,25 mm) statt mit kürzerem Rest. Die Gauß-Glättung spiegelt an den Strichenden, damit der Punktabstand dort nicht verzerrt.
+- Die Einheit ist zunächst die x-Höhe der Feld-Hilfslinie. `buildLibrary` skaliert danach alle Varianten auf die **gemessene** x-Höhe (Median der Oberkanten von a c e m n o r s u v w x z).
+- REQ-SMP-012: Für Satzzeichen (`. , ; : ! ? - – ' " „ “`) gilt die Mindest-Tintenlänge 0,5 mm statt 3 mm, weil ein Punkt sonst nie gültig wäre.
+- REQ-SMP-014: Der Ausreißer-Test vergleicht jede Variante mit den **übrigen** Varianten (leave-one-out, σ mit Untergrenze). Mit Kandidat im Mittel erreicht der z-Wert bei 3–5 Varianten nie 2,5.
+- `meanStrokeWidthMm` ist vorerst die Konstante 0,5 mm (kein Breitenmaß aus den Proben). Wortabstand, Zeilen-Drift und Schreibtempo aus den Sätzen (§4.6, §4.1) sind **noch nicht** umgesetzt.
+
 ## 6. Abdeckung
 - **REQ-SMP-018 (MUSS, 1):** Abdeckung pro Set in Prozent = erfasste gültige Varianten / geforderte Varianten. Status pro Zeichen: `missing` (0), `partial` (< Mindestanzahl 3; Ziffern 3), `complete`.
 - **REQ-SMP-019 (MUSS, 1):** Ein Profil ist **nutzbar**, sobald das Basis-Set mindestens 1 Variante je Zeichen hat. Die UI empfiehlt die vollständige Abdeckung.
@@ -121,3 +131,11 @@ Eine automatische Zeichenerkennung (HWR) ist **nicht** vorgesehen (keine externe
 - Reicht Druckschrift-Erfassung oder braucht es ein eigenes **Schreibschrift-Profil** mit mehr Bigrammen (z. B. Schulausgangsschrift, Vereinfachte Ausgangsschrift)?
 - Mindestanzahl an Varianten: Lohnen sich 5 statt 4 Varianten spürbar? Das soll ein Blindtest in Phase 1 zeigen.
 - Sollen Pencil-Rohdaten (240 Hz) zusätzlich in einem reduzierten Format gespeichert werden, um Speicher zu sparen?
+
+## Umsetzungsstand Recorder (Frontend, 2026-11-27) und Abweichungen
+`apps/web/src/features/recorder/`: REQ-SMP-001..006, 008..013, 021, 022 umgesetzt, Logik per Unit-Tests geprüft (nicht auf dem iPad getestet).
+- **Speicherung:** statt `PUT /profiles/:id/samples/...` gilt der API-Vertrag `PUT /sample-sessions/:id/cells/:cellKey` (cellKey z. B. `char:ä#2`).
+- **Kalibrierung** ist nicht erzwungen: Bis zur Kalibrierung gilt 25,4/132 mm pro CSS-px, ein Banner weist darauf hin.
+- **Gerätedaten** (`dpr`, `mmPerPx`, Canvas-Größe) hängen als Text am `userAgent`, weil `CellStrokesBody.device` keine eigenen Felder hat (Änderungswunsch).
+- REQ-SMP-013 ist als Anteil der Punkte außerhalb des Felds umgesetzt. „Fertig“ gilt ab min(3, Varianten) erfassten Varianten (API liefert kein `minVariants`).
+- Demo-/Offline-Modus (`?demo=1`) speichert Striche nur lokal; er ist ein Entwicklungsmittel.

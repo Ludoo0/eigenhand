@@ -1,0 +1,16 @@
+{
+  "name": "@gng/handwriting-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gng/ink-core": "workspace:*",
+    "@gng/markup": "workspace:*",
+    "@gng/paper": "workspace:*",
+    "mathjax-full": "^3.2.1",
+    "zod": "^4.6.7"
+  }
+}

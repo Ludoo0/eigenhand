@@ -11,6 +11,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | Ich will … | Lies |
 |---|---|
 | wissen, wo das Projekt gerade steht | [STATUS](STATUS.md) |
+| wissen, wie mit Agenten weitergearbeitet wird | [Hypervisor-Runbook](process/hypervisor-runbook.md) |
 | verstehen, was gebaut wird | [Spec 00 Produkt](specs/00-produkt.md) |
 | wissen, wie es aussehen und sich anfühlen soll | [Spec 01 UX/UI](specs/01-ux-ui.md) |
 | den technischen Aufbau verstehen | [Architektur-Überblick](architecture/overview.md) |
@@ -49,7 +50,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0007](architecture/decisions/ADR-0007-inkdocument-mm.md) | InkDocument in mm | Beschlossen |
 | [0008](architecture/decisions/ADR-0008-isomorphe-engine-seed.md) | Isomorphe Engine mit Seed | Beschlossen |
 | [0009](architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repo ggf. Open Source | Beschlossen |
-| [0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export | **Vorgeschlagen** |
+| [0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

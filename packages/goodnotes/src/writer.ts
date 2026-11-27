@@ -9,9 +9,23 @@ import { pointsToBallpoint, simplify } from "./geometry.ts";
 import { encodeAppleLz4 } from "./lz4-compress.ts";
 import { joinRecords, PbWriter } from "./pb-writer.ts";
 import { nextId } from "./reader.ts";
+import { blankThumbnail } from "./thumbnail.ts";
 import { encodeBallpoint } from "./tpl.ts";
 
 export const SCHEMA_VERSION = 24;
+
+/** Gültiger Bereich für ZIP-Zeitstempel (lokale Zeit, wie fflate sie prüft) */
+const ZIP_MIN_TIME = new Date(1980, 0, 1, 0, 0, 0).getTime();
+const ZIP_MAX_TIME = new Date(2099, 11, 31, 23, 59, 58).getTime();
+
+/**
+ * Writer-Profile (REQ-EXP-050). Es gibt nur `gn7-schema24` (ADR-0010, eingefroren):
+ * Schema 24, nur Kugelschreiber, Hintergrund als eigenes PDF. Ein neues Profil braucht einen
+ * neuen iPad-Test und einen Eintrag in Spec 06 §7.
+ */
+export const WRITER_PROFILES = ["gn7-schema24"] as const;
+export type WriterProfile = (typeof WRITER_PROFILES)[number];
+export const DEFAULT_WRITER_PROFILE: WriterProfile = "gn7-schema24";
 
 export interface WriteBackground {
   /** PDF-Bytes des Hintergrunds */
@@ -48,11 +62,16 @@ export interface WriteInput {
   now?: number;
   /** Mindestabstand der Punkte nach Vereinfachung in mm */
   simplifyMm?: number;
+  /** Writer-Profil (REQ-EXP-050), Standard `gn7-schema24` */
+  profile?: WriterProfile;
+  /**
+   * Feste Geräte-ID (REQ-EXP-014, 63 Bit). Ohne Angabe wird sie aus dem Seed gezogen.
+   * Ändert nur den Wert, nicht die Struktur.
+   */
+  deviceId?: bigint;
+  /** JPEG-Bytes für `thumbnail.jpg`; Standard: weißes Bild (wie Phase 0) */
+  thumbnail?: Uint8Array;
 }
-
-const BLANK_THUMBNAIL = new Uint8Array(
-  await Bun.file(new URL("../assets/thumbnail-blank.jpg", import.meta.url)).arrayBuffer(),
-);
 
 /** Erzeugt eine UUID (Version-4-Format, Großbuchstaben) aus dem Seeded RNG. */
 function uuid(rng: Rng): string {
@@ -77,10 +96,15 @@ function parseColor(hex: string): { r: number; g: number; b: number } {
 }
 
 export function writeGoodnotes(input: WriteInput): Uint8Array {
+  const profile = input.profile ?? DEFAULT_WRITER_PROFILE;
+  if (!WRITER_PROFILES.includes(profile)) throw new RangeError(`unknown writer profile ${profile}`);
   const rng = createRng(input.seed ?? Math.floor(Math.random() * 2 ** 31));
   const now = input.now ?? Date.now();
   const u32 = () => rng.int(2 ** 32);
-  const deviceId = (BigInt(rng.int(2 ** 31)) << 32n) | BigInt(u32());
+  // Zufallswerte immer ziehen, damit eine feste Geräte-ID die übrigen IDs nicht verschiebt
+  const randomDeviceId = (BigInt(rng.int(2 ** 31)) << 32n) | BigInt(u32());
+  const deviceId = input.deviceId ?? randomDeviceId;
+  if (deviceId < 0n || deviceId >= 1n << 63n) throw new RangeError("deviceId must fit in 63 bits");
   let hlc = BigInt(now);
   let clock = now;
   const tick = () => {
@@ -317,7 +341,8 @@ export function writeGoodnotes(input: WriteInput): Uint8Array {
   }
 
   // ZIP in der Reihenfolge der Golden Files
-  const mtime = new Date(now);
+  // ZIP (DOS-Zeit) kann nur 1980–2099; Event-Zeitstempel behalten den Originalwert
+  const mtime = new Date(Math.min(ZIP_MAX_TIME, Math.max(ZIP_MIN_TIME, now)));
   const entries: Record<string, Uint8Array> = {
     "document.info.pb": new Uint8Array(0),
     "index.search.pb": joinRecords(searchIndex),
@@ -325,7 +350,7 @@ export function writeGoodnotes(input: WriteInput): Uint8Array {
     ...searchFiles,
     ...notesFiles,
     "index.events.pb": joinRecords(events),
-    "thumbnail.jpg": BLANK_THUMBNAIL,
+    "thumbnail.jpg": input.thumbnail ?? blankThumbnail(),
     "index.attachments.pb": joinRecords(attachmentIndex),
     ...attachmentFiles,
     "schema.pb": new PbWriter().varint(1, SCHEMA_VERSION).finish(),

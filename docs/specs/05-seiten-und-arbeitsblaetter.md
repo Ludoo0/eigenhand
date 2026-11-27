@@ -36,6 +36,8 @@ Die Maße orientieren sich an deutschen Schulheft-Lineaturen. **Sie sind [U] uns
 | `dots5` | Gepunktet | Punktraster | 5 mm | 3 mm |
 | `blank` | Leer | – | virtuelles Raster 9 mm | Profil-Median |
 
+> **Umsetzung (Phase 1, 2026-11-27):** `packages/paper/src/lineaturen.ts` (`LINEATUREN`, alle Werte [U]). Ergebnis in mm: pitch / Mittelband / Ober- / Unterband / Engine-x-Höhe: L1 19 / 5 / 5 / 5 / 5 (Band getönt); L2 16 / 4 / 4 / 4 / 4 (getönt, Annahme); L3 9 / 3,5 / – / – / 3,5; L4 9 / – / – / – / 3,2; adult 8 / – / – / – / 2,8. Die Grundlinien liegen auf Vielfachen des Pitch, die oberste Linie der ersten Zeile ≥ 20 mm. `paperGeometry()` liefert bei `ruled` zusätzlich `lines[]` (Grundlinie plus Hilfslinien), `xHeightMm` und `lineatur`. `defaultMarginsMm(size)`: oben 20, unten 10, links/rechts 15 mm (A4) bzw. 12 mm (A5, [U]). **Farben:** Die Spec-Werte aus REQ-PAP-004 sind als Konstanten vorhanden, aber **nicht aktiv**. Es gelten weiter die blasseren, auf dem iPad abgenommenen Phase-0-Farben (Linien 0,15 mm, Hilfslinien 0,1 mm, Mittelband `#E8EEF9`). Darüber wird nach der iPad-Abnahme entschieden. Das Aussehen von L1–L3 im PDF ist noch nicht visuell geprüft.
+
 - **REQ-PAP-002 (MUSS, 1):** Alle Papiertypen der Tabelle stehen zur Verfügung. Jedes Profil hat eine Standardlineatur, abgeleitet aus der Klassenstufe und änderbar.
 - **REQ-PAP-003 (MUSS, 1):** Die Papiergeometrie liegt als Datenstruktur vor:
   ```ts

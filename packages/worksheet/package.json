@@ -1,0 +1,16 @@
+{
+  "name": "@gng/worksheet",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gng/ink-core": "workspace:*",
+    "@gng/paper": "workspace:*",
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "pdfjs-dist": "^6.5.438",
+    "sharp": "^0.35.5"
+  }
+}

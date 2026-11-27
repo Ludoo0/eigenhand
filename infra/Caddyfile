@@ -1,0 +1,19 @@
+# Lokales HTTPS mit Caddys interner CA (nötig für Secure Context auf dem iPad, siehe CLAUDE.md).
+# Im LAN den Hostnamen/die IP ersetzen (z. B. gng.local oder 192.168.x.y).
+{
+	local_certs
+}
+
+{$GNG_HOSTS:localhost} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle /healthz {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

@@ -1,0 +1,146 @@
+# Lokaler Betrieb (ADR-0003). Start nur der Infrastruktur für die Entwicklung:
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d postgres minio minio-init
+# Vollständiger Betrieb inkl. App-Container und Caddy:
+#   docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build
+name: gng
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gng}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gng}
+      POSTGRES_DB: ${POSTGRES_DB:-gng}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gng} -d ${POSTGRES_DB:-gng}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    # Hinweis: Die offiziellen minio/minio-Images sind auf Docker Hub/Quay nicht mehr abrufbar (Stand 2026-11);
+    # bitnamilegacy/minio ist ein eingefrorenes, funktionsfähiges Abbild (mc enthalten).
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-gng}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-gng-dev-secret}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - miniodata:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Legt den Bucket einmalig an und beendet sich.
+  minio-init:
+    image: bitnamilegacy/minio:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-gng}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-gng-dev-secret}
+      S3_BUCKET: ${S3_BUCKET:-gng}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY &&
+      mc mb --ignore-existing local/$$S3_BUCKET &&
+      echo bucket ready
+      "
+    restart: "no"
+
+  # Mailpit als Dev-Mailer (Magic Link): Web-UI auf :8025, SMTP auf :1025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # Wendet die Drizzle-Migrationen einmalig an (nutzt das api-Image).
+  migrate:
+    profiles: [app]
+    image: gng-api:latest
+    working_dir: /app/apps/api
+    command: ["bunx", "drizzle-kit", "migrate"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
+      S3_ENDPOINT: http://minio:9000
+      SMTP_HOST: mailpit
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  worker:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
+      S3_ENDPOINT: http://minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  web:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    restart: unless-stopped
+
+  caddy:
+    profiles: [app]
+    image: caddy:2
+    environment:
+      GNG_HOSTS: ${GNG_HOSTS:-localhost}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  pgdata:
+  miniodata:
+  caddy_data:
+  caddy_config:

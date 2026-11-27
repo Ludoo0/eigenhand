@@ -1,0 +1,15 @@
+{
+  "name": "@gng/pdf-export",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gng/ink-core": "workspace:*",
+    "@gng/paper": "workspace:*",
+    "pdf-lib": "^1.17.1",
+    "perfect-freehand": "^1.2.3"
+  }
+}

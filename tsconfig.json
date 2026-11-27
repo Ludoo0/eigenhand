@@ -4,7 +4,12 @@
     "packages/*/src/**/*",
     "packages/*/test/**/*",
     "packages/*/scripts/**/*",
-    "apps/*/src/**/*",
-    "apps/*/vite.config.ts"
-  ]
+    "apps/api/**/*.ts",
+    "apps/worker/src/**/*",
+    "apps/worker/test/**/*",
+    "apps/pencil-lab/src/**/*",
+    "apps/pencil-lab/vite.config.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": ["**/node_modules", "**/drizzle"]
 }

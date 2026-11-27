@@ -1,6 +1,6 @@
 # 04 – Render-Engine (Text → Striche)
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
+> **Status:** Entwurf, Phase 1 umgesetzt (ohne Mathe) · **Stand:** 2026-11-27 · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
 
 ## 1. Ziel und Schnittstelle
 Paket `packages/handwriting-engine`, **isomorph**: Es läuft im Browser für die Vorschau und im Worker für den Export, mit identischem Ergebnis. Es nutzt keine DOM- oder Node-APIs. MathJax wird im `liteAdaptor`-Modus verwendet.
@@ -17,6 +17,17 @@ interface RenderInput {
 interface RenderOutput { doc: InkDocument; warnings: Warning[]; overflow: SourceSpan[] }
 function render(input: RenderInput): RenderOutput;
 ```
+> **Umsetzung Phase 1 (2026-11-27, ENGINE_VERSION 0.1.0):** Die tatsächliche Schnittstelle ist positionell:
+> `layout(ast: Document, target: LayoutTarget, library: GlyphLibrary, params: Partial<EngineParams>, seed: number, options?: { trace?: (e) => void }): LayoutResult` mit `LayoutResult = { doc: InkDocument; warnings: Warning[]; overflow: SourceSpan[] }` (entspricht `RenderOutput`). Parser-Warnungen werden nicht ins Ergebnis kopiert. Neue Parameter: `connectAfterUppercase` (false), `noConnectBefore` ("xz"), `squaredGapCells` (1). **`connections` ist standardmäßig aus** (Druckschrift ist der Normalfall, §5). `resolveParams` klemmt alle Werte auf die Bereiche aus §4; eine zod-Validierung (REQ-ENG-003) fehlt noch, weil das Paket zod nicht als Abhängigkeit hat. Abweichungen:
+> - Die Zeilen-Drift ist auf liniertem und kariertem Papier ×0,5 gedämpft, auf leerem Papier ×1,5. Nur so bleibt das Akzeptanzkriterium ±0,6 mm auf Karo erfüllt.
+> - Die Variantenwahl nutzt einen eigenen Zufallsstrom pro Block (`fork("variants")`), weil sie vor dem Zeilenumbruch feststehen muss. Der Jitter folgt `Block → line → w → g`.
+> - Der Jitter ist gleichverteilt im Bereich ±Parameter, nur der Wortabstand ist normalverteilt.
+> - Bekannte Ersatzabbildungen (z. B. `…` → `...`, `ẞ` → `SS`, `Ä` = A + Trema) erzeugen keine Warnung; Groß-/Kleinbuchstaben-Ersatz und Platzhalter warnen mit `missing_glyph`.
+> - Mathe (inline/display) wird in Phase 1 als TeX-Text gesetzt, mit Warnung `unsupported_tex`.
+> - Feld-Targets sind nur minimal umgesetzt: Jedes Feld parst seinen eigenen `text`, die Spans beziehen sich auf den Feldtext. Für Phase 3 fehlt eine Feld-ID am `overflow`-Eintrag.
+>
+> **Gemessen** (Bun, Windows-Desktop, nicht iPad): 1.500 Zeichen auf 1 Seite A4 7–18 ms, 10 Seiten 64–139 ms. Getestet mit der synthetischen Demo-Bibliothek (`createDemoLibrary`), **noch nicht mit echten Proben**. Im Browser (WebKit) ist das noch nicht geprüft.
+
 Alle Koordinaten sind in **mm**, Ursprung oben links. `InkDocument` ist in `packages/ink-core` definiert (siehe [08](08-datenmodell.md)).
 
 ## 2. Determinismus
