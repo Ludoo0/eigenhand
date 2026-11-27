@@ -290,8 +290,8 @@ export type Stroke = z.infer<typeof Stroke>;
 
 export const PaperSpec = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("blank") }),
-  z.object({ kind: z.literal("ruled"), lineatur: z.enum(["L1", "L2", "L3", "L4", "adult"]), marginMm: z.number().default(20) }),
-  z.object({ kind: z.literal("squared"), cellMm: z.number().default(5), marginMm: z.number().default(10) }),
+  z.object({ kind: z.literal("ruled"), lineatur: z.enum(["L1", "L2", "L3", "L4", "adult"]), marginMm: z.number().default(0) }), // 0 = keine Randlinie
+  z.object({ kind: z.literal("squared"), cellMm: z.number().default(5), marginMm: z.number().default(0) }), // 0 = randlos wie GoodNotes
   z.object({ kind: z.literal("dotted"), pitchMm: z.number().default(5) }),
 ]);
 

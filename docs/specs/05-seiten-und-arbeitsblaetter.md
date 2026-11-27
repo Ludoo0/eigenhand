@@ -1,6 +1,6 @@
 # 05 – Seiten, Papier & Arbeitsblätter
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
 
 ## 1. Pakete
 - `packages/paper`: Papierdefinitionen als **Geometrie** (Linien und Raster in mm) und als **PDF-Hintergrund** (`pdf-lib`). Isomorph.
@@ -18,6 +18,12 @@
 
 ## 3. Lineaturen
 Die Maße orientieren sich an deutschen Schulheft-Lineaturen. **Sie sind [U] unsicher und vor der Umsetzung an echten Heften nachzumessen** (Hersteller weichen leicht voneinander ab). Alle Werte sind in `packages/paper/src/lineaturen.ts` konfigurierbar.
+
+**Randlos und am Blatt ausgerichtet** (Phase-0-Gerätetest, 2026-11-27):
+- Karo und Linien laufen wie bei GoodNotes **bis an den Blattrand**.
+- Karo-Linien liegen bei Vielfachen der Kästchengröße, gemessen ab der linken oberen Blattecke.
+- `marginMm > 0` zeichnet zusätzlich eine senkrechte **Randlinie** (Heftrand), verkürzt aber keine Linien.
+- `paperGeometry()` liefert die Linienlagen. Das PDF wird daraus gezeichnet, und die Engine rastet auf dieselben Werte ein (eine Quelle der Wahrheit).
 
 | ID | Name / Klasse | Aufbau | Maße (Zeilenhöhe; Mittelband) | Engine-x-Höhe |
 |---|---|---|---|---|

@@ -49,6 +49,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0007](architecture/decisions/ADR-0007-inkdocument-mm.md) | InkDocument in mm | Beschlossen |
 | [0008](architecture/decisions/ADR-0008-isomorphe-engine-seed.md) | Isomorphe Engine mit Seed | Beschlossen |
 | [0009](architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repo ggf. Open Source | Beschlossen |
+| [0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export | **Vorgeschlagen** |
 
 ## Recherche
 | Nr. | Thema |

@@ -1,6 +1,6 @@
 # Spec 06 – Export (`.goodnotes` und PDF-Fallback)
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Recherche 01 – Dateiformat](../research/01-goodnotes-dateiformat.md) · [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [04 Render-Engine](04-render-engine.md) · [05 Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Recherche 01 – Dateiformat](../research/01-goodnotes-dateiformat.md) · [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [04 Render-Engine](04-render-engine.md) · [05 Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Zweck und Abgrenzung
 
@@ -121,7 +121,7 @@ Wird bei jedem Gerätetest gepflegt. ✅ = geprüft ok, ⚠️ = Einschränkung,
 | App-Version | Plattform | Writer-Profil | Import | Lasso | Radieren | Umfärben | Sync | Geprüft am | Bemerkung |
 |---|---|---|---|---|---|---|---|---|---|
 | 7.0.60 | macOS | (goodnotes-codec, Fremdbericht) | ✅ | – | – | – | – | – | Laut Recherche 01, von uns nicht geprüft |
-| 7.1.x aktuell | iPadOS | `gn7-schema24` | – | – | – | – | – | – | Phase-0-Spike |
+| 7.1.36 | iPadOS (iPad 9. Gen.) | `gn7-schema24` | ✅ | ✅ | ✅ (Strich-, Standard-, Präzisionsradierer) | ✅ | – | 2026-11-27 | Phase-0-Spike (Commit `0fbd5f4`). Weiterschreiben und Wiederöffnen ✅. Papier-Korrektur (randlos, Karo-Ausrichtung) nachgeprüft ✅. Sync nicht getestet |
 | aktuell | Web | `gn7-schema24` | – | – | – | – | – | – | Testumgebung ohne iPad |
 
 ## 8. Akzeptanzkriterien

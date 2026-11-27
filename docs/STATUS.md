@@ -15,9 +15,12 @@
     - `validateGoodnotes()` prüft vor der Auslieferung.
     - Dazu `packages/paper` (Papier-PDFs: leer, kariert 5 mm, liniert L4/Erwachsene, gepunktet). 23 Tests grün.
   - **Testdateien für das iPad:** `bun run spike:goodnotes [--lab <messung.json>]` erzeugt `out/spike-*.goodnotes` (siehe [Recherche 01 §8c](research/01-goodnotes-dateiformat.md)).
+  - Commit `0fbd5f4`: Reader, Writer, Validator, Papier-PDFs.
+  - **iPad-Test bestanden** (Goodnotes 7.1.36): Import, Lasso, alle drei Radierer, Umfärben, Weiterschreiben, Wiederöffnen. Sync nicht getestet. Ergebnis in [Spec 06 §7](specs/06-export.md).
+  - Papier korrigiert (nach Gerätetest, **vom Inhaber auf dem iPad bestätigt**): randlos wie GoodNotes, Karo ab Blattecke ausgerichtet, `paperGeometry()`. Die Spike-Kreuze lagen 1 mm neben dem Raster, weil das alte Karo bei y = 11 mm begann. Das war ein Fehler in den Testdaten, kein Skalierungsfehler.
 - **Wartet auf den Projektinhaber:**
-  1. Freigabe für den Commit (Reader, Writer, Validator, paper, Tests, Doku).
-  2. **iPad-Test** der drei Dateien `out/spike-*.goodnotes` nach Checkliste REQ-EXP-073.
+  1. **Freigabe von [ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)** (Go, Status „Vorgeschlagen“). Der Inhaber gibt eigene Anweisungen, sobald alles für Phase 1 bereit ist.
+  2. Anweisungen für Phase 1 (kommen vom Inhaber).
 
 ## Nächste Schritte (Phase 0)
 1. ~~`git init` und `.gitignore`~~ ✓
@@ -35,6 +38,10 @@
 - Offene Fragen am Ende jeder Spec.
 
 ## Verlauf
+- **2026-11-27 (5):**
+  - iPad-Test bestanden.
+  - ADR-0010 (Go) vorgeschlagen.
+  - Papier randlos und am Blatt ausgerichtet, `paperGeometry()` ergänzt, 26 Tests.
 - **2026-11-27 (4):**
   - Lasso2 analysiert: Verschieben = Versatz in Feld 6, Geometrie bleibt.
   - Notes-ID = UUID + 1 mit Übertrag.

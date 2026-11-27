@@ -35,11 +35,11 @@ export type Lineatur = z.infer<typeof Lineatur>;
 
 export const PaperSpec = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("blank") }),
-  z.object({ kind: z.literal("ruled"), lineatur: Lineatur, marginMm: z.number().default(20) }),
+  z.object({ kind: z.literal("ruled"), lineatur: Lineatur, marginMm: z.number().default(0) }),
   z.object({
     kind: z.literal("squared"),
     cellMm: z.number().default(5),
-    marginMm: z.number().default(10),
+    marginMm: z.number().default(0),
   }),
   z.object({ kind: z.literal("dotted"), pitchMm: z.number().default(5) }),
 ]);

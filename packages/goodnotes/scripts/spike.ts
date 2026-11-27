@@ -5,7 +5,7 @@
  * Mit --lab: echte Striche aus einer Pencil-Lab-Messung (bleibt lokal, out/ ist ignoriert).
  */
 import { PAGE_SIZES, type PaperSpec } from "@gng/ink-core";
-import { renderPaperPdf } from "@gng/paper";
+import { paperGeometry, renderPaperPdf } from "@gng/paper";
 import { validateGoodnotes } from "../src/validate.ts";
 import { type WriteStroke, writeGoodnotes } from "../src/writer.ts";
 
@@ -74,7 +74,8 @@ async function labStrokes(file: string): Promise<WriteStroke[]> {
   };
   // Lab-Koordinaten sind mm relativ zur Zeichenfläche → auf die Seite verschieben
   return json.session.strokes.map((s) => ({
-    points: s.points.map((p) => ({ x: p.x + 15, y: p.y + 40 })),
+    // Lab-Linien liegen bei y = 8, 16, …; die erste Seitenlinie (Erwachsene) bei 24 → +16 mm
+    points: s.points.map((p) => ({ x: p.x + 15, y: p.y + 16 })),
   }));
 }
 
@@ -99,13 +100,28 @@ async function build(name: string, paper: PaperSpec, strokes: WriteStroke[]) {
 await build("spike-leer", { kind: "blank" }, []);
 await build(
   "spike-kariert-formen",
-  { kind: "squared", cellMm: 5, marginMm: 10 },
+  { kind: "squared", cellMm: 5, marginMm: 0 },
   syntheticStrokes(),
 );
 if (labFile) {
   await build(
     "spike-liniert-handschrift",
-    { kind: "ruled", lineatur: "adult", marginMm: 20 },
+    { kind: "ruled", lineatur: "adult", marginMm: 0 },
     await labStrokes(labFile),
+  );
+}
+
+// Selbstprüfung: Kreuzmitten und Punkt müssen auf Karo-Schnittpunkten liegen
+const grid = paperGeometry({ kind: "squared", cellMm: 5, marginMm: 0 }, A4);
+if (grid.kind === "squared") {
+  const onGrid = (v: number, lines: number[]) => lines.some((l) => Math.abs(l - v) < 1e-6);
+  const centers = [{ x: 105, y: 270 }];
+  for (let r = 0; r < 6; r++)
+    for (let c = 0; c < 7; c++) centers.push({ x: 40 + c * 20, y: 170 + r * 15 });
+  const off = centers.filter((p) => !onGrid(p.x, grid.xs) || !onGrid(p.y, grid.ys));
+  console.log(
+    off.length === 0
+      ? "✓ alle Kreuzmitten liegen auf Karo-Schnittpunkten"
+      : `✗ ${off.length} Kreuze neben dem Raster`,
   );
 }
