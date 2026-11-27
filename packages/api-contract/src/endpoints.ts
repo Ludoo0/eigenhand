@@ -4,16 +4,30 @@ import { z as zod } from "zod";
 import {
   AcceptInvitationResponse,
   Account,
+  AdminAccountList,
   Consent,
   ConsentBody,
   ConsentList,
+  CreateAccountInvitationBody,
   CreateInvitationBody,
+  CurrentConsents,
+  DataExport,
+  DataExportAccepted,
   Deletion,
   DeletionBody,
+  DeletionStatus,
   Invitation,
+  InvitationList,
+  InvitationTokenParam,
   MagicLinkBody,
   Me,
+  Member,
+  MemberList,
   PatchMeBody,
+  PatchMemberBody,
+  SessionIdParam,
+  SessionList,
+  UserIdParam,
 } from "./auth-account.ts";
 import { Empty, IdParam, paginated } from "./common.ts";
 import {
@@ -63,8 +77,8 @@ import {
 } from "./worksheets.ts";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-/** none = öffentlich, session = angemeldet, owner = Kontoinhaber, member = Mitglied. */
-export type AuthLevel = "none" | "session" | "owner" | "member";
+/** none = öffentlich, session = angemeldet, owner = Kontoinhaber, member = Mitglied, admin = Instanz-Admin (ADMIN_EMAILS). */
+export type AuthLevel = "none" | "session" | "owner" | "member" | "admin";
 
 export interface Endpoint {
   readonly method: HttpMethod;
@@ -88,9 +102,6 @@ const Anything = zod.unknown();
 /** Binärantworten (Datei, Bild, SSE) haben kein JSON-Schema. */
 const Binary = zod.unknown();
 const NoContent = zod.undefined();
-
-const IdTokenParam = zod.object({ token: zod.string().min(16).max(256) });
-const UserIdParam = zod.object({ userId: zod.string().min(1) });
 
 export const endpoints = [
   // 3.1 Auth und Konto
@@ -161,6 +172,113 @@ export const endpoints = [
     response: Account,
   },
   {
+    method: "GET",
+    path: v1("/me/sessions"),
+    summary: "Eigene aktive Anmeldungen",
+    auth: "session",
+    phase: 4,
+    status: 200,
+    response: SessionList,
+  },
+  {
+    method: "DELETE",
+    path: v1("/me/sessions"),
+    summary: "Alle anderen Sessions beenden (die aktuelle bleibt)",
+    auth: "session",
+    phase: 4,
+    status: 204,
+    response: NoContent,
+  },
+  {
+    method: "DELETE",
+    path: v1("/me/sessions/:id"),
+    summary: "Eine Session beenden",
+    auth: "session",
+    phase: 4,
+    status: 204,
+    params: SessionIdParam,
+    response: NoContent,
+  },
+  {
+    method: "GET",
+    path: v1("/account/members"),
+    summary: "Mitglieder des Kontos",
+    auth: "member",
+    phase: 4,
+    status: 200,
+    response: MemberList,
+  },
+  {
+    method: "PATCH",
+    path: v1("/account/members/:userId"),
+    summary: "Rolle ändern (owner überträgt die Inhaberschaft; frische Authentifizierung)",
+    auth: "owner",
+    phase: 4,
+    status: 200,
+    params: UserIdParam,
+    body: PatchMemberBody,
+    response: Member,
+  },
+  {
+    method: "GET",
+    path: v1("/account/invitations"),
+    summary: "Offene und angenommene Einladungen",
+    auth: "owner",
+    phase: 4,
+    status: 200,
+    response: InvitationList,
+  },
+  {
+    method: "GET",
+    path: v1("/account/consents/current"),
+    summary: "Aktuelle Versionen der Rechtstexte und Einwilligungen samt Status des Nutzers",
+    auth: "session",
+    phase: 4,
+    status: 200,
+    response: CurrentConsents,
+  },
+  {
+    method: "GET",
+    path: v1("/admin/accounts"),
+    summary: "Alle Konten der Instanz (Admin)",
+    auth: "admin",
+    phase: 4,
+    status: 200,
+    response: AdminAccountList,
+  },
+  {
+    method: "POST",
+    path: v1("/admin/invitations"),
+    summary: "Einladung für ein neues Konto (Admin, ADR-0009)",
+    auth: "admin",
+    phase: 4,
+    status: 201,
+    body: CreateAccountInvitationBody,
+    response: Invitation,
+  },
+  {
+    method: "POST",
+    path: v1("/admin/accounts/:id/disable"),
+    summary: "Konto deaktivieren (Sessions enden, Anmeldung gesperrt)",
+    auth: "admin",
+    phase: 4,
+    status: 204,
+    params: IdParam,
+    body: Empty,
+    response: NoContent,
+  },
+  {
+    method: "POST",
+    path: v1("/admin/accounts/:id/enable"),
+    summary: "Konto wieder aktivieren",
+    auth: "admin",
+    phase: 4,
+    status: 204,
+    params: IdParam,
+    body: Empty,
+    response: NoContent,
+  },
+  {
     method: "POST",
     path: v1("/account/invitations"),
     summary: "Co-Elternteil einladen",
@@ -187,7 +305,7 @@ export const endpoints = [
     auth: "session",
     phase: 1,
     status: 200,
-    params: IdTokenParam,
+    params: InvitationTokenParam,
     response: AcceptInvitationResponse,
   },
   {
@@ -227,7 +345,34 @@ export const endpoints = [
     phase: 4,
     status: 202,
     body: Empty,
-    response: AcceptedJob,
+    response: DataExportAccepted,
+  },
+  {
+    method: "GET",
+    path: v1("/account/data-export"),
+    summary: "Status des letzten Datenexports (404, wenn keiner existiert)",
+    auth: "owner",
+    phase: 4,
+    status: 200,
+    response: DataExport,
+  },
+  {
+    method: "GET",
+    path: v1("/account/data-export/file"),
+    summary: "Datenexport-ZIP herunterladen (enthält InkML; 410 nach Ablauf)",
+    auth: "owner",
+    phase: 4,
+    status: 200,
+    response: Binary,
+  },
+  {
+    method: "GET",
+    path: v1("/account/deletion"),
+    summary: "Status der Kontolöschung (Karenzzeit)",
+    auth: "owner",
+    phase: 4,
+    status: 200,
+    response: DeletionStatus,
   },
   {
     method: "POST",

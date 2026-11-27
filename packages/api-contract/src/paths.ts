@@ -12,13 +12,26 @@ export const paths = {
     signOut: `${AUTH_PREFIX}/sign-out`,
   },
   me: v1("/me"),
+  sessions: {
+    root: v1("/me/sessions"),
+    byId: (id: string) => v1(`/me/sessions/${id}`),
+  },
+  admin: {
+    accounts: v1("/admin/accounts"),
+    accountDisable: (id: string) => v1(`/admin/accounts/${id}/disable`),
+    accountEnable: (id: string) => v1(`/admin/accounts/${id}/enable`),
+    invitations: v1("/admin/invitations"),
+  },
   account: {
     root: v1("/account"),
+    members: v1("/account/members"),
     invitations: v1("/account/invitations"),
     invitationById: (id: string) => v1(`/account/invitations/${id}`),
     memberById: (userId: string) => v1(`/account/members/${userId}`),
     consents: v1("/account/consents"),
+    consentsCurrent: v1("/account/consents/current"),
     dataExport: v1("/account/data-export"),
+    dataExportFile: v1("/account/data-export/file"),
     deletion: v1("/account/deletion"),
   },
   invitations: {
@@ -79,6 +92,9 @@ export const paths = {
 export const routePatterns = {
   invitationById: "/account/invitations/:id",
   memberById: "/account/members/:userId",
+  sessionById: "/me/sessions/:id",
+  adminAccountDisable: "/admin/accounts/:id/disable",
+  adminAccountEnable: "/admin/accounts/:id/enable",
   invitationAccept: "/invitations/:token/accept",
   profileById: "/profiles/:id",
   profileSampleSessions: "/profiles/:id/sample-sessions",

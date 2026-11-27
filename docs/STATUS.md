@@ -5,9 +5,14 @@
 ## Aktuell
 - **Phase 1 – Kern: abgeschlossen** (2026-11-27). Der iPad-Test des Inhabers ist bestanden: „alles funktioniert und ist verständlich“.
   - Geprüft wurden Login per Magic Link, Onboarding, Recorder mit dem No-Name-Stift, Editor mit Live-Vorschau, Export und Import in GoodNotes.
-  - **Commit von Phase 1 steht noch aus** und wartet auf die Freigabe des Inhabers.
+  - Committet auf `main` (`3bfc4a9`).
 - **Phase 0 – Spike: abgeschlossen** ([ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
-- **Nächstes:** Phasen 2 (Mathe), 3 (Arbeitsblätter) und 4 (Multi-User & Betrieb). Sie können parallel laufen, siehe unten. Der Inhaber entscheidet über den Start.
+- **In Arbeit (seit 2026-11-27): Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb) parallel**, dazu die offenen Punkte aus Phase 1. Der Inhaber ist abwesend, der Hypervisor arbeitet autonom.
+  - Git: Basis-Branch `phase-2-4/base` (Wave 0: Abhängigkeiten + Verträge), davon die Worktrees `..\gng-wt\phase-2` (Branch `phase-2/math`) und `..\gng-wt\phase-4` (Branch `phase-4/ops`).
+  - Commits nur unsigniert auf diesen Branches. Kein Merge in `main` und kein Push ohne Freigabe des Inhabers.
+  - Track 4 nutzt die eigene Datenbank `gng_p4`, Track 2 die Datenbank `gng`. ADR-Nummern: Track 2 → 0011–0013, Track 4 → 0014–0019.
+  - Den weiteren Verlauf beider Tracks pflegt der Hypervisor im Worktree `phase-4` in dieser Datei.
+- **Danach:** Phase 3 (Arbeitsblätter).
 - **Arbeitsweise:** Agenten-Hierarchie mit Hypervisor, Team Leads und Workern. Alles Nötige steht im [Hypervisor-Runbook](process/hypervisor-runbook.md).
 - **Absprachen mit dem Inhaber:**
   - Commits nur am Phasen-Gate nach Rückfrage.

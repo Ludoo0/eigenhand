@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@better-auth/passkey": "^1.7.28",
     "@gng/api-contract": "workspace:*",
     "@gng/goodnotes": "workspace:*",
     "@gng/handwriting-engine": "workspace:*",

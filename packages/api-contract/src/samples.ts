@@ -3,12 +3,21 @@ import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common.ts";
 import { Job } from "./exports.ts";
 
+/** Schlüssel der Vorlagen-Sets; identisch zu `TemplateSetKey` in `@gng/handwriting-engine` (templates.ts). */
+export const SAMPLE_SET_KEYS = ["basis", "verbindungen", "saetze", "mathe", "griechisch"] as const;
+export const SampleSetKey = z.enum(SAMPLE_SET_KEYS);
+export type SampleSetKey = z.infer<typeof SampleSetKey>;
+
 export const SampleTemplate = z.object({
   key: z.string(),
   version: z.number().int().positive(),
   title: z.string(),
   description: z.string(),
   cellCount: z.number().int().nonnegative(),
+  /** Pflicht-Set (Basis, Kontrollsätze, Mathe) oder optional; fehlt bei älteren Servern. */
+  required: z.boolean().optional(),
+  /** Phase, ab der das Set angeboten wird (Basis 1, Mathe/Griechisch 2). */
+  phase: z.number().int().min(1).max(5).optional(),
 });
 export type SampleTemplate = z.infer<typeof SampleTemplate>;
 

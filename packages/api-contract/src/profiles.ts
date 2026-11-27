@@ -22,10 +22,15 @@ export const DEFAULT_RENDER_PARAMS: RenderParams = {
   fatigue: 0,
 };
 
+/** Händigkeit des Schreibenden (Spec 02): steuert Hinweise im Recorder (Handballen) und Defaults; null = nicht angegeben. */
+export const Handedness = z.enum(["left", "right"]);
+export type Handedness = z.infer<typeof Handedness>;
+
 export const Profile = z.object({
   id: Uuid,
   displayName: z.string().min(1).max(60),
   gradeLevel: z.number().int().min(1).max(13).nullable(),
+  handedness: Handedness.nullable().default(null),
   defaultPaper: PaperSpec,
   renderParams: RenderParams,
   activeLibraryId: Uuid.nullable(),
@@ -37,6 +42,7 @@ export type Profile = z.infer<typeof Profile>;
 export const CreateProfileBody = z.object({
   displayName: z.string().trim().min(1).max(60),
   gradeLevel: z.number().int().min(1).max(13).nullable().default(null),
+  handedness: Handedness.nullable().default(null),
   defaultPaper: PaperSpec.default({ kind: "blank" }),
   renderParams: RenderParams.default(DEFAULT_RENDER_PARAMS),
 });
@@ -45,6 +51,7 @@ export type CreateProfileBody = z.infer<typeof CreateProfileBody>;
 export const PatchProfileBody = z.object({
   displayName: z.string().trim().min(1).max(60).optional(),
   gradeLevel: z.number().int().min(1).max(13).nullable().optional(),
+  handedness: Handedness.nullable().optional(),
   defaultPaper: PaperSpec.optional(),
   renderParams: RenderParams.partial().optional(),
 });

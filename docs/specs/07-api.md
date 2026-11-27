@@ -243,3 +243,16 @@ Standard-Statuscodes:
 - Zellschlüssel: `<fieldKey>:<n>` (z. B. `basis.a:0`).
 - `PUT` einer Zelle akzeptiert höchstens 512 KB; Rohstriche werden unverändert gespeichert, Druck optional (REQ-SMP-021/022), `device_info.pressureAvailable` wird abgeleitet.
 - Der Server nutzt beim Export immer die **aktive** Bibliothek des Profils zum Anfragezeitpunkt (wird in `exports.library_id` und `documents.library_id` festgehalten).
+
+## 11. Umsetzungsstand Wave 0 (Phase 2/4, Verträge)
+
+Vertrag in `packages/api-contract` (Schemas, `endpoints`-Tabelle, `paths`, Tests `test/wave0.test.ts`); Implementierung folgt in den Tracks. Konventionelle Entscheidungen, wo die Spec schweigt:
+
+- **Neue Endpunkte (Phase 4):** `GET/DELETE /me/sessions`, `DELETE /me/sessions/:id` (alle anderen bzw. eine Session beenden), `GET /account/members`, `PATCH /account/members/:userId` (Rolle; `owner` überträgt die Inhaberschaft), `GET /account/invitations`, `GET /account/consents/current` (aktuelle Versionen + Status), `GET /account/data-export` (Status), `GET /account/data-export/file` (ZIP inkl. InkML), `GET /account/deletion` (Status), Instanz-Admin: `GET /admin/accounts`, `POST /admin/invitations` (Einladung für neues Konto, `Invitation.kind = "account"`), `POST /admin/accounts/:id/{disable,enable}`. `POST /account/data-export` liefert jetzt `{ dataExport, job }`. Passkeys bleiben bei better-auth (`/api/auth/passkey/*`, nicht gespiegelt).
+- **Fehlercodes:** `auth.reauth_required` (403, frische Authentifizierung ≤ 10 min; Liste `REAUTH_REQUIRED_ENDPOINTS`, `Me.freshUntil` zeigt das Fenster), `consent.required` (422, `requiredConsents`), `account.disabled` (403), `data_export.in_progress` (409), `account.deletion_pending` (409). `quota.exceeded` trägt `quota { resource, used, limit }`, `rate_limited` (429) `retryAfterSeconds` (= `Retry-After`). `Quota.members` ist optional bis zur Umsetzung.
+- **Konstanten:** `QUOTA_DEFAULTS`, `ACCOUNT_LIMITS`, `RATE_LIMITS` (`limits.ts`), Werte aus REQ-API-040/043 und Spec 09.
+- **Profil:** `handedness: "left" | "right" | null` (Default `null`) an `Profile`, `CreateProfileBody`, `PatchProfileBody`.
+- **Vorlagen-Sets:** `SAMPLE_SET_KEYS` = `basis, verbindungen, saetze, mathe, griechisch` (identisch zu `TemplateSetKey` der Engine); `SampleTemplate` um optionale `required`/`phase` erweitert.
+- **Export:** `warnings[]` (`ExportWarning { code, message, pageIndex }`), `overflow`, `documentRevision` (Stand des Dokuments beim Export; zusammen mit `libraryId` und `seed` reproduzierbar). Alle mit Defaults, Alt-Datensätze bleiben gültig.
+- **Jobarten:** `account.purge_expired`, `profile.purge_samples` ergänzt (Karenzzeit-Löschung, Widerruf `handwriting_storage`).
+- **Offen:** Rücknahme der Löschung per Link in der Bestätigungsmail (REQ-ACC-041) ist als Endpunkt noch nicht spezifiziert; bis dahin nur `DELETE /account/deletion`.

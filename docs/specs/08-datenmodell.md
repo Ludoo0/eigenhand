@@ -383,3 +383,7 @@ export const GlyphLibrary = z.object({
 - `glyph_libraries.content_hash` ist der Basis-Hash; der wirksame Hash (ETag) berücksichtigt deaktivierte Varianten (SHA-256 über Basis-Hash und sortierte IDs).
 - `pages (document_id, position)` ist nicht deferrable; Umsortieren erfolgt zweistufig (negative Zwischenwerte).
 - Mandantentrennung: jede Abfrage nutzt `inAccount()` (`apps/api/src/scope.ts`), Tests in `apps/api/test`.
+
+## Umsetzungsstand Wave 0 (Phase 2/4)
+
+Der Vertrag (`packages/api-contract`) erwartet für die Tracks folgende Schema-Erweiterungen (noch nicht migriert): `profiles.handedness` (text null, `left|right`), `exports.warnings` (jsonb, Default `[]`), `exports.overflow` (bool), `exports.document_revision` (int null), `invitations.kind` (`member|account`), `accounts.disabled_at` (timestamptz null), `accounts.quota_documents`/`quota_members` falls konfigurierbar. Sessions und Passkeys liegen in den better-auth-Tabellen (`session`, `passkey`).

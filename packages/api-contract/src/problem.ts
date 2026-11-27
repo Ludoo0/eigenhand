@@ -21,6 +21,11 @@ export const ProblemCode = {
   rateLimited: "rate_limited",
   maintenance: "maintenance",
   invitationInvalid: "invitation.invalid",
+  reauthRequired: "auth.reauth_required",
+  consentRequired: "consent.required",
+  accountDisabled: "account.disabled",
+  dataExportInProgress: "data_export.in_progress",
+  deletionPending: "account.deletion_pending",
   internal: "internal",
 } as const;
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
@@ -46,6 +51,18 @@ export const ProblemDetails = z.object({
   /** Request-ID */
   instance: z.string().optional(),
   errors: z.array(ProblemFieldError).optional(),
+  /** rate_limited (429): Sekunden bis zum nächsten Versuch; gleich dem Header Retry-After. */
+  retryAfterSeconds: z.number().int().positive().optional(),
+  /** quota.exceeded (422): betroffene Ressource mit Stand und Limit. */
+  quota: z
+    .object({
+      resource: z.enum(["profiles", "documents", "storageBytes", "members"]),
+      used: z.number().int().nonnegative(),
+      limit: z.number().int().nonnegative(),
+    })
+    .optional(),
+  /** consent.required (422): Einwilligungen, die erteilt werden müssen. */
+  requiredConsents: z.array(z.string()).optional(),
 });
 export type ProblemDetails = z.infer<typeof ProblemDetails>;
 
@@ -70,5 +87,10 @@ export const problemStatus: Record<ProblemCode, number> = {
   [ProblemCode.rateLimited]: 429,
   [ProblemCode.maintenance]: 503,
   [ProblemCode.invitationInvalid]: 404,
+  [ProblemCode.reauthRequired]: 403,
+  [ProblemCode.consentRequired]: 422,
+  [ProblemCode.accountDisabled]: 403,
+  [ProblemCode.dataExportInProgress]: 409,
+  [ProblemCode.deletionPending]: 409,
   [ProblemCode.internal]: 500,
 };

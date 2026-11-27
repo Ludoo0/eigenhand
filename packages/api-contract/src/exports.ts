@@ -8,6 +8,8 @@ export const JobKind = z.enum([
   "glyphs.build",
   "account.export",
   "account.delete",
+  "account.purge_expired",
+  "profile.purge_samples",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -47,6 +49,24 @@ export const CreateExportBody = z.object({
 });
 export type CreateExportBody = z.infer<typeof CreateExportBody>;
 
+/** Warnung zu einem Export (Spec 06): Export gelingt, aber nicht verlustfrei. */
+export const ExportWarningCode = z.enum([
+  "overflow",
+  "missing_glyph",
+  "math_unsupported",
+  "fallback_font",
+  "field_overflow",
+]);
+export type ExportWarningCode = z.infer<typeof ExportWarningCode>;
+
+export const ExportWarning = z.object({
+  code: ExportWarningCode,
+  message: z.string().max(300),
+  /** 0-basierte Seite, falls zuordenbar */
+  pageIndex: z.number().int().nonnegative().nullable().default(null),
+});
+export type ExportWarning = z.infer<typeof ExportWarning>;
+
 export const Export = z.object({
   id: Uuid,
   documentId: Uuid,
@@ -55,6 +75,12 @@ export const Export = z.object({
   format: ExportFormat.nullable(),
   /** z. B. validation_failed:missing_attachment_event, export_disabled */
   fallbackReason: z.string().nullable(),
+  /** Nicht-fatale Hinweise (Textüberlauf, fehlende Glyphen, Mathe nicht darstellbar). */
+  warnings: z.array(ExportWarning).default([]),
+  /** true, wenn Text über die letzte Seite bzw. ein Feld hinausragte und gekürzt/umbrochen wurde. */
+  overflow: z.boolean().default(false),
+  /** Dokument-Revision zum Zeitpunkt des Exports (Reproduzierbarkeit zusammen mit libraryId und seed). */
+  documentRevision: z.number().int().nonnegative().nullable().default(null),
   libraryId: Uuid,
   seed: z.number().int(),
   sizeBytes: z.number().int().nonnegative().nullable(),
