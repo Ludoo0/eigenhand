@@ -65,11 +65,17 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 | `bun run check` | typecheck + lint + test (vor jedem Commit) |
 | `bun run lab` | Pencil-Lab (`apps/pencil-lab`) mit HTTPS (selbstsigniert) auf Port 5173, auch im LAN |
 | `bun run gn:dump <datei.goodnotes> [ordner]` | .goodnotes in lesbares JSON zerlegen (Analyse). Dumps der Golden Files liegen in `fixtures/private/dumps/` |
+| `bun run spike:goodnotes [--lab <messung.json>] [--out <ordner>]` | Test-.goodnotes-Dateien für den iPad-Import nach `out/` (ignoriert) |
 
-Geplant: `bun run spike:goodnotes` (Phase 0), `docker compose up` (ab Phase 1).
+Geplant: `docker compose up` (ab Phase 1). Tests gegen Golden Files laufen automatisch, wenn `fixtures/private/` (oder `GOLDEN_DIR`) existiert, sonst werden sie übersprungen.
 
 ## Repo-Layout (aktuell)
 - `packages/ink-core`: zod-Schemas (InkDocument usw., Spec 08), Einheiten (mm/pt/GoodNotes), Seeded RNG
-- `packages/goodnotes`: schemaloser Protobuf-Decoder (`src/protobuf.ts`), Apple-LZ4 (`src/lz4.ts`), Dump-Skript. Typisierter Reader und Writer folgen. **Formatwissen steht in `docs/research/01-goodnotes-dateiformat.md` §8b** (gegen echte Exporte geprüft, gilt vor Community-Angaben).
+- `packages/goodnotes`:
+  - `reader.ts` (`readGoodnotes`), `writer.ts` (`writeGoodnotes`), `validate.ts`
+  - Bausteine: Protobuf (`protobuf.ts`, `pb-writer.ts`), LZ4 (`lz4.ts`, `lz4-compress.ts`), TPL (`tpl.ts`), Kurven (`geometry.ts`)
+  - Werkzeuge: `scripts/dump.ts`, `scripts/spike.ts`
+  - **Formatwissen steht in `docs/research/01-goodnotes-dateiformat.md` §8b/§8c** (gegen echte Exporte geprüft, gilt vor Community-Angaben)
+- `packages/paper`: Papier-PDFs (pdf-lib) aus `PaperSpec`
 - `apps/pencil-lab`: Wegwerf-Messseite für Phase 0 (REQ-RMP-005), wird nicht Teil von `apps/web`
 - `fixtures/private/`: Golden Files des Inhabers, per `.gitignore` ausgeschlossen. `*.goodnotes` ist global ignoriert.

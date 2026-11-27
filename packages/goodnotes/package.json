@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@gng/ink-core": "workspace:*",
+    "@gng/paper": "workspace:*",
     "fflate": "^0.8.3"
   }
 }

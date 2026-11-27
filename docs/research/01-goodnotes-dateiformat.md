@@ -206,7 +206,7 @@ Der Writer läuft isomorph. In der Produktion erzeugt ihn der Worker ([Architekt
 - **`schema.pb` = `{1: 24}`.** Das ist dieselbe Schemaversion, die goodnotes-codec schreibt.
 - `.pb`-Dateien bestehen aus Datensätzen der Form `[varint Länge][Protobuf-Nachricht]` (unsigned LEB128, Länge in Bytes). Die Datensätze sind flach hintereinander, nicht verschachtelt.
 - IDs sind **UUID-Strings in Großbuchstaben** (Format 8-4-4-4-12).
-- **Seiten-ID vs. Notes-ID:** Die Notes-ID ist die Seiten-ID mit der letzten Hex-Ziffer **+1**, z. B. Seite `…5882` → `notes/…5883`.
+- **Seiten-ID vs. Notes-ID:** Die Notes-ID ist die Seiten-UUID als **128-Bit-Zahl + 1, mit Übertrag**, z. B. `…5882` → `…5883` und `…1B5F` → `…1B60` (aus „Liniert breit“).
 
 ### Apple-LZ4
 - Aufbau: `"bv41"`, `u32 LE` dekomprimierte Größe, `u32 LE` komprimierte Größe, dann ein **roher LZ4-Block** (kein Frame) und am Ende `"bv4$"`.
@@ -287,8 +287,29 @@ Das Original-PDF (32 Seiten, 4,1 MB) wird **komplett** als ein Anhang eingebette
 
 ### Weitere Beobachtungen
 - `leer` hat zwei Papier-Layer-Events (erst kariert, dann blanko). Das letzte Event gewinnt.
-- **Lasso:** Der Export „Lasso“ hat dieselbe Geometrie wie „Kugelschreiber“, nur die Reihenfolge der Elemente ist anders (die ausgewählten Striche stehen am Ende). Eine Verschiebung ist **nicht** sichtbar, Feld 6 im Strich bleibt leer. **[U]** Entweder wurde nicht verschoben, oder GoodNotes speichert Verschiebungen anders. Mit einem neuen Export klären.
-- **Gelöschte Striche** bleiben mit Meta-Feld 3 = 1 und Payload-Feld 14 = 1 in der Datei, z. B. 7 von 13 in „Kugelschreiber“.
+- **Lasso-Verschieben** (Export „Lasso2“): Die Geometrie bleibt **unverändert**. GoodNotes setzt im Strich **Feld 6 = `{1 dx, 2 dy}`** (float32, Seiteneinheiten, hier +273,3 / −271,8) und erhöht den Versionszähler (Meta-Feld 2 und Payload-Feld 15) von 2 auf 3. Sichtbare Position = Geometrie + Versatz. Der erste „Lasso“-Export hatte nur die z-Reihenfolge geändert (Auswahl ohne Verschieben).
+- **Gelöschte Striche** bleiben mit Meta-Feld 3 = 1 und Payload-Feld 14 = 1 in der Datei, z. B. 6 von 13 in „Kugelschreiber“ (dort wurde radiert, bestätigt vom Inhaber). Radieren löscht also nur logisch.
+
+## 8c. Eigener Writer – Stand Phase 0 (2026-11-27)
+
+`packages/goodnotes/src/writer.ts` baut Dateien nach dem Muster der Golden Files „Arbeitsblatt“ (Hintergrund = eigenes PDF wie ein importiertes Dokument) und „Kugelschreiber“ (Striche).
+
+**Was er schreibt:**
+- **Event-Folge:** `30, 6 (je PDF), 2 + 54 (je Seite), 105 (je PDF), 10 (je Seite), dann 104 bzw. 104, 102, 104`
+- **Signaturen:** Die Feldsignaturen aller Events, Meta- und Strich-Datensätze stimmen mit den Golden Files überein (automatischer Vergleich).
+- **Unbekannte Felder** werden wie in den Golden Files belegt **[U]**:
+  - Dokument-Event Felder 3 und 7 mit zufälligen UUIDs, Feld 6 mit `"P"`
+  - Seiten-Event Feld 17 mit Farben
+  - Strich Feld 7 `{1 {1 Index, 2 Zufall}}`
+- **Thumbnail:** ein weißes JPEG (353 × 499), der **Suchindex** ist leer (`{2: 1, 3: ""}`). GoodNotes erzeugt beides vermutlich neu **[U]**.
+- **Geräte-ID und HLC:** Die Geräte-ID ist zufällig (63 Bit), der HLC startet bei Epoch-ms und zählt pro Event hoch. UUIDs sind im v4-Format.
+- **Determinismus:** Gleicher Seed und gleiche Zeit ergeben byte-identische Dateien (Test).
+- **Striche:** Punktfolge in mm → ×72/25,4×11/6 → Vereinfachung (Mindestabstand 0,2 mm) → quadratische Mittelpunkt-Glättung. Der Rücklese-Fehler liegt unter 0,3 mm (Test).
+
+**Noch offen bis zum iPad-Test:**
+- Akzeptiert GoodNotes die Datei?
+- Bleiben Lasso, Radieren und Umfärben nach dem Import nutzbar?
+- Wie verhält sich der Sync?
 
 ---
 

@@ -1,0 +1,13 @@
+{
+  "name": "@gng/paper",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gng/ink-core": "workspace:*",
+    "pdf-lib": "^1.17.1"
+  }
+}

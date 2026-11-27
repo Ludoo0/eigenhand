@@ -1,5 +1,10 @@
 /**
- * .goodnotes Reader/Writer (Spec 06, ADR-0006).
- * Phase 0: Implementierung folgt nach Analyse der Golden Files in fixtures/private/.
+ * .goodnotes Reader/Writer (Spec 06, ADR-0006). Formatwissen: Recherche 01 §8b.
  */
-export const GOODNOTES_PACKAGE_VERSION = "0.0.0";
+export * from "./geometry.ts";
+export * from "./lz4.ts";
+export * from "./lz4-compress.ts";
+export * from "./reader.ts";
+export * from "./tpl.ts";
+export * from "./validate.ts";
+export * from "./writer.ts";

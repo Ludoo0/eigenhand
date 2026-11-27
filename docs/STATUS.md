@@ -8,30 +8,37 @@
   - Grundgerüst (Commit `becd122`): Bun-Workspace, `packages/ink-core`, Biome, TS strict.
   - `apps/pencil-lab`: **auf dem iPad gemessen**, Ergebnisse in [Recherche 03 §1a](research/03-erfassung-im-browser.md). Wichtigster Befund: Der Stift des Inhabers hat **keinen Drucksensor** (→ REQ-SMP-021/022).
   - Golden Files liegen in `fixtures/private/`: Goodnotes 7.1.36, iPad 9. Gen., No-Name-Stift.
-  - **Reader-Grundlagen** in `packages/goodnotes`: schemaloser Protobuf-Decoder, Apple-LZ4 (`bv41`), Dump-Werkzeug (`bun run gn:dump <datei> [ordner]`).
-    - Alle 6 Golden Files sind dekodiert. Das Format ist gegen die echten Dateien geprüft, siehe [Recherche 01 §8b](research/01-goodnotes-dateiformat.md).
-    - Bestätigt: Schema 24, Faktor 11/6, LZ4-Framing, TPL-Layout, quadratische Bézier-Segmente, Farbe als float32.
+  - Commit `e9ea571`: Protobuf-/LZ4-Decoder, Dump-Werkzeug, Phase-0-Befunde in der Doku.
+  - **Reader, Writer und Validator** in `packages/goodnotes` (noch nicht committet):
+    - `readGoodnotes()` liest alle 7 Golden Files, inklusive Lasso-Versatz und gelöschter Striche.
+    - `writeGoodnotes()` erzeugt Dateien mit eigenem PDF-Hintergrund. Die Feldsignaturen sind identisch zu den Golden Files.
+    - `validateGoodnotes()` prüft vor der Auslieferung.
+    - Dazu `packages/paper` (Papier-PDFs: leer, kariert 5 mm, liniert L4/Erwachsene, gepunktet). 23 Tests grün.
+  - **Testdateien für das iPad:** `bun run spike:goodnotes [--lab <messung.json>]` erzeugt `out/spike-*.goodnotes` (siehe [Recherche 01 §8c](research/01-goodnotes-dateiformat.md)).
 - **Wartet auf den Projektinhaber:**
-  1. Freigabe für den Commit (Reader-Grundlagen, Doku-Updates, Pencil-Lab-Fix).
-  2. Rückfrage: Wurde beim „Lasso“-Export wirklich verschoben? Die Geometrie ist identisch mit „Kugelschreiber“. Und wurden in „Kugelschreiber“ Striche radiert (7 von 13 sind als gelöscht markiert)?
+  1. Freigabe für den Commit (Reader, Writer, Validator, paper, Tests, Doku).
+  2. **iPad-Test** der drei Dateien `out/spike-*.goodnotes` nach Checkliste REQ-EXP-073.
 
 ## Nächste Schritte (Phase 0)
 1. ~~`git init` und `.gitignore`~~ ✓
-2. ~~Bun-Workspace-Grundgerüst~~ ✓ (REQ-RMP-001, Skript `spike:goodnotes` folgt mit dem Writer)
-3. ~~Reader → JSON-Dump~~ ✓ (Analyse). Offen: typisierter Reader (`readGoodnotes()` → Seiten, Striche als InkDocument) als Validator für den Writer (REQ-RMP-003).
-4. Writer-Prototyp: A4, Karo-PDF, ca. 50 Kugelschreiber-Striche, LZ4/`bv41`, Selbstprüfung mit eigenem Reader, `bun run spike:goodnotes` (REQ-RMP-002).
+2. ~~Bun-Workspace-Grundgerüst~~ ✓ (REQ-RMP-001)
+3. ~~Reader~~ ✓ (REQ-RMP-003)
+4. ~~Writer-Prototyp + `bun run spike:goodnotes`~~ ✓ (REQ-RMP-002). Offen: Thumbnail wird über `Bun.file` geladen, das ist noch nicht browser-tauglich (für Phase 0 egal).
 5. ~~Pencil-Messseite + Messung~~ ✓ (REQ-RMP-005)
 6. iPad-Test des Inhabers nach Checkliste REQ-EXP-073. Optional die `/Ink`-Gegenprobe (REQ-RMP-006).
 7. Ergebnis festhalten:
    - Go/No-Go als ADR-0010
    - Kompatibilitätsmatrix in [Spec 06](specs/06-export.md) §7 ausfüllen
-   - Pencil-Messwerte in [Recherche 03](research/03-erfassung-im-browser.md) nachtragen
 
 ## Offene Punkte (außer Phase 0)
 - Lineatur-Maße in [Spec 05](specs/05-seiten-und-arbeitsblaetter.md) an echten Heften nachmessen (aktuell [U]).
 - Offene Fragen am Ende jeder Spec.
 
 ## Verlauf
+- **2026-11-27 (4):**
+  - Lasso2 analysiert: Verschieben = Versatz in Feld 6, Geometrie bleibt.
+  - Notes-ID = UUID + 1 mit Übertrag.
+  - Reader, Writer, Validator, Papier-PDFs und Tests gebaut. Spike-Dateien erzeugt.
 - **2026-11-27 (3):**
   - Pencil-Messung ausgewertet: ~250 Hz mit Coalescing, kein Druck, Neigung vorhanden, `pointerup`-Zeitstempel nicht monoton. Spec 02 angepasst: REQ-SMP-021/022 neu, REQ-SMP-007 gestrichen.
   - Golden Files dekodiert, Recherche 01 §8b ergänzt.
