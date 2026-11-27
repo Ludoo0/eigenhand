@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { FileText, Settings, Users, WifiOff } from "lucide-react";
+import { FileText, Settings, ShieldCheck, Users, WifiOff } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
@@ -13,6 +13,14 @@ const NAV_ITEMS = [
   { to: "/profiles", label: "Profile", icon: Users, testId: "nav-profiles" },
   { to: "/settings", label: "Einstellungen", icon: Settings, testId: "nav-settings" },
 ] as const;
+
+/** Nur für Instanz-Admins sichtbar; der Server prüft unabhängig (`requireAdmin`). */
+const ADMIN_NAV_ITEM = {
+  to: "/admin",
+  label: "Verwaltung",
+  icon: ShieldCheck,
+  testId: "nav-admin",
+} as const;
 
 /** Öffentliche Pfade, die ohne Anmeldung erreichbar sind. */
 const PUBLIC_PATHS = ["/login", "/auth/callback", "/privacy"];
@@ -92,23 +100,25 @@ export function Shell(): React.JSX.Element {
           aria-label="Hauptnavigation"
           className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:sticky sm:inset-x-auto sm:top-0 sm:h-dvh sm:w-16 sm:shrink-0 sm:flex-col sm:justify-start sm:gap-2 sm:border-t-0 sm:border-r sm:py-3 sm:pb-0 sm:pl-[env(safe-area-inset-left)]"
         >
-          {NAV_ITEMS.map(({ to, label, icon: Icon, testId }) => (
-            <Link
-              key={to}
-              data-testid={testId}
-              // Cast: Shell ist Teil des Router-Typs (zirkuläre Typableitung der Link-Pfade).
-              to={to as "/"}
-              aria-label={label}
-              title={label}
-              activeOptions={{ exact: to === "/" }}
-              className={cn(
-                "flex size-11 items-center justify-center rounded-md text-muted outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring",
-                "data-[status=active]:bg-surface-2 data-[status=active]:text-accent",
-              )}
-            >
-              <Icon className="size-5" aria-hidden="true" />
-            </Link>
-          ))}
+          {(me.data?.isAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS).map(
+            ({ to, label, icon: Icon, testId }) => (
+              <Link
+                key={to}
+                data-testid={testId}
+                // Cast: Shell ist Teil des Router-Typs (zirkuläre Typableitung der Link-Pfade).
+                to={to as "/"}
+                aria-label={label}
+                title={label}
+                activeOptions={{ exact: to === "/" }}
+                className={cn(
+                  "flex size-11 items-center justify-center rounded-md text-muted outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring",
+                  "data-[status=active]:bg-surface-2 data-[status=active]:text-accent",
+                )}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+              </Link>
+            ),
+          )}
         </nav>
       )}
       <main className={cn("flex min-w-0 flex-1 flex-col", !focused && signedIn && "pb-20 sm:pb-0")}>

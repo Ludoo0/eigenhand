@@ -50,6 +50,14 @@ export default defineConfig({
               // Rate-Limit-Test läuft mit E2E_RATE_LIMIT=1 (bun run e2e:ratelimit)
               RATE_LIMIT_ENABLED: process.env.E2E_RATE_LIMIT === "1" ? "true" : "false",
               TRUST_PROXY: "false",
+              // Die .env des Inhabers hat seine echte Domain; Passkeys im E2E laufen auf localhost
+              PASSKEY_RP_ID: "localhost",
+              // Registrierung geschlossen wie im Betrieb; Konten entstehen über Admin-Einladungen
+              OPEN_SIGNUP: "false",
+              ADMIN_EMAILS: "e2e-admin@example.test",
+              ...(process.env.E2E_DATABASE_URL
+                ? { DATABASE_URL: process.env.E2E_DATABASE_URL }
+                : {}),
             },
             url: `http://localhost:${API_PORT}/healthz`,
             reuseExistingServer: false,
@@ -59,7 +67,12 @@ export default defineConfig({
           // Worker (Jobs: glyphs.build, Export, Datenexport) – im Test-Lauf nötig, hat keinen HTTP-Port
           {
             command: "bun --env-file=.env apps/worker/src/index.ts",
-            env: { PORT: "0" },
+            env: {
+              PORT: "0",
+              ...(process.env.E2E_DATABASE_URL
+                ? { DATABASE_URL: process.env.E2E_DATABASE_URL }
+                : {}),
+            },
             wait: { stdout: /worker started/ },
             reuseExistingServer: false,
             timeout: 60_000,

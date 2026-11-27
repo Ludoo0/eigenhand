@@ -16,7 +16,7 @@ export function AccountSections({ role, isAdmin }: { role: Role; isAdmin: boolea
     <>
       <PasskeysCard />
       <SessionsCard />
-      <ConsentsCard editable={v.consentsEditable} />
+      {v.consents && <ConsentsCard isOwner={v.profileConsents} />}
       {v.members && <MembersCard isOwner={v.invitations} />}
       <QuotaCard />
       {v.dataAndDeletion && <DataCard />}

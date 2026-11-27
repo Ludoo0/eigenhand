@@ -69,6 +69,19 @@
 | **3 Arbeitsblätter** | PDF-/Foto-Import, Entzerrung per 4 Punkte, Feldvorschläge (pdfjs-Vektoren, opencv-js), Feld-Editor, Text pro Feld, Layout in Feld-Boxen (Feld-ID an `overflow`), Export auf das Original-Blatt; bisher lehnt die API Arbeitsblatt-Dokumente mit 422 ab | Documents (`packages/worksheet`), Backend (Upload-/Analyse-Jobs), Frontend (Arbeitsblatt-Modus), Engine (Feldlayout) |
 
 ## Verlauf
+- **2026-11-27 (9):**
+  - iPad-Test des Inhabers: Phase 2 komplett ok, Phase 4 ok bis auf drei Befunde.
+  - Befunde behoben:
+    - Kontrollsätze: Leiste mit Nummern statt Satztext, Abdeckung zählt Sätze, neue Session wird mit gespeicherten Feldern vorbelegt.
+    - Einladungsannahme ist idempotent.
+    - Mitglieder sehen keine Owner-Karten und keine „Keine Berechtigung“-Fehler mehr.
+  - Auf Wunsch des Inhabers ([ADR-0016](architecture/decisions/ADR-0016-admin-bereich-geschlossene-registrierung.md)):
+    - geschlossene Registrierung,
+    - Admin-Bereich `/admin` mit Konten, Nutzern und Einladungslinks,
+    - Einmal-Code zum Anmelden,
+    - Rechtstexte bestätigt jede Person selbst.
+  - Migration `0003` (additiv) ist auf `gng` angewendet. `bun run check` ist grün (734 Tests). `e2e:admin`, `e2e:flow` und `e2e:phase4` sind grün gegen eine Wegwerf-DB.
+  - Lokaler Test über einen Reverse Proxy mit eigener Domain. In der `.env` müssen dafür `APP_ORIGIN`, `API_ORIGIN` und `PASSKEY_RP_ID` auf diese Domain zeigen und `ADMIN_EMAILS` gesetzt sein. Passkeys funktionieren nicht über eine IP-Adresse.
 - **2026-11-27 (8):**
   - Phase 2 und Phase 4 parallel umgesetzt, dazu die offenen Punkte aus Phase 1. Der Inhaber war abwesend, der Hypervisor hat autonom gearbeitet.
   - Wave 0 auf `phase-2-4/base`. Danach Track 2 (Engine-, App-2- und Integrations-Lead) im Worktree `phase-2` und Track 4 (Backend-, Frontend-4- und Platform-4-Lead) im Worktree `phase-4`.

@@ -1,6 +1,6 @@
 # ADR-0014 – Konten und Sicherheit (Phase 4)
 
-> **Status:** Vorgeschlagen (vom Hypervisor während der Abwesenheit des Inhabers getroffen, Freigabe ausstehend) · **Datum:** 2026-11-27
+> **Status:** Vorgeschlagen (vom Hypervisor während der Abwesenheit des Inhabers getroffen, Freigabe ausstehend), **teilweise ersetzt durch [ADR-0016](ADR-0016-admin-bereich-geschlossene-registrierung.md)** (Rechtstexte bestätigt jede Person selbst, `OPEN_SIGNUP` standardmäßig `false`) · **Datum:** 2026-11-27
 
 ## Kontext
 Phase 4 öffnet die App für mehrere Personen im engeren Kreis (ADR-0009). Nötig sind Passkeys, Einladungen, Rollen, frische Authentifizierung, Rate Limits und Löschung. Der Betrieb ist nur lokal per Docker, mit einer einzelnen API-Instanz.

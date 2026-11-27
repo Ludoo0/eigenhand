@@ -11,10 +11,10 @@ import { useMe } from "@/lib/hooks";
 /** Ziel bei `consent.required`: erforderliche Einwilligungen (Nutzungsregeln, Datenschutz) erteilen. */
 export function ConsentPage() {
   const me = useMe();
-  const consents = useCurrentConsents();
+  // Rechtstexte bestätigt jede Person selbst (Inhaber wie Mitglied).
+  const consents = useCurrentConsents(Boolean(me.data));
   const set = useSetConsent();
   const navigate = useNavigate();
-  const isOwner = me.data?.role === "owner";
   const missing = missingRequiredConsents(consents.data ?? []);
 
   const accept = async () => {
@@ -61,19 +61,13 @@ export function ConsentPage() {
               Datenschutzinfo und Nutzungsregeln lesen
             </Link>
           </p>
-          {isOwner ? (
-            <Button
-              disabled={set.isPending}
-              onClick={() => void accept()}
-              data-testid="consent-accept-all"
-            >
-              Gelesen und einverstanden
-            </Button>
-          ) : (
-            <p role="status" data-testid="consent-owner-only" className="text-muted">
-              Das bestätigt die Person, der das Konto gehört. Bitte sie, die App einmal zu öffnen.
-            </p>
-          )}
+          <Button
+            disabled={set.isPending}
+            onClick={() => void accept()}
+            data-testid="consent-accept-all"
+          >
+            Gelesen und einverstanden
+          </Button>
         </>
       )}
     </section>

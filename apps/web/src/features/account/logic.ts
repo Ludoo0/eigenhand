@@ -11,7 +11,10 @@ export interface SettingsVisibility {
   members: boolean;
   invitations: boolean;
   dataAndDeletion: boolean;
-  consentsEditable: boolean;
+  /** Einwilligungen: jede Person sieht ihre Rechtstexte (terms/privacy); Profil-Einwilligungen verwaltet nur der Owner. */
+  consents: boolean;
+  /** Profil-Einwilligungen (Probenspeicherung, Verbesserung) ansehen und ändern. */
+  profileConsents: boolean;
   admin: boolean;
 }
 
@@ -21,10 +24,50 @@ export function settingsVisibility(me: Pick<Me, "role" | "isAdmin">): SettingsVi
     members: true,
     invitations: owner,
     dataAndDeletion: owner,
-    consentsEditable: owner,
+    consents: true,
+    profileConsents: owner,
     admin: me.isAdmin,
   };
 }
+
+/** Status eines Kontos im Admin-Bereich (Sperre vor Löschantrag vor aktiv). */
+export type AdminStatus = "active" | "disabled" | "deletion";
+export function adminAccountStatus(a: {
+  disabledAt: string | null;
+  deletionRequestedAt: string | null;
+}): AdminStatus {
+  if (a.deletionRequestedAt) return "deletion";
+  return a.disabledAt ? "disabled" : "active";
+}
+export const ADMIN_STATUS_LABEL: Record<AdminStatus, string> = {
+  active: "Aktiv",
+  disabled: "Gesperrt",
+  deletion: "Löschung angefordert",
+};
+
+export const formatBytes = (n: number): string =>
+  n >= 1024 ** 3
+    ? `${(n / 1024 ** 3).toFixed(1).replace(".", ",")} GB`
+    : n >= 1024 ** 2
+      ? `${Math.round(n / 1024 ** 2)} MB`
+      : `${Math.round(n / 1024)} KB`;
+
+/** Suchfilter: Groß-/Kleinschreibung egal, alle Wörter müssen irgendwo vorkommen. */
+export function matchesSearch(q: string, ...fields: (string | null | undefined)[]): boolean {
+  const hay = fields.join(" ").toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => hay.includes(w));
+}
+
+/** Einlösecode tolerant vergleichen/senden: Großbuchstaben, ohne Trenner. */
+export const normalizeCodeInput = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** Info-Zeile für Mitglieder in der Konto-Karte (neutral formuliert). */
+export const memberNoticeText = (ownerName: string | null): string =>
+  `Du bist Mitglied im Konto${ownerName ? ` von ${ownerName}` : ""}. Datenexport, Löschung und die Einwilligungen für Profile verwaltet die Inhaberin bzw. der Inhaber.`;
 
 export const CONSENT_LABEL: Record<ConsentKind, { title: string; text: string }> = {
   terms: { title: "Nutzungsregeln", text: "Die Regeln für die Nutzung dieser App im Kreis." },

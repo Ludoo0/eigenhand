@@ -30,7 +30,7 @@ export const currentVersion = (kind: ConsentKind): string =>
 export const USER_LEVEL_KINDS: readonly ConsentKind[] = ["terms", "privacy"];
 
 /** Aktuellster Eintrag je Art für diese Person (nur Rechtstexte, die jede Person selbst bestätigt). */
-async function latestUserLevel(db: Db, accountId: string, _userId: string) {
+async function latestUserLevel(db: Db, accountId: string, userId: string) {
   const rows = await db
     .select({
       kind: schema.consents.kind,
@@ -41,7 +41,9 @@ async function latestUserLevel(db: Db, accountId: string, _userId: string) {
     .where(
       and(
         eq(schema.consents.accountId, accountId),
-        // Rechtstexte bestätigt der Owner für das ganze Konto (Mitglieder sehen consent.required).
+        // Rechtstexte bestätigt jede Person selbst (Eintrag mit grantedByUserId = diese Person);
+        // bestehende Owner-Einträge gelten damit weiter für den Owner.
+        eq(schema.consents.grantedByUserId, userId),
         inArray(schema.consents.kind, [...USER_LEVEL_KINDS]),
       ),
     )

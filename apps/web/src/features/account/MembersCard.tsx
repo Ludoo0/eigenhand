@@ -1,5 +1,5 @@
 import type { Member } from "@gng/api-contract";
-import { Crown, MailPlus, UserMinus, X } from "lucide-react";
+import { Crown, Link2, MailPlus, UserMinus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/features/account/ConfirmDialog";
 import {
   useChangeMemberRole,
+  useCreateOwnerLink,
   useInvitations,
   useInviteMember,
   useMembers,
@@ -33,6 +34,8 @@ export function MembersCard({ isOwner }: { isOwner: boolean }) {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const createLink = useCreateOwnerLink();
+  const [link, setLink] = useState<string | null>(null);
 
   const onError = (e: unknown) => {
     if (!(e instanceof ReauthCancelledError)) toast.error(errorMessage(e));
@@ -183,6 +186,36 @@ export function MembersCard({ isOwner }: { isOwner: boolean }) {
               </p>
             </form>
 
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="outline"
+                className="self-start"
+                disabled={createLink.isPending}
+                data-testid="member-link-create"
+                onClick={() =>
+                  createLink.mutate(undefined, {
+                    onSuccess: (inv) => setLink(inv.link ?? null),
+                    onError: (e) => toast.error(errorMessage(e)),
+                  })
+                }
+              >
+                <Link2 aria-hidden="true" />
+                Einmal-Link erzeugen
+              </Button>
+              {link && (
+                <p
+                  data-testid="member-link-value"
+                  className="select-all break-all rounded-md bg-surface-2 p-2 text-small"
+                >
+                  {link}
+                </p>
+              )}
+              <p className="text-small text-muted">
+                Ohne E-Mail-Adresse: Der Link gilt 7 Tage, einmal, für die erste Person, die ihn
+                benutzt. Er wird nur jetzt angezeigt.
+              </p>
+            </div>
+
             <div>
               <h3 className="mb-2 text-body font-medium">Offene Einladungen</h3>
               <ul className="flex flex-col gap-2" data-testid="invitation-list">
@@ -193,14 +226,14 @@ export function MembersCard({ isOwner }: { isOwner: boolean }) {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3"
                   >
                     <div>
-                      <p className="font-medium">{i.email}</p>
+                      <p className="font-medium">{i.email ?? "Link ohne feste Adresse"}</p>
                       <p className="text-small text-muted">Gültig bis {formatDay(i.expiresAt)}</p>
                     </div>
                     <Button
                       variant="outline"
                       size="sm"
                       disabled={revoke.isPending}
-                      aria-label={`Einladung für ${i.email} widerrufen`}
+                      aria-label={`Einladung für ${i.email ?? "Link"} widerrufen`}
                       data-testid={`invitation-revoke-${i.id}`}
                       onClick={() =>
                         revoke.mutate(i.id, {

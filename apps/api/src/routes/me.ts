@@ -7,6 +7,7 @@ import {
   PatchMemberBody,
   ProblemCode,
   QUOTA_DEFAULTS,
+  RATE_LIMITS,
   SessionIdParam,
   type Theme,
   UserIdParam,
@@ -16,10 +17,9 @@ import { type Context, Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
-import { appOrigins, env } from "../env.ts";
 import { conflict, forbidden, notFound, ProblemError, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
-import { clientIp } from "../middleware/rate-limit.ts";
+import { clientIp, enforceRateLimit } from "../middleware/rate-limit.ts";
 import {
   freshUntil,
   isAdminEmail,
@@ -30,7 +30,14 @@ import {
   requireSession,
 } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
-import { applyInvitation, newInviteToken, sha256Hex } from "../services/accounts.ts";
+import {
+  applyInvitation,
+  bindInvitationEmail,
+  findInvitationByToken,
+  inviteLink,
+  newInviteToken,
+  sha256Hex,
+} from "../services/accounts.ts";
 import { audit } from "../services/audit.ts";
 import { ipHint, shortDevice } from "../services/sessions.ts";
 import { latestConsents } from "./privacy.ts";
@@ -156,9 +163,11 @@ meRoutes.delete("/me/sessions/:id", requireMemberLoose, async (c) => {
 
 // ---- Konto, Mitglieder, Einladungen
 
-const invitationOut = (i: typeof invitations.$inferSelect) => ({
+const invitationOut = (i: typeof invitations.$inferSelect, link?: string) => ({
   id: i.id,
-  email: i.email,
+  // Link ohne feste Adresse: leer, solange er sich an niemanden gebunden hat.
+  email: i.email === "" ? null : i.email,
+  ...(link ? { link } : {}),
   role: i.role,
   kind: i.kind,
   expiresAt: iso(i.expiresAt),
@@ -228,7 +237,7 @@ meRoutes.get("/account", requireMemberLoose, async (c) => {
     ownerUserId: acc.ownerUserId,
     locale: acc.locale,
     members: members.map(memberOut),
-    invitations: invs.map(invitationOut),
+    invitations: invs.map((i) => invitationOut(i)),
     quota: {
       profiles: { used: nProfiles, limit: acc.quotaProfiles },
       documents: { used: nDocs, limit: DOCUMENT_QUOTA },
@@ -305,16 +314,17 @@ meRoutes.get("/account/invitations", requireMember, requireOwner, async (c) => {
     .from(invitations)
     .where(inAccount(invitations, c.get("ctx").accountId))
     .orderBy(invitations.expiresAt);
-  return c.json({ items: rows.map(invitationOut) });
+  return c.json({ items: rows.map((i) => invitationOut(i)) });
 });
 
 meRoutes.post("/account/invitations", requireMember, requireOwner, async (c) => {
   const body = await jsonBody(c, CreateInvitationBody);
   const ctx = c.get("ctx");
   const { db, sendMail } = c.get("deps");
-  const email = body.email.toLowerCase();
+  // Ohne E-Mail: kopierbarer Einmal-Link, der sich an die erste Person bindet.
+  const email = body.email?.toLowerCase() ?? null;
   const members = await memberRows(c, ctx.accountId);
-  if (members.some((m) => m.email.toLowerCase() === email))
+  if (email && members.some((m) => m.email.toLowerCase() === email))
     throw conflict(ProblemCode.invitationAlreadyMember, "Diese Person ist schon Mitglied.");
   const open = await db
     .select({ id: invitations.id })
@@ -343,17 +353,20 @@ meRoutes.post("/account/invitations", requireMember, requireOwner, async (c) => 
       accountId: ctx.accountId,
       kind: "member",
       invitedByUserId: ctx.userId,
-      email,
+      email: email ?? "",
+      emailLocked: email !== null,
       tokenHash: sha256Hex(token),
       expiresAt: new Date(Date.now() + ACCOUNT_LIMITS.invitationTtlDays * 86_400_000),
     })
     .returning();
   if (!row) throw new Error("insert failed");
-  await sendMail(
-    email,
-    "Einladung",
-    `Du wurdest eingeladen. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${appOrigins(env)[0]}/invitations/${token}\n`,
-  );
+  const link = inviteLink(token);
+  if (email)
+    await sendMail(
+      email,
+      "Einladung",
+      `Du wurdest eingeladen. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${link}\n`,
+    );
   await audit(db, {
     accountId: ctx.accountId,
     actorUserId: ctx.userId,
@@ -362,7 +375,35 @@ meRoutes.post("/account/invitations", requireMember, requireOwner, async (c) => 
     subjectId: row.id,
     ip: clientIp(c),
   });
-  return c.json(invitationOut(row), 201);
+  return c.json(invitationOut(row, email ? undefined : link), 201);
+});
+
+/** Öffentliche Kurzinfo zu einem Einladungs-Token (Annahme-Seite vor der Anmeldung). */
+meRoutes.get("/invitations/:token", async (c) => {
+  const { token } = params(c, InvitationTokenParam);
+  enforceRateLimit(c, RATE_LIMITS.invitationLookupPerIp, clientIp(c));
+  const { db } = c.get("deps");
+  const inv = await findInvitationByToken(db, token);
+  if (!inv || inv.acceptedAt || inv.expiresAt < new Date())
+    throw new ProblemError(
+      404,
+      ProblemCode.invitationInvalid,
+      "Einladung ungültig oder abgelaufen.",
+    );
+  let accountName: string | null = null;
+  if (inv.accountId) {
+    const [acc] = await db
+      .select({ name: tenantAccount.name })
+      .from(tenantAccount)
+      .where(eq(tenantAccount.id, inv.accountId));
+    accountName = acc?.name ?? null;
+  }
+  return c.json({
+    kind: inv.kind,
+    accountName,
+    email: inv.emailLocked ? inv.email : null,
+    expiresAt: iso(inv.expiresAt),
+  });
 });
 
 meRoutes.delete("/account/invitations/:id", requireMember, requireOwner, async (c) => {
@@ -384,19 +425,36 @@ meRoutes.post("/invitations/:token/accept", requireSession, async (c) => {
   const [inv] = await db
     .select()
     .from(invitations)
-    .where(and(eq(invitations.tokenHash, sha256Hex(token)), isNull(invitations.acceptedAt)));
-  if (!inv || inv.expiresAt < new Date() || inv.email !== u.email.toLowerCase())
-    throw new ProblemError(
-      404,
-      ProblemCode.invitationInvalid,
-      "Einladung ungültig oder abgelaufen.",
-    );
+    .where(eq(invitations.tokenHash, sha256Hex(token)));
+  const invalid = () =>
+    new ProblemError(404, ProblemCode.invitationInvalid, "Einladung ungültig oder abgelaufen.");
+  if (!inv) throw invalid();
+  const mail = u.email.toLowerCase();
+  // Link ohne feste Adresse: bindet sich an die erste Person, die ihn einlöst.
+  if (inv.email !== mail && !inv.emailLocked && !inv.acceptedAt && inv.expiresAt >= new Date()) {
+    if (!(await bindInvitationEmail(db, inv.id, mail))) throw invalid();
+    inv.email = mail;
+  }
+  if (inv.email !== mail) throw invalid();
   const existing = await db
     .select()
     .from(accountMembers)
     .where(eq(accountMembers.userId, u.userId));
+  if (inv.acceptedAt) {
+    // Idempotent: Beim ersten Login tritt die Person automatisch bei und verbraucht das Token.
+    // Öffnet sie danach den Link, ist das ein Erfolg, solange die Mitgliedschaft besteht.
+    const mine = inv.accountId
+      ? existing.find((m) => m.accountId === inv.accountId)
+      : existing.find((m) => m.role === "owner");
+    if (!mine) throw invalid();
+    return c.json({ accountId: mine.accountId, role: mine.role });
+  }
+  if (inv.expiresAt < new Date()) throw invalid();
   if (inv.accountId && existing.some((m) => m.accountId === inv.accountId))
-    return c.json({ accountId: inv.accountId });
+    return c.json({
+      accountId: inv.accountId,
+      role: existing.find((m) => m.accountId === inv.accountId)?.role,
+    });
   if (existing.length > 0)
     throw conflict(ProblemCode.invitationAlreadyMember, "Bereits Mitglied eines Kontos.");
   const r = await applyInvitation(db, inv, { id: u.userId, email: u.email, name: u.name });
@@ -410,7 +468,7 @@ meRoutes.post("/invitations/:token/accept", requireSession, async (c) => {
     subjectId: inv.id,
     ip: clientIp(c),
   });
-  return c.json({ accountId: r.accountId });
+  return c.json({ accountId: r.accountId, role: r.role });
 });
 
 meRoutes.delete(

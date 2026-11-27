@@ -458,14 +458,18 @@ export function RecorderScreen(props: RecorderScreenProps) {
         {state.groups.map((g, i) => {
           const status = groupStatus(state, i);
           const isActive = i === state.activeGroup;
+          // Ganze Sätze passen nicht in die 44-px-Taste: dort zählt die Nummer, der Text steht im Tooltip.
+          const short = [...g.label].length <= 3;
+          const shown = short ? g.label : String(i + 1);
           return (
             <button
               key={g.id}
               type="button"
-              data-testid={`recorder-char-${g.label}`}
+              data-testid={`recorder-char-${shown}`}
+              title={short ? undefined : g.label}
               data-status={status}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${g.label}, ${status === "complete" ? "fertig" : status === "partial" ? "teilweise" : "offen"}`}
+              aria-label={`${shown}${short ? "" : `: ${g.label}`}, ${status === "complete" ? "fertig" : status === "partial" ? "teilweise" : "offen"}`}
               onClick={() => {
                 cancelTimer();
                 store.getState().setActive(i);
@@ -475,7 +479,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
                 isActive && "bg-surface-2 ring-2 ring-accent",
               )}
             >
-              <span>{g.label}</span>
+              <span>{shown}</span>
               <span
                 aria-hidden="true"
                 className={cn(

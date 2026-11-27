@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { Shell } from "@/components/shell/Shell";
+import { AdminPage } from "@/routes/admin";
 import { AuthCallbackPage } from "@/routes/auth-callback";
 import { ConsentPage } from "@/routes/consent";
 import { DocumentEditorPage } from "@/routes/document-editor";
@@ -47,6 +48,7 @@ const routeTree = rootRoute.addChildren([
   page("/documents/$id", DocumentEditorPage),
   page("/documents/$id/worksheet", DocumentWorksheetPage),
   page("/settings", SettingsPage),
+  page("/admin", AdminPage),
   page("/consent", ConsentPage),
   page("/privacy", PrivacyPage),
   page("/invitations/$token", InvitationAcceptPage),

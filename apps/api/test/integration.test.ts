@@ -137,7 +137,47 @@ for (const mode of ["memory", "minio"] as const)
         const lib = await call(A, "GET", `/profiles/${profile.id}/glyph-library`);
         expect(lib.status).toBe(200);
         expect(lib.headers.get("etag")).toBeTruthy();
-        expect((await call(A, "GET", `/profiles/${profile.id}`)).status).toBe(200);
+        const profBefore = (await (await call(A, "GET", `/profiles/${profile.id}`)).json()) as {
+          coverage: { bySet: Record<string, { captured: number }> };
+        };
+        expect(profBefore.coverage.bySet.saetze?.captured ?? 0).toBe(0);
+
+        // Kontrollsatz: erzeugt keine Glyphen, muss aber in der Abdeckung als geschrieben zählen
+        const sentSet = engine.getTemplate("saetze");
+        const sentCell = sentSet ? engine.templateCells(sentSet)[0] : undefined;
+        expect(sentCell).toBeDefined();
+        if (sentCell) {
+          const s2 = (await (
+            await call(A, "POST", `/profiles/${profile.id}/sample-sessions`, {
+              templateKey: "saetze",
+            })
+          ).json()) as { id: string };
+          const sPut = await call(
+            A,
+            "PUT",
+            `/sample-sessions/${s2.id}/cells/${encodeURIComponent(sentCell.cellKey)}`,
+            { strokes, device },
+          );
+          expect(sPut.status).toBe(200);
+          const c2 = await call(A, "POST", `/sample-sessions/${s2.id}/complete`);
+          expect(c2.status).toBe(202);
+          const job2Id = ((await c2.json()) as { id: string }).id;
+          const job2 = queue.jobs.find((j) => j.id === job2Id);
+          await handleGlyphsBuild({ db }, job2?.data as { accountId: string; profileId: string });
+          const profAfter = (await (await call(A, "GET", `/profiles/${profile.id}`)).json()) as {
+            coverage: { bySet: Record<string, { captured: number }> };
+          };
+          expect(profAfter.coverage.bySet.saetze?.captured).toBe(1);
+          // Wieder öffnen: neue Sitzung enthält den gespeicherten Satz schon
+          const s3 = (await (
+            await call(A, "POST", `/profiles/${profile.id}/sample-sessions`, {
+              templateKey: "saetze",
+            })
+          ).json()) as { cells: { cellKey: string; strokes: unknown[] }[] };
+          expect(s3.cells.find((x) => x.cellKey === sentCell.cellKey)?.strokes.length).toBe(
+            strokes.length,
+          );
+        }
 
         const dRes = await call(A, "POST", "/documents", {
           profileId: profile.id,

@@ -257,6 +257,32 @@ export async function computeCoverage(
       const p = parseCellKey(r.cellKey);
       if (p) samples.push({ fieldKey: p.fieldKey, valid: true });
     }
+    // Kontrollsätze erzeugen keine Glyphen-Varianten (glyphKind null), zählen aber als geschrieben,
+    // sobald ihre Zelle in einer Quell-Sitzung der Bibliothek Striche hat.
+    const [lib] = await db
+      .select({ sources: glyphLibraries.sourceSessionIds })
+      .from(glyphLibraries)
+      .where(and(eq(glyphLibraries.id, libraryId), eq(glyphLibraries.accountId, accountId)));
+    if (lib && lib.sources.length > 0) {
+      const sentenceCells = await db
+        .select({ cellKey: sampleCells.cellKey, strokes: sampleCells.strokes })
+        .from(sampleCells)
+        .innerJoin(sampleSessions, eq(sampleSessions.id, sampleCells.sessionId))
+        .where(
+          and(
+            eq(sampleCells.accountId, accountId),
+            inArray(sampleCells.sessionId, lib.sources),
+            eq(sampleSessions.templateKey, "saetze"),
+          ),
+        );
+      const seen = new Set<string>();
+      for (const r of sentenceCells) {
+        const p = parseCellKey(r.cellKey);
+        if (!p || r.strokes.length === 0 || seen.has(r.cellKey)) continue;
+        seen.add(r.cellKey);
+        samples.push({ fieldKey: p.fieldKey, valid: true });
+      }
+    }
   }
   const report = engine.computeCoverage(samples, 2);
   const bySet: Coverage["bySet"] = {};

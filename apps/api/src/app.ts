@@ -104,6 +104,11 @@ export function createApp(deps?: Deps) {
         .catch(() => null);
       if (email) enforceRateLimit(c, RATE_LIMITS.magicLinkPerEmail, email);
     }
+    // Einmal-Code einlösen: 10 Versuche/10 min je IP und global 60/h (Brute-Force-Schutz, Code hat ~40 Bit).
+    if (c.req.method === "POST" && c.req.path === "/api/auth/login-code/redeem") {
+      enforceRateLimit(c, RATE_LIMITS.loginCodePerIp, clientIp(c));
+      enforceRateLimit(c, RATE_LIMITS.loginCodeGlobal, "all");
+    }
     // Client-IP für better-auth (Rate Limit, Session-IP): immer selbst ermittelt, nie vom Client.
     const headers = new Headers(c.req.raw.headers);
     headers.delete(CLIENT_IP_HEADER);

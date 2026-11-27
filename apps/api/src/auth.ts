@@ -9,8 +9,13 @@ import type { Db } from "./db/index.ts";
 import { schema } from "./db/index.ts";
 import type { SessionUser } from "./deps.ts";
 import type { Env } from "./env.ts";
-import { appOrigins, secureCookies } from "./env.ts";
-import { isSignupAllowed, provisionAccount } from "./services/accounts.ts";
+import { adminEmails, appOrigins, secureCookies } from "./env.ts";
+import { loginCodePlugin } from "./login-code-plugin.ts";
+import {
+  isSignupAllowed,
+  mayReceiveMagicLink,
+  provisionAccountRestricted,
+} from "./services/accounts.ts";
 import { audit } from "./services/audit.ts";
 
 /** Interner Header, mit dem die API die ermittelte Client-IP an better-auth reicht. */
@@ -86,7 +91,12 @@ export function createAuth(
     plugins: [
       magicLink({
         expiresIn: 60 * 15,
-        sendMagicLink: async ({ email, url }) => {
+        sendMagicLink: async ({ email, url, metadata }) => {
+          // Enumerationsschutz: Die Antwort an den Client ist immer gleich. Ohne Konto und ohne
+          // gültige Einladung geht schlicht keine Mail raus.
+          const invite =
+            typeof metadata?.invite === "string" ? (metadata.invite as string) : undefined;
+          if (!(await mayReceiveMagicLink(db, e, email, invite))) return;
           await sendMail(
             email,
             "Dein Anmelde-Link",
@@ -99,28 +109,39 @@ export function createAuth(
         rpName: e.PASSKEY_RP_NAME,
         origin: appOrigins(e),
       }),
+      loginCodePlugin({ db, secret: e.BETTER_AUTH_SECRET }),
     ],
     databaseHooks: {
       user: {
         create: {
           before: async (user) => {
             if (!(await isSignupAllowed(db, e, user.email.toLowerCase())))
-              throw new APIError("FORBIDDEN", { message: "Registrierung nur per Einladung." });
+              throw new APIError("FORBIDDEN", {
+                code: "INVITE_REQUIRED",
+                message: "Die Anmeldung ist nur mit Einladung möglich.",
+              });
             const email = user.email.toLowerCase();
             return { data: { ...user, email, name: user.name || email.split("@")[0] } };
           },
           after: async (user) => {
-            await provisionAccount(db, {
-              id: user.id,
-              email: user.email,
-              name: user.name ?? "",
-            });
+            const email = user.email.toLowerCase();
+            await provisionAccountRestricted(
+              db,
+              { id: user.id, email: user.email, name: user.name ?? "" },
+              e.OPEN_SIGNUP || adminEmails(e).includes(email),
+            );
           },
         },
       },
       session: {
         create: {
           before: async (session) => {
+            const [u] = await db
+              .select({ disabledAt: schema.user.disabledAt })
+              .from(schema.user)
+              .where(eq(schema.user.id, session.userId));
+            if (u?.disabledAt)
+              throw new APIError("FORBIDDEN", { message: "Dieser Zugang ist gesperrt." });
             const [blocked] = await db
               .select({ id: schema.tenantAccount.id })
               .from(schema.accountMembers)

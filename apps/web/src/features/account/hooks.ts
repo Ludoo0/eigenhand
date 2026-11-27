@@ -2,14 +2,20 @@ import {
   AcceptInvitationResponse,
   Account,
   AdminAccountList,
+  AdminInvitation,
+  AdminInvitationList,
+  AdminUserList,
   type ConsentBody,
+  type CreateAdminInvitationBody,
   CurrentConsents,
   DataExport,
   DataExportAccepted,
   type Deletion,
   DeletionStatus,
   Invitation,
+  InvitationInfo,
   InvitationList,
+  LoginCodeIssued,
   Member,
   MemberList,
   paths,
@@ -32,8 +38,12 @@ export const ak = {
   adminAccounts: ["admin", "accounts"] as const,
 };
 
-export const useAccount = () =>
-  useQuery({ queryKey: ak.account, queryFn: () => api(paths.account.root, { schema: Account }) });
+export const useAccount = (enabled = true) =>
+  useQuery({
+    queryKey: ak.account,
+    enabled,
+    queryFn: () => api(paths.account.root, { schema: Account }),
+  });
 
 export const useMembers = () =>
   useQuery({
@@ -129,9 +139,11 @@ export function useEndOtherSessions() {
   });
 }
 
-export const useCurrentConsents = () =>
+/** Nur für den Inhaber (403 für Mitglieder): mit `enabled = false` entsteht kein Request. */
+export const useCurrentConsents = (enabled = true) =>
   useQuery({
     queryKey: ak.consents,
+    enabled,
     queryFn: async () =>
       (await api(paths.account.consentsCurrent, { schema: CurrentConsents })).items,
   });
@@ -213,13 +225,6 @@ export const useAdminAccounts = (enabled: boolean) =>
     queryFn: async () => (await api(paths.admin.accounts, { schema: AdminAccountList })).items,
   });
 
-export function useAdminInvite() {
-  return useMutation({
-    mutationFn: (email: string) =>
-      api(paths.admin.invitations, { method: "POST", body: { email }, schema: Invitation }),
-  });
-}
-
 export function useToggleAccount() {
   const qc = useQueryClient();
   return useMutation({
@@ -231,3 +236,129 @@ export function useToggleAccount() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
   });
 }
+
+// ---- Admin-Bereich (/admin)
+
+export const adminKeys = {
+  users: ["admin", "users"] as const,
+  invitations: ["admin", "invitations"] as const,
+};
+
+export const useAdminUsers = (enabled: boolean) =>
+  useQuery({
+    queryKey: adminKeys.users,
+    enabled,
+    queryFn: async () => (await api(paths.admin.users, { schema: AdminUserList })).items,
+  });
+
+export const useAdminInvitations = (enabled: boolean) =>
+  useQuery({
+    queryKey: adminKeys.invitations,
+    enabled,
+    queryFn: async () =>
+      (await api(paths.admin.invitations, { schema: AdminInvitationList })).items,
+  });
+
+export function useCreateAdminInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAdminInvitationBody) =>
+      api(paths.admin.invitations, { method: "POST", body, schema: AdminInvitation }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.invitations }),
+  });
+}
+
+export function useRevokeAdminInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(paths.admin.invitationById(id), { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.invitations }),
+  });
+}
+
+export function useToggleUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; disable: boolean }) =>
+      api(v.disable ? paths.admin.userDisable(v.id) : paths.admin.userEnable(v.id), {
+        method: "POST",
+        body: {},
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.users }),
+  });
+}
+
+export function useSignOutUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; resetPasskeys: boolean }) =>
+      withReauth(() =>
+        api(paths.admin.userSignOut(v.id), {
+          method: "POST",
+          body: { resetPasskeys: v.resetPasskeys },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.users }),
+  });
+}
+
+export function useIssueLoginCode() {
+  return useMutation({
+    mutationFn: (userId: string) =>
+      withReauth(() =>
+        api(paths.admin.userLoginCode(userId), {
+          method: "POST",
+          body: {},
+          schema: LoginCodeIssued,
+        }),
+      ),
+  });
+}
+
+export function useAdminRequestDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; confirmName: string }) =>
+      withReauth(() =>
+        api(paths.admin.accountDeletion(v.id), {
+          method: "POST",
+          body: { confirmName: v.confirmName },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
+  });
+}
+
+export function useAdminCancelDeletion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(paths.admin.accountDeletion(id), { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
+  });
+}
+
+/** Einmal-Link für das eigene Konto (Owner), ohne feste Adresse. */
+export function useCreateOwnerLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api(paths.account.invitations, { method: "POST", body: {}, schema: Invitation }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.invitations }),
+  });
+}
+
+/** Öffentliche Kurzinfo zu einem Einladungs-Token (404 = ungültig/abgelaufen/verbraucht → null). */
+export const useInvitationInfo = (token: string | null) =>
+  useQuery({
+    queryKey: ["invitation-info", token],
+    enabled: token !== null,
+    retry: false,
+    queryFn: async (): Promise<InvitationInfo | null> => {
+      try {
+        return await api(paths.invitations.info(token ?? ""), { schema: InvitationInfo });
+      } catch (e) {
+        if (isApiError(e) && e.status === 404) return null;
+        throw e;
+      }
+    },
+  });

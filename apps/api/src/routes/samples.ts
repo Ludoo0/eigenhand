@@ -135,6 +135,36 @@ samplesRoutes.post("/profiles/:id/sample-sessions", async (c) => {
     })
     .returning();
   if (!row) throw new Error("insert failed");
+  // Neue Sitzung startet mit den zuletzt gespeicherten Feldern früherer, abgeschlossener Sitzungen
+  // desselben Sets, damit „ergänzen“ nicht mit leeren Feldern beginnt (spätere Sitzung gewinnt).
+  const previous = await db
+    .select({ cell: sampleCells })
+    .from(sampleCells)
+    .innerJoin(sampleSessions, eq(sampleSessions.id, sampleCells.sessionId))
+    .where(
+      and(
+        eq(sampleCells.accountId, accountId),
+        eq(sampleSessions.profileId, id),
+        eq(sampleSessions.templateKey, set.key),
+        eq(sampleSessions.status, "completed"),
+      ),
+    )
+    .orderBy(sampleSessions.createdAt);
+  const latest = new Map<string, (typeof previous)[number]["cell"]>();
+  for (const r of previous) if (r.cell.strokes.length > 0) latest.set(r.cell.cellKey, r.cell);
+  if (latest.size > 0)
+    await db.insert(sampleCells).values(
+      [...latest.values()].map((cell) => ({
+        id: newId(),
+        sessionId: row.id,
+        accountId,
+        cellKey: cell.cellKey,
+        label: cell.label,
+        guide: cell.guide,
+        strokes: cell.strokes,
+        quality: cell.quality,
+      })),
+    );
   return c.json(await sessionOut(db, accountId, row), 201);
 });
 

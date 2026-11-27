@@ -19,6 +19,8 @@ export const ACCOUNT_LIMITS = {
   /** Download-Link des Datenexports in Stunden bzw. Aufbewahrung in Tagen (REQ-ACC-040). */
   dataExportDownloadHours: 24,
   dataExportRetentionDays: 7,
+  /** Gültigkeit eines Einmal-Codes zum Anmelden in Minuten (Admin, Gerät verloren). */
+  loginCodeMinutes: 15,
 } as const;
 
 /** Rate-Limit-Regel: `max` Anfragen je `windowSeconds` für den Schlüssel `by` (REQ-API-040). */
@@ -31,6 +33,9 @@ export interface RateLimitRule {
 
 export const RATE_LIMITS = {
   magicLinkPerEmail: { id: "magic_link_email", max: 5, windowSeconds: 3600, by: "email" },
+  loginCodePerIp: { id: "login_code_ip", max: 10, windowSeconds: 600, by: "ip" },
+  loginCodeGlobal: { id: "login_code_all", max: 200, windowSeconds: 3600, by: "ip" },
+  invitationLookupPerIp: { id: "invitation_lookup", max: 60, windowSeconds: 600, by: "ip" },
   magicLinkPerIp: { id: "magic_link_ip", max: 20, windowSeconds: 3600, by: "ip" },
   exportsPerAccount: { id: "exports", max: 60, windowSeconds: 3600, by: "account" },
   uploadsPerAccount: { id: "uploads", max: 30, windowSeconds: 3600, by: "account" },
@@ -47,4 +52,6 @@ export const REAUTH_REQUIRED_ENDPOINTS = [
   `POST ${API_PREFIX}/account/consents`,
   `POST ${API_PREFIX}/account/data-export`,
   `POST ${API_PREFIX}/account/deletion`,
+  `POST ${API_PREFIX}/admin/accounts/:id/deletion`,
+  `POST ${API_PREFIX}/admin/users/:id/login-code`,
 ] as const;

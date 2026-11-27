@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createDemoLibrary } from "@gng/handwriting-engine";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   handleAccountExport,
   handlePurgeExpiredAccounts,
@@ -88,7 +88,8 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
   const S = `s-${tag}`;
   const ADMIN = `admin-${tag}`;
   const NEW = `new-${tag}`;
-  const userIds = [O, M, S, ADMIN, NEW];
+  const J = `join-${tag}`;
+  const userIds = [O, M, S, ADMIN, NEW, J];
   const email = (id: string) => `${id}@test.local`;
   let accO = "";
   let accS = "";
@@ -155,6 +156,7 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
       [accO, O],
       [accS, S],
       [accAdmin, ADMIN],
+      [accO, M],
     ] as const)
       await grantLegal(db, a, u);
   });
@@ -190,7 +192,16 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
       ["POST", "/account/invitations", { email: "x@test.local" }],
       ["POST", "/account/deletion", { confirmName: "x" }],
       ["POST", "/account/data-export", {}],
-      ["GET", "/account/consents/current", undefined],
+      [
+        "POST",
+        "/account/consents",
+        {
+          kind: "handwriting_storage",
+          version: "1",
+          granted: true,
+          profileId: crypto.randomUUID(),
+        },
+      ],
       ["GET", "/account/invitations", undefined],
       ["PATCH", `/account/members/${O}`, { role: "owner" }],
       ["DELETE", `/account/members/${O}`, undefined],
@@ -266,6 +277,31 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     await db.delete(schema.invitations).where(eq(schema.invitations.accountId, accO));
   });
 
+  test("Einladung annehmen ist idempotent, wenn der Auto-Beitritt das Token schon verbraucht hat", async () => {
+    expect((await call(O, "POST", "/account/invitations", { email: email(J) })).status).toBe(201);
+    const token = /\/invitations\/([0-9a-f]+)/.exec(mails.at(-1)?.text ?? "")?.[1] ?? "";
+    // Erster Login: Auto-Beitritt (wie im better-auth-Hook) verbraucht das Token
+    const joined = await provisionAccount(db, { id: J, email: email(J), name: J });
+    expect(joined).toEqual({ accountId: accO, role: "member" });
+    const [audited] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(eq(schema.auditLog.actorUserId, J), eq(schema.auditLog.action, "invitation.accepted")),
+      );
+    expect(audited?.accountId).toBe(accO);
+    // Danach die Seite /invitations/<token>: Erfolg statt "abgelaufen"
+    for (let i = 0; i < 2; i++) {
+      const r = await call(J, "POST", `/invitations/${token}/accept`);
+      expect(r.status).toBe(200);
+      expect(((await r.json()) as { accountId: string }).accountId).toBe(accO);
+    }
+    // Fremde Person und unbekanntes Token bleiben Fehler
+    expect((await call(S, "POST", `/invitations/${token}/accept`)).status).toBe(404);
+    expect((await call(J, "POST", `/invitations/${"0".repeat(64)}/accept`)).status).toBe(404);
+    await db.delete(schema.invitations).where(eq(schema.invitations.email, email(J)));
+  });
+
   test("Inhaberschaft übertragen (frisch) und zurück", async () => {
     const r = await call(O, "PATCH", `/account/members/${M}`, { role: "owner" }, true);
     expect(r.status).toBe(200);
@@ -323,6 +359,46 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
         .status,
     ).toBe(422);
     expect((await call(S, "GET", "/profiles")).status).toBe(200);
+  });
+
+  test("Rechtstexte bestätigt jede Person selbst; Profil-Einwilligungen nur der Owner", async () => {
+    // Der Owner-Eintrag gilt nicht für das Mitglied: M muss selbst bestätigen.
+    await db
+      .delete(schema.consents)
+      .where(and(eq(schema.consents.accountId, accO), eq(schema.consents.grantedByUserId, M)));
+    const r = await call(M, "GET", "/profiles");
+    expect(r.status).toBe(422);
+    expect(((await r.json()) as { requiredConsents: string[] }).requiredConsents.sort()).toEqual([
+      "privacy",
+      "terms",
+    ]);
+    // Der Owner (bestehende Einträge) wird nicht erneut gefragt.
+    expect((await call(O, "GET", "/profiles")).status).toBe(200);
+    // Mitglied darf den Status lesen und terms/privacy für sich erteilen.
+    const cur = (await (await call(M, "GET", "/account/consents/current")).json()) as {
+      items: { kind: string; granted: boolean }[];
+    };
+    expect(cur.items.find((i) => i.kind === "terms")?.granted).toBe(false);
+    for (const kind of ["terms", "privacy"])
+      expect(
+        (await call(M, "POST", "/account/consents", { kind, version: "1", granted: true })).status,
+      ).toBe(201);
+    expect((await call(M, "GET", "/profiles")).status).toBe(200);
+    // Widerruf der Rechtstexte und Profil-Einwilligungen bleiben tabu.
+    expect(
+      (await call(M, "POST", "/account/consents", { kind: "terms", version: "1", granted: false }))
+        .status,
+    ).toBe(422);
+    expect(
+      (
+        await call(M, "POST", "/account/consents", {
+          kind: "research_use",
+          version: "1",
+          granted: true,
+          profileId: crypto.randomUUID(),
+        })
+      ).status,
+    ).toBe(403);
   });
 
   test("Sessions: auflisten, andere beenden, fremde nicht", async () => {

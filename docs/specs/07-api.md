@@ -271,3 +271,26 @@ Vertrag in `packages/api-contract` (Schemas, `endpoints`-Tabelle, `paths`, Tests
   - Frische Authentifizierung = Session-Erstellung (`session.createdAt`) ≤ 10 min; jeder Login (Magic Link, Passkey) setzt sie neu. `session.freshAge` ist ebenfalls 10 min (betrifft das Registrieren weiterer Passkeys).
   - Datenexport-Status `expired`, sobald der 24-h-Link abgelaufen ist (Datei bleibt bis 7 Tage).
   - Export: `warnings`/`overflow`/`documentRevision` als Felder; der Worker rendert den bei der Anforderung gespeicherten Snapshot (`exports.snapshot`).
+
+## 13. Umsetzungsstand Admin-Bereich und geschlossene Registrierung (2026-11-27)
+
+Details und Begründung: [Spec 09](09-konten-und-datenschutz.md). Neue und geänderte Endpunkte (Vertrag in `packages/api-contract`):
+
+| Methode | Pfad | Zweck | Zugriff |
+|---|---|---|---|
+| GET | `/admin/users` | Nutzer mit Konten/Rollen, Passkeys, Sitzungen, letzter Anmeldung | Admin |
+| POST | `/admin/users/:id/disable` · `/enable` | Nutzer sperren (Sitzungen enden) bzw. entsperren | Admin |
+| POST | `/admin/users/:id/sign-out` | Abmelden erzwingen; `{ resetPasskeys }` löscht Passkeys (frisch) | Admin |
+| POST | `/admin/users/:id/login-code` | Einmal-Code + Link, 15 min (frisch, `Cache-Control: no-store`) | Admin |
+| POST · DELETE | `/admin/accounts/:id/deletion` | Löschung mit Karenzzeit beantragen (frisch, Namensbestätigung) / abbrechen | Admin |
+| GET · POST | `/admin/invitations` | offene Einladungen auflisten / Einmal-Link erzeugen (`{ email?, accountId?, sendMail? }`, Antwort mit `link`) | Admin |
+| DELETE | `/admin/invitations/:id` | Einladung widerrufen | Admin |
+| GET | `/invitations/:token` | öffentliche Kurzinfo (Art, Kontoname, vorgegebene Adresse), 404 bei ungültig; Rate Limit 60/10 min je IP | keine |
+| POST | `/api/auth/login-code/redeem` | Einmal-Code einlösen (better-auth-Plugin); 10/10 min je IP, global 200/h | keine |
+
+- `GET /admin/accounts` liefert zusätzlich `profileCount`, `documentCount`, `storageBytes`.
+- `POST /account/invitations`: `email` optional (ohne E-Mail: Einmal-Link, Antwort enthält `link`); `Invitation.email` ist nullable. `POST /invitations/:token/accept` antwortet zusätzlich mit `role` und akzeptiert Links ohne feste Adresse (bindet an den Aufrufer).
+- `POST /api/auth/sign-in/magic-link` nimmt optional `metadata.invite` (Token aus dem Link). Antwort immer gleich; ohne Konto/Einladung wird keine Mail verschickt.
+- `GET /account/consents/current` und `POST /account/consents` (`terms`/`privacy`, nur erteilen) sind für jedes Mitglied offen; Profil-Einwilligungen und Widerruf bleiben Owner-only. Das ersetzt die Abweichung in §12 („nur für den Owner“).
+- Neue Fehlercodes: `auth.invite_required`, `admin.self_action` (403), `auth.login_code_invalid`.
+- Neue Frische-Pflicht: `POST /admin/accounts/:id/deletion`, `POST /admin/users/:id/login-code`, `POST /admin/users/:id/sign-out` mit `resetPasskeys`.

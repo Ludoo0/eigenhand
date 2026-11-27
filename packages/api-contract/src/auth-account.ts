@@ -15,6 +15,8 @@ export const MagicLinkBody = z.object({
   email: z.email().max(254),
   /** Zielpfad/-URL nach dem Einlösen (muss zum APP_ORIGIN passen, wird serverseitig geprüft) */
   callbackURL: z.string().max(500).optional(),
+  /** Einladungs-Token aus dem Link (`/invitations/<token>`): erlaubt die Anmeldung auch ohne bestehendes Konto. */
+  metadata: z.object({ invite: z.string().min(16).max(256).optional() }).optional(),
 });
 export type MagicLinkBody = z.infer<typeof MagicLinkBody>;
 
@@ -61,16 +63,20 @@ export type Member = z.infer<typeof Member>;
 
 export const Invitation = z.object({
   id: Uuid,
-  email: z.email(),
+  /** null bei einem Link ohne feste Adresse (bindet sich beim Einlösen an die erste Person). */
+  email: z.email().nullable(),
   role: z.literal("member"),
-  /** member: Co-Elternteil im Konto (Owner lädt ein); account: neues Konto (Instanz-Admin lädt ein). */
+  /** member: Mitglied im Konto (Owner oder Admin lädt ein); account: neues Konto (Instanz-Admin lädt ein). */
   kind: z.enum(["member", "account"]).default("member"),
   expiresAt: IsoDateTime,
   acceptedAt: IsoDateTime.nullable(),
+  /** Kopierbarer Einmal-Link, nur in der Antwort auf das Erzeugen (danach gibt es nur den Hash). */
+  link: z.string().optional(),
 });
 export type Invitation = z.infer<typeof Invitation>;
 
-export const CreateInvitationBody = z.object({ email: z.email().max(254) });
+/** Ohne E-Mail entsteht ein Einmal-Link, der sich an die erste Person bindet. */
+export const CreateInvitationBody = z.object({ email: z.email().max(254).optional() });
 export type CreateInvitationBody = z.infer<typeof CreateInvitationBody>;
 
 const Usage = z.object({ used: z.number().int().nonnegative(), limit: z.number().int() });
@@ -130,7 +136,7 @@ export const Deletion = z.object({
 });
 export type Deletion = z.infer<typeof Deletion>;
 
-export const AcceptInvitationResponse = z.object({ accountId: Uuid });
+export const AcceptInvitationResponse = z.object({ accountId: Uuid, role: Role.optional() });
 export type AcceptInvitationResponse = z.infer<typeof AcceptInvitationResponse>;
 
 // ---------------------------------------------------------------------------
@@ -224,6 +230,9 @@ export const AdminAccount = z.object({
   name: z.string(),
   ownerEmail: z.email(),
   memberCount: z.number().int().nonnegative(),
+  profileCount: z.number().int().nonnegative().default(0),
+  documentCount: z.number().int().nonnegative().default(0),
+  storageBytes: z.number().int().nonnegative().default(0),
   disabledAt: IsoDateTime.nullable(),
   deletionRequestedAt: IsoDateTime.nullable(),
   createdAt: IsoDateTime,
@@ -233,6 +242,76 @@ export type AdminAccount = z.infer<typeof AdminAccount>;
 export const AdminAccountList = z.object({ items: z.array(AdminAccount) });
 export type AdminAccountList = z.infer<typeof AdminAccountList>;
 
-/** Einladung für ein NEUES Konto (Invitation.kind = "account"). */
-export const CreateAccountInvitationBody = z.object({ email: z.email().max(254) });
-export type CreateAccountInvitationBody = z.infer<typeof CreateAccountInvitationBody>;
+export const AdminUser = z.object({
+  id: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  accounts: z.array(z.object({ accountId: Uuid, accountName: z.string(), role: Role })),
+  passkeyCount: z.number().int().nonnegative(),
+  activeSessions: z.number().int().nonnegative(),
+  lastLoginAt: IsoDateTime.nullable(),
+  disabledAt: IsoDateTime.nullable(),
+  createdAt: IsoDateTime,
+});
+export type AdminUser = z.infer<typeof AdminUser>;
+
+export const AdminUserList = z.object({ items: z.array(AdminUser) });
+export type AdminUserList = z.infer<typeof AdminUserList>;
+
+/**
+ * Einladung vom Admin. Ohne `accountId`: neues eigenes Konto (Owner), sonst Mitglied in diesem Konto.
+ * Ohne `email`: Einmal-Link, der sich an die erste Person bindet. Mit `email`: nur für diese Adresse,
+ * per Mail verschickt, außer `sendMail` ist false.
+ */
+export const CreateAdminInvitationBody = z.object({
+  email: z.email().max(254).optional(),
+  accountId: Uuid.optional(),
+  sendMail: z.boolean().optional(),
+});
+export type CreateAdminInvitationBody = z.infer<typeof CreateAdminInvitationBody>;
+/** Rückwärtskompatibler Name. */
+export const CreateAccountInvitationBody = CreateAdminInvitationBody;
+
+export const AdminInvitation = z.object({
+  id: Uuid,
+  kind: z.enum(["member", "account"]),
+  email: z.string().nullable(),
+  accountId: Uuid.nullable(),
+  accountName: z.string().nullable(),
+  /** E-Mail der einladenden Person (Admin oder Owner). */
+  invitedByEmail: z.string().nullable(),
+  expiresAt: IsoDateTime,
+  acceptedAt: IsoDateTime.nullable(),
+  /** Nur direkt nach dem Erzeugen. */
+  link: z.string().optional(),
+});
+export type AdminInvitation = z.infer<typeof AdminInvitation>;
+
+export const AdminInvitationList = z.object({ items: z.array(AdminInvitation) });
+export type AdminInvitationList = z.infer<typeof AdminInvitationList>;
+
+/** Abmelden erzwingen; `resetPasskeys` entfernt zusätzlich alle Passkeys (frische Anmeldung nötig). */
+export const AdminSignOutBody = z.object({ resetPasskeys: z.boolean().optional() });
+export type AdminSignOutBody = z.infer<typeof AdminSignOutBody>;
+
+/** Einmal-Code zum Anmelden: wird nur einmal angezeigt (nur der Hash liegt in der DB). */
+export const LoginCodeIssued = z.object({
+  /** Gut lesbar gruppiert, z. B. `ABCD-EFGH`. */
+  code: z.string(),
+  link: z.string(),
+  expiresAt: IsoDateTime,
+});
+export type LoginCodeIssued = z.infer<typeof LoginCodeIssued>;
+
+export const RedeemLoginCodeBody = z.object({ code: z.string().min(6).max(24) });
+export type RedeemLoginCodeBody = z.infer<typeof RedeemLoginCodeBody>;
+
+/** Öffentliche Kurzinfo zu einem Einladungs-Token (für die Annahme-Seite). */
+export const InvitationInfo = z.object({
+  kind: z.enum(["member", "account"]),
+  accountName: z.string().nullable(),
+  /** Vorgegebene Adresse; null = frei wählbar. */
+  email: z.string().nullable(),
+  expiresAt: IsoDateTime,
+});
+export type InvitationInfo = z.infer<typeof InvitationInfo>;

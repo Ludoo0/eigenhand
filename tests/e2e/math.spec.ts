@@ -218,3 +218,14 @@ test("Recorder: Mathe-Set im Übungsmodus", async ({ page }) => {
   await expect(page.getByTestId("recorder-prompt")).toContainText("Schreibe bitte:");
   await expect(page.getByTestId("recorder-progress")).toBeVisible();
 });
+
+test("Recorder: Kontrollsätze zeigen Nummern statt Satztext in der Zeichenleiste", async ({
+  page,
+}) => {
+  await page.goto(`/profiles/${ID.profile}/record?set=saetze&demo=1`);
+  await expect(page.getByTestId("recorder")).toBeVisible();
+  const bar = page.getByTestId("recorder-charbar");
+  await expect(bar.getByTestId("recorder-char-1")).toBeVisible();
+  await expect(bar.getByTestId("recorder-char-8")).toBeVisible();
+  await expect(bar).not.toContainText("Taxi");
+});

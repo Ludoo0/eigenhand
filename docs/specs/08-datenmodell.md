@@ -397,3 +397,11 @@ Migration `apps/api/drizzle/0002_tense_annihilus.sql` (nur additiv):
 - `exports.warnings` (jsonb), `exports.overflow`, `exports.document_revision`, `exports.snapshot` (jsonb: Titel, Quelltext, Stift, Render-Parameter, Seiten).
 - neue Tabelle `data_exports` (Status, `storage_key`, `download_expires_at`, `delete_at`), Mandantenfilter über `account_id`, CASCADE.
 Einwilligungen bleiben in `consents`; Versionen stehen im Code (`services/consents.ts`).
+
+## Umsetzungsstand Admin-Bereich (2026-11-27)
+
+Migration `apps/api/drizzle/0003_admin_area.sql` (nur additiv):
+- `user.disabled_at` (Admin-Sperre einer Person; Sitzungserstellung wird abgelehnt).
+- `invitations.email_locked` (Default `true`; `false` = Einmal-Link ohne feste Adresse, `email` ist leer, bis sich die erste Person bindet) und `invitations.created_at`.
+- neue Tabelle `login_codes` (`user_id` mit CASCADE, `code_hash` = HMAC-SHA256 mit Server-Geheimnis, `expires_at`, `used_at`, `created_by_user_id`).
+Audit-Einträge zu Nutzern tragen die Nutzer-ID in `meta.userId` (`subject_id` ist eine UUID, Nutzer-IDs sind Strings).

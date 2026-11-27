@@ -47,6 +47,8 @@ export const user = pgTable("user", {
   image: text("image"),
   /** Anzeige-Theme (Spec 07 /me); Erweiterung der better-auth-Tabelle. */
   theme: text("theme").$type<"system" | "light" | "dark">().notNull().default("system"),
+  /** Vom Instanz-Admin gesperrt: keine Anmeldung, Sitzungen enden (Spec 09 REQ-ACC-007). */
+  disabledAt: ts("disabled_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -184,12 +186,35 @@ export const invitations = pgTable(
     email: text("email").notNull(), // citext in der Spec
     tokenHash: text("token_hash").notNull(),
     role: text("role").$type<"member">().notNull().default("member"),
+    /** false = Einmal-Link ohne feste Adresse: `email` ist leer, bis sich die erste Person bindet. */
+    emailLocked: boolean("email_locked").notNull().default(true),
     expiresAt: ts("expires_at").notNull(),
     acceptedAt: ts("accepted_at"),
+    createdAt: createdAt(),
   },
   (t) => [
     index("invitations_account_id_idx").on(t.accountId),
     uniqueIndex("invitations_token_hash_uq").on(t.tokenHash),
+  ],
+);
+
+/** Einmal-Code zum Anmelden (Admin erzeugt ihn, z. B. Gerät verloren): nur der HMAC liegt in der DB. */
+export const loginCodes = pgTable(
+  "login_codes",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    createdByUserId: text("created_by_user_id"),
+    expiresAt: ts("expires_at").notNull(),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("login_codes_code_hash_uq").on(t.codeHash),
+    index("login_codes_user_id_idx").on(t.userId),
   ],
 );
 

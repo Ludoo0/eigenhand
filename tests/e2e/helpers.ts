@@ -1,7 +1,7 @@
 /**
  * Hilfen für die E2E-Tests: schrittweise Fehlermeldungen, Mailpit-Zugriff, synthetische Pen-Events.
  */
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 
 export const MAILPIT = process.env.MAILPIT_URL ?? "http://localhost:8025";
 export const API = process.env.E2E_API_URL ?? "http://localhost:3100";
@@ -164,4 +164,59 @@ export async function loginWithMagicLink(page: Page, email: string): Promise<voi
   await (await need(page, "login-submit")).click();
   await need(page, "login-sent");
   await page.goto(await fetchMagicLink(email));
+}
+
+// ---------------------------------------------------------------------------
+// Geschlossene Registrierung (OPEN_SIGNUP=false): Konten entstehen nur per Einladung.
+// Die E2E-API läuft mit diesem Admin (ADMIN_EMAILS, siehe playwright.config.ts).
+// ---------------------------------------------------------------------------
+
+export const E2E_ADMIN = "e2e-admin@example.test";
+
+/** Meldet den Test-Admin in einem frischen Browser-Kontext an (Bootstrap legt sein Konto an). */
+export async function adminLogin(browser: Browser, baseURL: string) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
+  const page = await ctx.newPage();
+  await loginWithMagicLink(page, E2E_ADMIN);
+  await acceptTermsIfAsked(page, "onboarding-profile-name");
+  return { ctx, page };
+}
+
+export interface CreatedInvite {
+  id: string;
+  link: string;
+  kind: "account" | "member";
+}
+
+/** Erzeugt per Admin-API eine Einladung (ohne Mail-Versand). */
+export async function createInvite(
+  page: Page,
+  body: { email?: string; accountId?: string },
+): Promise<CreatedInvite> {
+  const res = await page.request.post("/api/v1/admin/invitations", {
+    data: { ...body, sendMail: false },
+  });
+  expect(res.status(), "Admin-Einladung erzeugen").toBe(201);
+  return (await res.json()) as CreatedInvite;
+}
+
+/** Lädt `email` als neuen Konto-Inhaber ein (Admin-API), damit der Magic-Link-Login dort ein Konto anlegt. */
+export async function inviteOwner(browser: Browser, baseURL: string, email: string) {
+  const admin = await adminLogin(browser, baseURL);
+  try {
+    return await createInvite(admin.page, { email });
+  } finally {
+    await admin.ctx.close();
+  }
+}
+
+/** Wie `loginWithMagicLink`, aber legt vorher per Admin-Einladung das Konto an (geschlossene Registrierung). */
+export async function loginAsNewOwner(
+  browser: Browser,
+  baseURL: string,
+  page: Page,
+  email: string,
+): Promise<void> {
+  await inviteOwner(browser, baseURL, email);
+  await loginWithMagicLink(page, email);
 }

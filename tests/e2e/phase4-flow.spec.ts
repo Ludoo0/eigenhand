@@ -13,6 +13,7 @@ import {
   acceptTermsIfAsked,
   fetchMagicLink,
   fetchMailLink,
+  loginAsNewOwner,
   loginWithMagicLink,
   MAILPIT,
   need,
@@ -45,7 +46,7 @@ test.describe("Phase-4-Ablauf", () => {
     const baseURL = testInfo.project.use.baseURL ?? "https://localhost:5180";
 
     await step("Owner meldet sich an und akzeptiert die Rechtstexte", async () => {
-      await loginWithMagicLink(page, owner);
+      await loginAsNewOwner(browser, baseURL, page, owner);
       await acceptTermsIfAsked(page, "onboarding-profile-name");
       await page.goto("/settings");
       await need(page, "page-settings");
@@ -76,19 +77,44 @@ test.describe("Phase-4-Ablauf", () => {
     await step("Mitglied nimmt die Einladung an und sieht das Konto", async () => {
       await mpage.goto(`/invitations/${token}`);
       // Ohne Anmeldung leitet die Shell zum Login; Link merkt sich die Web-App
-      await (await need(mpage, "login-email")).fill(member);
+      // Die Adresse der Einladung ist vorgegeben (schreibgeschützt)
+      await expect(await need(mpage, "login-email")).toHaveValue(member);
       await (await need(mpage, "login-submit")).click();
       await need(mpage, "login-sent");
       await mpage.goto(await fetchMagicLink(member));
-      const accept = mpage.getByTestId("invitation-accept");
-      // Die erste Anmeldung mit eingeladener E-Mail tritt dem Konto schon bei; die Annahmeseite kann folgen
-      await accept.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
-      if (await accept.isVisible()) await accept.click();
+      // Rücksprung aus dem Login: (nach der Bestätigung der Rechtstexte) landet die Person wieder auf der Annahmeseite
+      await acceptTermsIfAsked(mpage, "page-invitation");
+      // Die erste Anmeldung mit eingeladener E-Mail tritt dem Konto schon bei: Die Annahme ist trotzdem ein Erfolg
+      await (await need(mpage, "invitation-accept")).click();
+      await expect(mpage.getByTestId("invitation-success")).toBeVisible();
+      await expect(mpage.getByTestId("invitation-error")).toHaveCount(0);
+      const forbidden: string[] = [];
+      mpage.on("response", (r) => {
+        if (r.status() === 403) forbidden.push(r.url());
+      });
       await mpage.goto("/settings");
+      // Rechtstexte bestätigt jede Person selbst; danach führt die App auf die Startseite, daher erneut öffnen
+      const consent = mpage.getByTestId("consent-accept-all");
+      await expect(consent.or(mpage.getByTestId("page-settings"))).toBeVisible({ timeout: 15_000 });
+      if (await consent.isVisible()) {
+        await consent.click();
+        // erst die Weiterleitung abwarten, sonst bricht goto die zweite Bestätigung ab
+        await mpage.waitForURL((u) => u.pathname !== "/consent");
+        await mpage.goto("/settings");
+      }
       await need(mpage, "page-settings");
+      // Mitglied: keine Owner-Bereiche, nur die ruhige Info-Zeile, keine 403-Requests
+      await need(mpage, "member-notice");
+      await expect(mpage.getByTestId("data-card")).toHaveCount(0);
+      // Eigene Rechtstexte ja, Profil-Einwilligungen nein
+      await expect(await need(mpage, "consents-card")).toContainText("Nutzungsregeln");
+      await expect(mpage.getByTestId("consent-list")).not.toContainText("Handschrift speichern");
+      await expect(mpage.getByTestId("admin-card")).toHaveCount(0);
+      await expect(mpage.getByText("Dazu hast du keine Berechtigung")).toHaveCount(0);
       const members = await need(mpage, "member-list");
       await expect(members).toContainText(member);
       await expect(members).toContainText(owner);
+      expect(forbidden).toEqual([]);
     });
     await memberCtx.close();
 
@@ -163,7 +189,12 @@ test.describe("Phase-4-Ablauf", () => {
     });
 
     await step("Anmeldung per Magic Link, Rechtstexte", async () => {
-      await loginWithMagicLink(page, email);
+      await loginAsNewOwner(
+        browser,
+        testInfo.project.use.baseURL ?? "https://localhost:5180",
+        page,
+        email,
+      );
       await acceptTermsIfAsked(page, "onboarding-profile-name");
       await page.goto("/settings");
       await need(page, "passkeys-card");

@@ -22,6 +22,7 @@ import {
   acceptTermsIfAsked,
   circle,
   fetchMagicLink,
+  inviteOwner,
   MAILPIT,
   need,
   penStroke,
@@ -39,8 +40,13 @@ test.describe("Phase-1-Hauptablauf", () => {
     );
   });
 
-  test("Anmeldung bis validierter .goodnotes-Export", async ({ page }, testInfo) => {
+  test("Anmeldung bis validierter .goodnotes-Export", async ({ page, browser }, testInfo) => {
     const email = `e2e-${Date.now()}-${testInfo.project.name}@example.test`;
+
+    // Registrierung ist geschlossen (OPEN_SIGNUP=false): Der Admin lädt die Adresse als neuen Inhaber ein.
+    await step("Admin lädt die Test-Adresse ein", async () => {
+      await inviteOwner(browser, testInfo.project.use.baseURL ?? "https://localhost:5180", email);
+    });
 
     await step("Anmeldung per Magic Link anfordern", async () => {
       await page.goto("/login");

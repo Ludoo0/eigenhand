@@ -7,6 +7,7 @@ import { PageHeader, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AccountSections } from "@/features/account/AccountSections";
+import { MemberNotice } from "@/features/account/MemberNotice";
 import { api, errorMessage } from "@/lib/api";
 import { qk, useMe, usePatchMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ export function SettingsPage() {
               <LogOut aria-hidden="true" />
               Abmelden
             </Button>
+            {me.data && <MemberNotice role={me.data.role} />}
           </CardContent>
         </Card>
 

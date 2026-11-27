@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe) und Admin-Bereich umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -249,3 +249,12 @@ Gebaut in `apps/web` (neue Dateien: `features/editor/{math-regions,MathHelp,Math
   - Das Abdeckungs-Raster zeigt weiter nur Lücken (rot/gelb), nicht alle Zeichen. Abdeckung je Set kommt aus `coverage.bySet`; die API rechnet seit Phase 2 mit den Sets bis Phase 2 (`computeCoverage(…, 2)`).
   - ~~Stil-Regler „Wortabstand“ (`spacingScale`) wirkt weder in der Vorschau noch im Export.~~ Behoben: `spacingScale` skaliert jetzt `wordSpacingMm` (gemessen aus den Kontrollsätzen, sonst 1,1 · x-Höhe), in Vorschau und Export gleich.
   - Vorher ignorierte die Editor-Vorschau die Stil-Regler des Profils, der Export nutzte sie. Beides geht jetzt über dieselbe Abbildung (`toEngineParams`).
+
+## Umsetzungsstand Admin-Bereich (Frontend, 2026-11-27)
+Geprüft mit Unit-Tests, Typecheck, Lint und `tests/e2e/admin-flow.spec.ts` (Chromium + WebKit/iPad-Emulation, echte API). Nicht auf dem echten iPad und nicht mit einem echten Passkey geprüft.
+- **Route `/admin`** (nur für `Me.isAdmin`, sonst „Kein Zugriff“; Navigationseintrag „Verwaltung“ nur für Admins). Tabs **Konten**, **Nutzer**, **Einladungen**. Die Karte „Verwaltung“ in den Einstellungen verlinkt nur noch dorthin (ersetzt die Abweichung „Admin-Bereich als Karte“ weiter oben).
+- **Einladungen:** Formular (Ziel: neues eigenes Konto oder Mitglied in Konto X, E-Mail optional, „zusätzlich per Mail“), der Link erscheint einmalig mit „Link kopieren“. Liste aller offenen Einladungen mit Widerrufen. Der Owner hat in der Mitgliederkarte zusätzlich „Einmal-Link erzeugen“.
+- **Nutzer:** Sperren/Entsperren, „Abmelden erzwingen“ (Dialog mit Option „Passkeys zurücksetzen“), „Anmelde-Code“ (Dialog zeigt Code und Link einmalig). **Konten:** Sperren/Entsperren, Löschen (Namensbestätigung) bzw. Löschung abbrechen, Suche und Statusfilter.
+- **Login:** „Code eingeben“ (auch per Link `/login?code=…` vorbefüllt); mit Einladungstoken wird die Adresse vorgegeben und der Token an die Magic-Link-Anfrage gehängt; ungültige Einladungen werden mit Hinweis verworfen. Nach dem Senden steht die neutrale Meldung („Falls ein Konto oder eine Einladung besteht …“).
+- **Annahmeseite** `/invitations/<token>` unterscheidet „eigenes Konto“ und „Mitglied“ (Rolle aus der Antwort). **Einwilligungen:** Mitglieder sehen und bestätigen ihre Rechtstexte selbst (`/consent` und Einstellungen), nicht mehr nur der Owner.
+- Stabile `data-testid`s: `page-admin`, `nav-admin`, `admin-tab-*`, `admin-invite-*`, `admin-user-*`, `admin-code-*`, `login-code-*`.

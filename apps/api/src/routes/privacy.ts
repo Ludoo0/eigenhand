@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
-import { notFound, ProblemError } from "../errors.ts";
+import { forbidden, notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody } from "../http.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import {
@@ -58,7 +58,8 @@ const consentOut = (r: typeof consents.$inferSelect) => ({
   createdAt: iso(r.createdAt),
 });
 
-privacyRoutes.get("/account/consents/current", requireMemberLoose, requireOwner, async (c) => {
+// Für alle Mitglieder (terms/privacy je Person); die Profil-Einträge sind kontoweit, der Owner verwaltet sie.
+privacyRoutes.get("/account/consents/current", requireMemberLoose, async (c) => {
   const ctx = c.get("ctx");
   return c.json({ items: await currentConsentStatus(c.get("deps").db, ctx.accountId, ctx.userId) });
 });
@@ -75,14 +76,16 @@ privacyRoutes.get("/account/consents", requireMemberLoose, async (c) => {
 
 /**
  * Erteilen/Widerrufen. Nutzungsbedingungen und Datenschutz bestätigt jede Person selbst (auch Mitglieder);
- * alles andere nur der Owner (REQ-ACC-003). Ein Widerruf verlangt frische Anmeldung (REQ-ACC-013);
- * der Widerruf der Probenspeicherung löscht die Proben per Job (REQ-ACC-031).
+ * profilbezogene Einwilligungen (Probenspeicherung, Verbesserung) nur der Owner: sie betreffen Daten des
+ * ganzen Kontos und ihr Widerruf löscht Proben per Job (REQ-ACC-002/003, REQ-ACC-031). Ein Widerruf
+ * verlangt frische Anmeldung (REQ-ACC-013).
  */
-privacyRoutes.post("/account/consents", requireMemberLoose, requireOwner, async (c) => {
+privacyRoutes.post("/account/consents", requireMemberLoose, async (c) => {
   const body = await jsonBody(c, ConsentBody);
   const ctx = c.get("ctx");
   const { db } = c.get("deps");
   const userLevel = (USER_LEVEL_KINDS as readonly string[]).includes(body.kind);
+  if (!userLevel && ctx.role !== "owner") throw forbidden("Nur der Kontoinhaber darf das.");
 
   if (userLevel) {
     if (!body.granted)

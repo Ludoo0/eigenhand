@@ -24,8 +24,8 @@ const EnvSchema = z.object({
   SMTP_FROM: z.string().default("gng@localhost"),
   /** Kommagetrennte Instanz-Admins (Spec 09, REQ-ACC-007). */
   ADMIN_EMAILS: z.string().default(""),
-  /** Phase 1 (Dev): erster Login legt ein Konto an. Ab Phase 4 auf false (nur per Einladung, ADR-0009). */
-  OPEN_SIGNUP: bool(true),
+  /** Standard false: Konten entstehen nur per Einladungslink (ADR-0009); Admins aus ADMIN_EMAILS dürfen sich immer anmelden. */
+  OPEN_SIGNUP: bool(false),
   /** Kill-Switch (REQ-EXP-051): false erzwingt den PDF-Fallback. */
   GOODNOTES_EXPORT_ENABLED: bool(true),
   EXPORT_TTL_DAYS: z.coerce.number().int().positive().default(7),

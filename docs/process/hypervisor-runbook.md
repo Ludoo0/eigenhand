@@ -81,6 +81,8 @@ So wurde Phase 1 umgesetzt. Eine neue Sitzung, die weiterarbeiten soll, folgt di
   - Prozesse nur gezielt per PID beenden. Ein Filter auf die Kommandozeile trifft auch die eigene Shell, deren Kommandozeile den Skripttext enthält.
 - **`vite preview` auf 5180** wird wegen `reuseExistingServer` von späteren E2E-Läufen wiederverwendet. Dort leitet der Proxy offenbar nicht an die E2E-API weiter, das Ergebnis ist ein 500 beim Magic Link. Nach einem Preview-Test den Prozess sicher beenden.
 - **Unsignierte Commits bei Abwesenheit:** Mit `git -c commit.gpgsign=false commit` (global ist `commit.gpgsign=true`). Vor dem Merge neu signieren: die Basis mit `commit --amend -S`, danach `rebase -S --onto <neue Basis> <alte Basis>` in jedem Worktree. Anschließend prüfen, dass die Trees identisch sind.
+- **E2E gegen eine Wegwerf-DB:** `E2E_DATABASE_URL` auf eine eigene DB setzen (anlegen, mit explizitem `DATABASE_URL` migrieren, danach löschen). Ohne diese Variable legt E2E Testkonten in der DB aus der `.env` an, also in `gng`.
+- **Passkey-E2E:** Die Playwright-Config setzt `PASSKEY_RP_ID=localhost`. Eine `.env` mit Domain-rpID würde den Test sonst brechen.
 - **Flaky Test:** `autosave.test.ts` („debounce …“) fällt unter Last etwa einmal in fünf vollen Läufen. Vor einem Gate-Urteil wiederholen.
 
 ## 6. iPad-Testumgebung (Inhaber)

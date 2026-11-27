@@ -1,34 +1,62 @@
 import { describe, expect, test } from "bun:test";
 import type { ConsentVersion } from "@gng/api-contract";
 import {
+  adminAccountStatus,
   consentGranted,
   daysLeft,
   exportIsBusy,
+  formatBytes,
   inviteTokenFromPath,
   isValidEmail,
+  matchesSearch,
+  memberNoticeText,
   missingRequiredConsents,
+  normalizeCodeInput,
   settingsVisibility,
 } from "./logic";
 import { quotaRows } from "./quota";
 
 describe("settingsVisibility", () => {
-  test("Mitglied sieht keine Einladungen, Export/Löschung oder Verwaltung", () => {
+  test("Mitglied sieht keine Einladungen, Export/Löschung oder Verwaltung, aber die eigenen Rechtstexte", () => {
     expect(settingsVisibility({ role: "member", isAdmin: false })).toEqual({
       members: true,
       invitations: false,
       dataAndDeletion: false,
-      consentsEditable: false,
+      consents: true,
+      profileConsents: false,
       admin: false,
     });
   });
   test("Inhaber sieht Einladungen, Export und Löschung", () => {
     const v = settingsVisibility({ role: "owner", isAdmin: false });
-    expect(v.invitations && v.dataAndDeletion && v.consentsEditable).toBe(true);
+    expect(v.invitations && v.dataAndDeletion && v.consents).toBe(true);
     expect(v.admin).toBe(false);
   });
   test("Verwaltung nur für Admins, unabhängig von der Rolle", () => {
     expect(settingsVisibility({ role: "member", isAdmin: true }).admin).toBe(true);
     expect(settingsVisibility({ role: "owner", isAdmin: true }).admin).toBe(true);
+  });
+});
+
+describe("Admin-Hilfen", () => {
+  test("Status, Suche, Bytes, Code-Eingabe", () => {
+    expect(adminAccountStatus({ disabledAt: null, deletionRequestedAt: null })).toBe("active");
+    expect(adminAccountStatus({ disabledAt: "x", deletionRequestedAt: null })).toBe("disabled");
+    expect(adminAccountStatus({ disabledAt: "x", deletionRequestedAt: "y" })).toBe("deletion");
+    expect(matchesSearch("anna fam", "Konto von Anna", "familie@x.de")).toBe(true);
+    expect(matchesSearch("bert", "Konto von Anna")).toBe(false);
+    expect(matchesSearch("", "x")).toBe(true);
+    expect(formatBytes(512)).toBe("1 KB");
+    expect(formatBytes(5 * 1024 ** 2)).toBe("5 MB");
+    expect(normalizeCodeInput(" abcd-ef2g ")).toBe("ABCDEF2G");
+  });
+});
+
+describe("memberNoticeText", () => {
+  test("nennt die Inhaberschaft neutral, mit und ohne Namen", () => {
+    expect(memberNoticeText("Anna")).toContain("Konto von Anna");
+    expect(memberNoticeText(null)).toStartWith("Du bist Mitglied im Konto.");
+    expect(memberNoticeText("Anna")).toContain("Inhaberin bzw. der Inhaber");
   });
 });
 
