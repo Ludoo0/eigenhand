@@ -1,22 +1,28 @@
 import { CircleHelp } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { MathHelp } from "./MathHelp.tsx";
+import { MathSnippets } from "./MathSnippets.tsx";
+import { findMathRegions, highlightSegments, type MathRegionKind } from "./math-regions.ts";
 
 const HELP: { syntax: string; text: string }[] = [
   { syntax: "# Überschrift", text: "Große Überschrift" },
   { syntax: "## Überschrift", text: "Kleinere Überschrift, unterstrichen" },
   { syntax: "- Punkt", text: "Aufzählung (auch 1. Punkt für Nummern)" },
   { syntax: "a) Text", text: "Aufgabe mit Buchstaben" },
-  {
-    syntax: "```rechnen\n  345\n+ 128\n-----\n  473\n```",
-    text: "Schriftlich rechnen, Ziffern in Kästchen",
-  },
-  { syntax: "$$ \\frac{1}{2} $$", text: "Formel in eigener Zeile" },
   { syntax: "---", text: "Strich über die ganze Breite" },
   { syntax: ">>", text: "Neue Seite (allein in einer Zeile)" },
   { syntax: "__unterstrichen__  ~~durchgestrichen~~", text: "Hervorheben" },
 ];
+
+const MARK_CLASS: Record<MathRegionKind | "colon", string> = {
+  auto: "bg-accent/15",
+  latex: "bg-accent/25",
+  display: "bg-accent/25",
+  rechnen: "bg-accent/10",
+  colon: "bg-warning/50 underline decoration-warning decoration-2 underline-offset-2",
+};
 
 interface Props {
   value: string;
@@ -26,6 +32,28 @@ interface Props {
 
 export function TextPane({ value, onChange, footer }: Props) {
   const [help, setHelp] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+
+  const regions = useMemo(() => findMathRegions(value), [value]);
+  const segments = useMemo(() => highlightSegments(value, regions), [value, regions]);
+  const colonCount = useMemo(() => regions.reduce((n, r) => n + r.colons.length, 0), [regions]);
+
+  /** Fügt ein Snippet an der Cursorposition ein; `|` im Snippet markiert die Cursor-Zielposition. */
+  const insert = (snippet: string) => {
+    const el = areaRef.current;
+    const caret = snippet.indexOf("|");
+    const text = caret >= 0 ? snippet.replace("|", "") : snippet;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    onChange(value.slice(0, start) + text + value.slice(end));
+    const pos = start + (caret >= 0 ? caret : text.length);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(pos, pos);
+    });
+  };
+
   return (
     <section aria-label="Text" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
       <div className="relative flex items-center justify-between">
@@ -52,7 +80,7 @@ export function TextPane({ value, onChange, footer }: Props) {
             className="absolute top-full right-0 z-20 mt-1 max-h-96 w-full max-w-md overflow-auto rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-md"
             onKeyDown={(e) => e.key === "Escape" && setHelp(false)}
           >
-            <p className="mb-2 text-small text-muted">So schreibst du Text und Mathe:</p>
+            <p className="mb-2 text-small text-muted">So schreibst du Text:</p>
             <dl className="flex flex-col gap-3">
               {HELP.map((h) => (
                 <div key={h.syntax}>
@@ -65,20 +93,62 @@ export function TextPane({ value, onChange, footer }: Props) {
                 </div>
               ))}
             </dl>
+            <MathHelp />
           </div>
         )}
       </div>
-      <textarea
-        id="editor-source"
-        data-testid="editor-source"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        placeholder="Tippe oder füge hier deinen Text ein …"
-        className="min-h-48 w-full flex-1 resize-none rounded-lg border border-border bg-surface p-3 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      />
+      <MathSnippets onInsert={insert} />
+      <div className="relative min-h-48 flex-1 rounded-lg border border-border bg-surface focus-within:ring-2 focus-within:ring-ring">
+        <div
+          ref={backdropRef}
+          aria-hidden="true"
+          data-testid="editor-highlight"
+          className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words p-3 font-mono text-mono text-transparent [scrollbar-gutter:stable]"
+        >
+          {segments.map((s, i) =>
+            s.kind ? (
+              <mark
+                key={`${i}:${s.text.length}`}
+                data-math={s.kind}
+                className={`rounded-sm text-transparent ${MARK_CLASS[s.kind]}`}
+              >
+                {s.text}
+              </mark>
+            ) : (
+              <span key={`${i}:${s.text.length}`}>{s.text}</span>
+            ),
+          )}
+          {"\n "}
+        </div>
+        <textarea
+          ref={areaRef}
+          id="editor-source"
+          data-testid="editor-source"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onScroll={(e) => {
+            if (backdropRef.current) backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+          }}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          placeholder="Tippe oder füge hier deinen Text ein …"
+          className="relative size-full resize-none bg-transparent p-3 font-mono text-mono outline-none [scrollbar-gutter:stable]"
+        />
+      </div>
+      <p data-testid="math-regions" aria-live="polite" className="text-small text-muted">
+        {regions.length === 0
+          ? "Keine Mathe-Stellen erkannt."
+          : `${regions.length} Mathe-${regions.length === 1 ? "Stelle" : "Stellen"} erkannt (blau markiert).`}
+        {colonCount > 0 && (
+          <span data-testid="math-colon-hint">
+            {" "}
+            Ein <mark className={`rounded-sm px-0.5 ${MARK_CLASS.colon}`}>:</mark> zwischen Ziffern
+            mit Leerzeichen zwischen Ziffern gilt als „geteilt“. Ohne Leerzeichen („12:30“) bleibt
+            es ein Doppelpunkt im Text.
+          </span>
+        )}
+      </p>
       {footer}
     </section>
   );

@@ -1,6 +1,6 @@
 # 03 – Texteingabe & Markup
 
-> **Status:** Entwurf, Phase 1 umgesetzt (ohne Mathe) · **Stand:** 2026-11-27 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
+> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
 
 ## 1. Ziel
 Nutzer:innen tippen Text oder fügen ihn ein, etwa aus einer Mail, einem Dokument oder einer Webseite. Ein **leichtgewichtiges Markup** steuert Struktur, Mathe und schriftliches Rechnen. Ohne jedes Markup ergibt sich trotzdem ein sinnvolles Ergebnis aus Fließtext mit Absätzen.
@@ -161,6 +161,18 @@ interface ParseResult { blocks: Block[]; warnings: Warning[]; sourceMap: SourceS
 - Gemessen: `parse()` 0,16 ms Median für 5.000 Zeichen (Limit 5 ms, REQ-MKP-015).
 - `htmlToText` wurde nur mit selbstgebautem, Word-ähnlichem HTML getestet, nicht mit echter Zwischenablage.
 
+### 5.2 Umsetzungsstand und Abweichungen Phase 2 (2026-11-27)
+Neue Exporte von `@gng/markup`: `parse(text, options?: ParseOptions)` (`timesSign: "·" | "×"`, Default `·`), `simpleToTex(expr, options?)`, `validateTex(tex): TexIssue[]` (`{offset, length, command, message}`), `findMathRegions(text, options?): MathRegion[]` (`{start, end, kind: "latex"|"display"|"rechnen"|"auto", colons}` für die Editor-Hervorhebung, Offsets im **Originaltext**) und `normalizeWithMap(text)`. AST-Erweiterungen (abwärtskompatibel): Inline-`math` hat `notation?: "tex" | "simple"`, `ArithRow` hat `span?`.
+- **Alltagsnotation (REQ-MKP-010):** wird pro Textlauf als `math`-Knoten mit `notation: "simple"` und nach TeX übersetzt ausgegeben. Entscheidungen: `/` ist nur ohne Leerzeichen ein Bruch; `:` gilt nur als „geteilt“ zwischen Operanden mit Leerzeichen (`12 : 3`) oder in einem Cluster mit `=`; ein Cluster mit einem anderen `:` (z. B. `12:30 - 14:00`) bleibt ganz Text. Satzzeichen am Cluster-Ende und unpaarige Randklammern gehören nicht dazu. Einzelnes `_`/`~` trennt keinen Textlauf mehr (sonst würde `x_1` zerrissen). Mathe in `__…__` verliert die Unterstreichung. ~~**Bekannte Fehltreffer:** `m/s`, Telefonnummern wie `0171-123` werden Mathe (Einheiten nicht modelliert).~~ Nachgebessert (Folgeauftrag 2026-11-27):
+  - Implizites Mal ohne Leerzeichen gehört zum Cluster: `3(x - 2) = 2x + 5`, `(a+b)(a-b)`, `2x`.
+  - Konservative Kontextregeln, der Fall bleibt Text: kein Cluster ohne Ziffer und ohne Relation (`m/s`, `km/h`, `a/b`; mit `$…$` erzwingbar); nur `-` ohne Leerzeichen und ohne `=` (`0171-123456`, `2019-2020`, `S. 3-4`); Zahl mit führender Null und ≥ 3 Ziffern (`0171/123456`).
+  - Escape: Auch die Rechenzeichen `: / ^ = + < > · × ÷ √` lassen sich mit `\` maskieren; `12 \: 3` bleibt Text.
+  - `validateTex` meldet Steuerzeichen (z. B. `\f` aus einem JS-String `"\frac"` ohne doppelten Backslash) als `unsupported_tex`.
+- **TeX (REQ-MKP-011/012):** Allowlist-Prüfung im Parser; jede Abweichung (z. B. `\begin`) ergibt eine Warnung `unsupported_tex` mit Span auf den Befehl, der Knoten bleibt erhalten und die Engine setzt ihn als Text. Auto-erkannte Alltagsnotation wird nicht geprüft (sie erzeugt nur erlaubte Befehle).
+- **```` ```rechnen ```` (§4.3):** `cells` enthalten **alle** sichtbaren Zeichen der Zeile inklusive Operatoren an ihrer Spalte (`op` ist nur Zusatzinformation); `*` wird `·`; die `ü`-Markierung wird `null`. Gemeinsamer Einzug aller Zeilen wird entfernt. Wörter im Block → Warnung `unknown`. `rechnen auto` nur für `+`/`−` mit ganzen oder Dezimalzahlen, sonst Warnung und normale Auswertung. Es wird nichts berechnet (REQ-MKP-013).
+- Gemessen: `parse()` 5.000 Zeichen Median 0,18 ms (Phase-1-Text) bzw. 0,62 ms (mathe-haltig) – Limit 5 ms.
+- Die Editor-Hervorhebung in `apps/web` (`math-regions.ts`) nutzt `findMathRegions` automatisch; das Zusammenspiel ist nicht gegengetestet.
+
 ## 6. Fehlende Glyphen
 - **REQ-MKP-020 (MUSS, 1):** Vor dem Rendern ermittelt die Engine, welche Zeichen im Text keine Glyphe im Profil haben. Das Ergebnis geht als Warnung an die UI mit Liste, Positionen und Direktsprung zum Recorder.
 - **REQ-MKP-021 (MUSS, 1):** Die Ersatzstrategie für fehlende Zeichen läuft in dieser Reihenfolge:
@@ -169,9 +181,9 @@ interface ParseResult { blocks: Block[]; warnings: Warning[]; sourceMap: SourceS
   3. Platzhalter: grauer Kringel in der Vorschau. **Im Export** wird er weggelassen, und der Export-Dialog warnt.
 
 ## Akzeptanzkriterien
-- [ ] `3/4 + 1/4 = 1` ergibt einen Inline-Mathe-Knoten mit zwei gestapelten Brüchen. `und/oder` bleibt Text.
-- [ ] `$\frac{x^2}{\sqrt{y}}$` wird ohne Warnung geparst. `$\begin{matrix}…$` erzeugt eine Warnung mit Position.
-- [ ] Ein ```` ```rechnen ````-Block mit Addition und Übertragszeile ergibt `ArithRow`s mit korrekten Spaltenindizes (Golden-Test).
+- [x] `3/4 + 1/4 = 1` ergibt einen Inline-Mathe-Knoten mit zwei gestapelten Brüchen. `und/oder` bleibt Text. (Phase 2, `packages/markup/test/math.test.ts`)
+- [x] `$\frac{x^2}{\sqrt{y}}$` wird ohne Warnung geparst. `$\begin{matrix}…$` erzeugt eine Warnung mit Position.
+- [x] Ein ```` ```rechnen ````-Block mit Addition und Übertragszeile ergibt `ArithRow`s mit korrekten Spaltenindizes (Golden-Test).
 - [ ] Beim Einfügen von Word-HTML mit Überschrift und Liste entstehen `heading`- und `list`-Blöcke.
 - [ ] Bei 5.000 Zeichen dauert `parse()` unter 5 ms (Median über 50 Läufe, `bun test --bench`).
 - [ ] Ein Text mit `Ω` in einem Profil ohne `Ω` liefert die Warnung `missing_glyph` mit Position.

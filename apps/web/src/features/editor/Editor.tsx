@@ -15,10 +15,11 @@ import { cn } from "@/lib/utils";
 import { ExportDialog } from "../export/ExportDialog";
 import { Autosave, type AutosaveStatus } from "./autosave";
 import { ConflictDialog } from "./ConflictDialog";
-import { getDemoLibrary, renderPreview } from "./engine";
+import { ensureMathSupport, getDemoLibrary, renderPreview } from "./engine";
 import { useGlyphLibrary } from "./library";
 import { DEFAULT_FORMAT, PEN_WIDTH_MM, pageSizeOf, penToEngine } from "./options";
 import { PreviewPane } from "./PreviewPane";
+import { recordTargetFor } from "./record-target";
 import { TextPane } from "./TextPane";
 import { Toolbar } from "./Toolbar";
 import { Warnings } from "./Warnings";
@@ -175,25 +176,42 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
   const isDemo = !libQ.isPending && !libQ.data;
   const [ink, setInk] = useState<InkDocument | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
+  const [texWarnings, setTexWarnings] = useState<string[]>([]);
   const [overflow, setOverflow] = useState(false);
   const [renderMs, setRenderMs] = useState<number | null>(null);
   const [rendering, setRendering] = useState(true);
   const [renderError, setRenderError] = useState<string | null>(null);
 
   const penEngine = useMemo(() => penToEngine(pen), [pen]);
+  const renderParams = profile.data?.renderParams;
   const size = useMemo(() => pageSizeOf(format), [format]);
 
   useEffect(() => {
     if (libQ.isPending) return;
     setRendering(true);
     let raf = 0;
+    let cancelled = false;
     const timer = setTimeout(() => {
-      // eine Frame-Pause, damit der Fortschrittsbalken erscheint
-      raf = requestAnimationFrame(() => {
+      // Mathe (MathJax) wird erst bei Bedarf geladen, damit Texte ohne Formeln das Bundle nicht tragen.
+      void ensureMathSupport(source).then(() => {
+        if (cancelled) return;
+        // eine Frame-Pause, damit der Fortschrittsbalken erscheint
+        raf = requestAnimationFrame(renderNow);
+      });
+      function renderNow() {
         try {
-          const out = renderPreview({ source, library, paper, size, seed, pen: penEngine });
+          const out = renderPreview({
+            source,
+            library,
+            paper,
+            size,
+            seed,
+            pen: penEngine,
+            ...(renderParams && { renderParams }),
+          });
           setInk(out.ink);
           setMissing(out.missing);
+          setTexWarnings(out.texWarnings);
           setOverflow(out.overflow);
           setRenderMs(out.renderMs);
           setRenderError(null);
@@ -202,21 +220,23 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
         } finally {
           setRendering(false);
         }
-      });
+      }
     }, 150);
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       cancelAnimationFrame(raf);
     };
-  }, [source, library, paper, size, seed, penEngine, libQ.isPending]);
+  }, [source, library, paper, size, seed, penEngine, libQ.isPending, renderParams]);
 
   const goRecord = useCallback(
     async (chars: string[]) => {
       await autosave.flush();
+      const target = recordTargetFor(chars);
       void navigate({
         to: "/profiles/$id/record",
         params: { id: doc.profileId },
-        search: { chars: chars.join(""), back: `/documents/${doc.id}` },
+        search: { chars: target.chars, set: target.set, back: `/documents/${doc.id}` },
       });
     },
     [autosave, doc.id, doc.profileId, navigate],
@@ -331,7 +351,12 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
       value={source}
       onChange={onSource}
       footer={
-        <Warnings missing={building ? [] : missing} overflow={overflow} onFixChar={goRecord} />
+        <Warnings
+          missing={building ? [] : missing}
+          overflow={overflow}
+          texWarnings={texWarnings}
+          onFixChar={goRecord}
+        />
       }
     />
   );

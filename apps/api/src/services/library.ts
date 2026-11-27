@@ -58,6 +58,7 @@ export async function buildAndStoreLibrary(
 
   const cellOfVariant = new Map<string, string>();
   const samples: engine.NormalizedSample[] = [];
+  const sentenceInputs: engine.SampleInput[] = [];
   for (const c of latest.values()) {
     const s = sessionById.get(c.sessionId);
     const set = s ? engine.getTemplate(s.templateKey) : undefined;
@@ -70,13 +71,15 @@ export async function buildAndStoreLibrary(
       baselineMm: number;
       xHeightMm: number;
     };
-    const ns = engine.normalizeSample({
+    const input: engine.SampleInput = {
       fieldKey: parsed.fieldKey,
       variant: parsed.variant,
       strokes: c.strokes,
       guide,
       id: newId(),
-    });
+    };
+    if (field.kind === "sentence") sentenceInputs.push(input);
+    const ns = engine.normalizeSample(input);
     if (ns.variant) cellOfVariant.set(ns.variant.id, c.id);
     samples.push(ns);
   }
@@ -91,9 +94,19 @@ export async function buildAndStoreLibrary(
   if (library.glyphs.length === 0)
     throw new ProblemError(422, "export.no_glyphs", "Keine gültigen Proben für eine Bibliothek.");
 
+  // Profil-Metriken (Wortabstand, Drift, Strichbreite) aus den Kontrollsätzen; ohne Sätze keine.
+  const profile = sentenceInputs.length > 0 ? engine.computeProfileMetrics(sentenceInputs) : null;
+  const stored: GlyphLibrary = {
+    ...library,
+    metrics: {
+      ...library.metrics,
+      ...(profile && { meanStrokeWidthMm: profile.meanStrokeWidthMm, profile }),
+    },
+  };
+
   await storeLibrary(db, {
     accountId,
-    library,
+    library: stored,
     sourceSessionIds: sessions.map((s) => s.id),
     cellOfVariant,
   });
@@ -245,7 +258,7 @@ export async function computeCoverage(
       if (p) samples.push({ fieldKey: p.fieldKey, valid: true });
     }
   }
-  const report = engine.computeCoverage(samples, 1);
+  const report = engine.computeCoverage(samples, 2);
   const bySet: Coverage["bySet"] = {};
   for (const set of report.sets) {
     const required = set.items.reduce((n, i) => n + i.wanted, 0);

@@ -1,4 +1,15 @@
-import type { Block, Document, Inline, InlineMark, ListItem, SourceSpan, Warning } from "./ast.ts";
+import { type ArithLine, buildArithmetic } from "./arithmetic.ts";
+import type {
+  Block,
+  Document,
+  Inline,
+  InlineMark,
+  ListItem,
+  ParseOptions,
+  SourceSpan,
+  Warning,
+} from "./ast.ts";
+import { findAutoMath, simpleToTex, validateTex } from "./math.ts";
 
 /**
  * Normalisierung nach REQ-MKP-001 (NFC, Zeilenenden, Tabs, geschützte Leerzeichen)
@@ -28,7 +39,11 @@ export function normalize(text: string): string {
 // Inline-Parser
 // ---------------------------------------------------------------------------
 
-const ESCAPABLE = "$_#\\~*-";
+/**
+ * Mit `\` maskierbare Zeichen (Spec 03 §3): Markup-Zeichen sowie die Rechenzeichen der
+ * Alltagsnotation (§4.1) – `12 \: 3` bleibt Text, der maskierte Doppelpunkt ist kein „geteilt“.
+ */
+const ESCAPABLE = "$_#\\~*-:/^=+<>·×÷√";
 const BIT_UNDERLINE = 1;
 const BIT_STRIKE = 2;
 
@@ -88,8 +103,49 @@ function findMathEnd(src: string, from: number, to: number): number {
   return -1;
 }
 
+interface Ctx {
+  warnings: Warning[];
+  options: ParseOptions;
+}
+
+/** Warnung je nicht unterstützter TeX-Stelle; `texStart` = Offset von `tex` im Quelltext. */
+function warnTex(ctx: Ctx, tex: string, texStart: number): void {
+  for (const issue of validateTex(tex)) {
+    ctx.warnings.push({
+      code: "unsupported_tex",
+      message: issue.message,
+      span: { start: texStart + issue.offset, end: texStart + issue.offset + issue.length },
+    });
+  }
+}
+
+/** Gewöhnlicher Textlauf: erkennt Alltagsnotation (Spec 03 §4.1) und trennt sie als math ab. */
+function pushPlain(
+  ctx: Ctx,
+  out: Inline[],
+  src: string,
+  from: number,
+  to: number,
+  bits: number,
+): void {
+  const s = src.slice(from, to);
+  let pos = 0;
+  for (const c of findAutoMath(s)) {
+    pushText(out, s.slice(pos, c.start), from + pos, from + c.start, bits);
+    out.push({
+      type: "math",
+      tex: simpleToTex(s.slice(c.start, c.end), ctx.options),
+      span: { start: from + c.start, end: from + c.end },
+      notation: "simple",
+    });
+    pos = c.end;
+  }
+  pushText(out, s.slice(pos), from + pos, to, bits);
+}
+
 /** Parst eine einzelne Zeile (Bereich [from,to) im Quelltext) in Inlines und hängt sie an `out`. */
 function parseInlineRange(
+  ctx: Ctx,
   src: string,
   from: number,
   to: number,
@@ -109,10 +165,19 @@ function parseInlineRange(
       const close = findClose(src, i + 2, to, marker);
       if (close > i + 2) {
         const before = out.length;
-        parseInlineRange(src, i + 2, close, out, bits | (c === "_" ? BIT_UNDERLINE : BIT_STRIKE));
-        if (out.length > before) (out[before] as Inline).span.start = i;
+        parseInlineRange(
+          ctx,
+          src,
+          i + 2,
+          close,
+          out,
+          bits | (c === "_" ? BIT_UNDERLINE : BIT_STRIKE),
+        );
+        // Marker gehören zum Span von Text-Inlines; math-Spans bleiben exakt
+        const firstNew = out[before];
+        if (firstNew?.type === "text") firstNew.span.start = i;
         const last = out[out.length - 1];
-        if (last) last.span.end = close + 2;
+        if (last?.type === "text") last.span.end = close + 2;
         i = close + 2;
       } else {
         pushText(out, marker, i, i + 2, bits);
@@ -128,7 +193,9 @@ function parseInlineRange(
       }
       const end = findMathEnd(src, i + 1, to);
       if (end > i + 1) {
-        out.push({ type: "math", tex: src.slice(i + 1, end), span: { start: i, end: end + 1 } });
+        const tex = src.slice(i + 1, end);
+        out.push({ type: "math", tex, span: { start: i, end: end + 1 } });
+        warnTex(ctx, tex, i + 1);
         i = end + 1;
       } else {
         pushText(out, "$", i, i + 1, bits);
@@ -140,10 +207,10 @@ function parseInlineRange(
     let j = i + 1;
     while (j < to) {
       const d = src[j];
-      if (d === "\\" || d === "_" || d === "~" || d === "$") break;
+      if (d === "\\" || d === "$" || ((d === "_" || d === "~") && src[j + 1] === d)) break;
       j++;
     }
-    pushText(out, src.slice(i, j), i, j, bits);
+    pushPlain(ctx, out, src, i, j, bits);
     i = j;
   }
 }
@@ -187,15 +254,15 @@ function splitLines(src: string): Line[] {
   return lines;
 }
 
-const RECHNEN_WARNING =
-  "Schriftliches Rechnen folgt in Phase 2 – der Inhalt wird vorerst als Text übernommen.";
+const RE_RECHNEN = /^rechnen(?:[ ]|$)/;
 
-export function parse(text: string): Document {
+export function parse(text: string, options: ParseOptions = {}): Document {
   const source = normalize(text);
   const lines = splitLines(source);
   const n = lines.length;
   const blocks: Block[] = [];
   const warnings: Warning[] = [];
+  const ctx: Ctx = { warnings, options };
 
   const mathCache = new Map<number, { endLine: number; tex: string } | null>();
   function matchMath(i: number): { endLine: number; tex: string } | null {
@@ -243,7 +310,7 @@ export function parse(text: string): Document {
     const out: Inline[] = [];
     for (let k = a; k <= b; k++) {
       const l = lines[k] as Line;
-      parseInlineRange(source, k === a ? firstFrom : l.ts, l.te, out, 0);
+      parseInlineRange(ctx, source, k === a ? firstFrom : l.ts, l.te, out, 0);
       if (k < b) out.push({ type: "break", span: { start: l.end, end: l.end + 1 } });
     }
     return out;
@@ -268,19 +335,37 @@ export function parse(text: string): Document {
         const closed = k < n;
         const lastContent = closed ? k - 1 : n - 1;
         const out: Inline[] = [];
+        const arith: ArithLine[] = [];
+        const isRechnen = RE_RECHNEN.test(info);
         for (let c = i + 1; c <= lastContent; c++) {
           const lc = lines[c] as Line;
           let e = lc.end;
           while (e > lc.start && source.charCodeAt(e - 1) === 32) e--;
+          if (isRechnen) {
+            if (lc.te > lc.ts)
+              arith.push({ text: source.slice(lc.start, e), span: { start: lc.ts, end: lc.te } });
+            continue;
+          }
           if (e > lc.start) pushText(out, source.slice(lc.start, e), lc.start, e, 0);
           if (c < lastContent)
             out.push({ type: "break", span: { start: lc.end, end: lc.end + 1 } });
         }
         const endPos = closed ? (lines[k] as Line).te : (lines[n - 1] as Line).te;
         const span: SourceSpan = { start: l.ts, end: Math.max(endPos, l.te) };
-        if (out.length > 0) blocks.push({ type: "paragraph", inlines: out, span });
-        if (info.startsWith("rechnen")) {
-          warnings.push({ code: "unknown", message: RECHNEN_WARNING, span });
+        if (isRechnen) {
+          if (arith.length > 0) {
+            const wantAuto = info.split(/\s+/).includes("auto");
+            const res = buildArithmetic(arith, wantAuto, span);
+            blocks.push({
+              type: "arithmetic",
+              rows: res.rows,
+              ...(res.auto ? { auto: true } : {}),
+              span,
+            });
+            warnings.push(...res.warnings);
+          }
+        } else if (out.length > 0) {
+          blocks.push({ type: "paragraph", inlines: out, span });
         }
         i = closed ? k + 1 : n;
         break;
@@ -288,6 +373,7 @@ export function parse(text: string): Document {
       case "math": {
         const m = matchMath(i) as { endLine: number; tex: string };
         const endPos = (lines[m.endLine] as Line).te;
+        warnTex(ctx, m.tex, Math.max(source.indexOf(m.tex, l.ts + 2), l.ts + 2));
         blocks.push({
           type: "math",
           display: true,

@@ -49,6 +49,8 @@ export type Resolution =
   | { type: "umlaut"; base: CGlyph; dots: CGlyph | null }
   /** Groß-/Kleinbuchstabe, skaliert (mit Warnung) */
   | { type: "case"; glyph: CGlyph; scale: number }
+  /** Hoch-/tiefgestellte Ziffer aus der normalen Ziffer (z. B. ² = kleine, angehobene 2) */
+  | { type: "script"; glyph: CGlyph; scale: number; dy: number }
   /** Platzhalter (mit Warnung) */
   | { type: "none" };
 
@@ -63,7 +65,7 @@ export interface Lookup {
 
 const EPS = 1e-3;
 
-function compileVariant(v: GlyphVariant): CVariant {
+export function compileVariant(v: GlyphVariant): CVariant {
   const strokes: CStroke[] = [];
   for (const s of v.strokes) {
     const n = s.points.length;
@@ -173,6 +175,12 @@ const MAPPINGS: Record<string, string[]> = {
   "⋅": ["·", "."],
 };
 
+/** Hoch-/tiefgestellte Ziffern (², ³, ₁ …) → Grundziffer (REQ-RMP-020: ² ohne eigene Probe). */
+const SCRIPT_DIGITS: Record<string, { base: string; up: boolean }> = Object.fromEntries([
+  ...[..."⁰¹²³⁴⁵⁶⁷⁸⁹"].map((c, i) => [c, { base: String(i), up: true }] as const),
+  ...[..."₀₁₂₃₄₅₆₇₈₉"].map((c, i) => [c, { base: String(i), up: false }] as const),
+]);
+
 const UMLAUT_BASE: Record<string, string> = {
   ä: "a",
   ö: "o",
@@ -207,6 +215,11 @@ function computeResolution(lookup: Lookup, ch: string): Resolution {
       glyphs.push(g);
     }
     if (glyphs.length === Array.from(cand).length) return { type: "seq", glyphs };
+  }
+  const script = SCRIPT_DIGITS[ch];
+  if (script) {
+    const g = directGlyph(lookup, script.base);
+    if (g) return { type: "script", glyph: g, scale: 0.65, dy: script.up ? -0.95 : 0.35 };
   }
   const baseCh = UMLAUT_BASE[ch];
   if (baseCh !== undefined) {

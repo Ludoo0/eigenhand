@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./geometry": "./src/geometry.ts",
+    "./pdf": "./src/pdf.ts"
   },
   "dependencies": {
     "@gng/ink-core": "workspace:*",

@@ -4,6 +4,7 @@
  * Reine Funktion ohne DB/S3, dadurch ohne Docker testbar. Der Worker ruft sie auf.
  */
 import { createHash } from "node:crypto";
+import type { ExportWarning } from "@gng/api-contract";
 import {
   exportFilename,
   inkDocumentToGoodnotes,
@@ -11,13 +12,20 @@ import {
   resolveBackgrounds,
   SCHEMA_VERSION,
 } from "@gng/goodnotes";
-import { type LayoutResult, layout } from "@gng/handwriting-engine";
+import {
+  type EngineParams,
+  type LayoutResult,
+  layout,
+  loadMathSupport,
+  type ProfileMetrics,
+  profileMetricsToParams,
+} from "@gng/handwriting-engine";
 import type { GlyphLibrary, InkDocument, PageBackground, PageSize } from "@gng/ink-core";
 import { parse } from "@gng/markup";
 import { renderInkPdf } from "@gng/pdf-export";
 import { ENGINE_VERSION } from "./engine.ts";
 
-export const PEN_WIDTH_MM = { fine: 0.3, medium: 0.5, bold: 0.8 } as const;
+export const PEN_WIDTH_MM = { fine: 0.35, medium: 0.5, bold: 0.8 } as const;
 
 export interface ExportPageInput {
   format: PageSize;
@@ -53,6 +61,8 @@ export interface ExportOutput {
   filename: string;
   /** Layout-Warnungen (missing_glyph, overflow …) und nicht passende Quellbereiche */
   warnings: LayoutResult["warnings"];
+  /** Dieselben Warnungen im Vertragsformat (`unsupported_tex` → `math_unsupported`) */
+  exportWarnings: ExportWarning[];
   overflow: LayoutResult["overflow"];
 }
 
@@ -62,12 +72,62 @@ function seededUuid(seed: number, n: number): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/** Layout-Warnungen auf die Codes des Export-Vertrags abbilden (andere Layout-Codes entfallen). */
+export function toExportWarnings(warnings: LayoutResult["warnings"]): ExportWarning[] {
+  const map: Record<string, ExportWarning["code"]> = {
+    unsupported_tex: "math_unsupported",
+    missing_glyph: "missing_glyph",
+    overflow: "overflow",
+  };
+  const out: ExportWarning[] = [];
+  for (const w of warnings) {
+    const code = map[w.code];
+    if (code) out.push({ code, message: w.message.slice(0, 300), pageIndex: null });
+  }
+  return out;
+}
+
+/** Profil-Metriken der Bibliothek (Kontrollsätze), falls vorhanden; Bestandsbibliotheken haben keine. */
+export function profileMetricsOf(library: GlyphLibrary): ProfileMetrics | undefined {
+  return (library.metrics as { profile?: ProfileMetrics }).profile;
+}
+
+/**
+ * Engine-Parameter aus Profil-Reglern und gemessenen Metriken. Gleiche Abbildung wie die Vorschau
+ * (`apps/web/src/features/editor/engine.ts`). Regler des Profils haben Vorrang vor Metriken; der
+ * Wortabstand-Regler (`spacingScale`) skaliert den gemessenen bzw. den Standard-Abstand (1,1 · x-Höhe).
+ */
+export function buildEngineParams(
+  input: Pick<ExportInput, "library" | "pen" | "renderParams">,
+): Partial<EngineParams> {
+  const p = input.renderParams;
+  const profile = profileMetricsOf(input.library);
+  const measured = profile ? profileMetricsToParams(profile) : {};
+  const xHeightMm = input.library.metrics.xHeightMm * p.sizeScale;
+  let penWidth: number = PEN_WIDTH_MM[input.pen.width];
+  // „mittel“ entspricht der gemessenen Strichbreite des Profils, wenn vorhanden
+  if (input.pen.width === "medium" && profile) penWidth = profile.meanStrokeWidthMm;
+  const out: Partial<EngineParams> = {
+    ...measured,
+    neatness: p.neatness,
+    slantDeg: p.slantDeg,
+    fatigue: p.fatigue,
+    xHeightMm,
+    pen: { color: input.pen.color, widthMm: penWidth },
+  };
+  if (p.spacingScale !== 1 || measured.wordSpacingMm) {
+    const base = measured.wordSpacingMm ?? { mean: 1.1 * xHeightMm, sigma: 0.2 * xHeightMm };
+    out.wordSpacingMm = { mean: base.mean * p.spacingScale, sigma: base.sigma * p.spacingScale };
+  }
+  return out;
+}
+
 /** Schritt 1: Engine rendert das Dokument neu und legt die Seiten des Dokuments darüber. */
-export function renderInk(input: ExportInput): {
+export async function renderInk(input: ExportInput): Promise<{
   ink: InkDocument;
   warnings: LayoutResult["warnings"];
   overflow: LayoutResult["overflow"];
-} {
+}> {
   const first = input.pages[0];
   if (!first) throw new Error("Dokument ohne Seiten");
   for (const p of input.pages)
@@ -76,18 +136,13 @@ export function renderInk(input: ExportInput): {
   const firstBg = first.background;
   const paper = firstBg.kind === "paper" ? firstBg.paper : { kind: "blank" as const };
 
-  const p = input.renderParams;
+  // Wie die Vorschau: Mathe-Unterstützung (MathJax) vor dem Layout laden, sonst wird TeX als Text gesetzt.
+  await loadMathSupport();
   const result = layout(
     parse(input.source),
     { kind: "paper", paper, size: first.format },
     input.library,
-    {
-      neatness: p.neatness,
-      slantDeg: p.slantDeg,
-      fatigue: p.fatigue,
-      xHeightMm: input.library.metrics.xHeightMm * p.sizeScale,
-      pen: { color: input.pen.color, widthMm: PEN_WIDTH_MM[input.pen.width] },
-    },
+    buildEngineParams(input),
     input.seed,
   );
   const ink = result.doc;
@@ -115,7 +170,8 @@ export function renderInk(input: ExportInput): {
 
 /** Pipeline inkl. Fallback-Entscheidung (Spec 06, REQ-EXP-051/063), nutzt den Adapter aus @gng/goodnotes. */
 export async function runExport(input: ExportInput & { exportId: string }): Promise<ExportOutput> {
-  const { ink, warnings, overflow } = renderInk(input);
+  const { ink, warnings, overflow } = await renderInk(input);
+  const exportWarnings = toExportWarnings(warnings);
   const writerProfile = `engine:${ENGINE_VERSION};gn-schema:${SCHEMA_VERSION}`;
   const backgrounds = await resolveBackgrounds(ink);
   const date = new Date();
@@ -140,6 +196,7 @@ export async function runExport(input: ExportInput & { exportId: string }): Prom
         extension: "goodnotes",
         filename: r.filename,
         warnings,
+        exportWarnings,
         overflow,
       };
     reason = r.fallbackReason;
@@ -156,6 +213,7 @@ export async function runExport(input: ExportInput & { exportId: string }): Prom
     extension: "pdf",
     filename,
     warnings,
+    exportWarnings,
     overflow,
   };
 }

@@ -1,12 +1,27 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { type Lineatur, landscape, PAGE_SIZES, type PageSize } from "@gng/ink-core";
+import * as geometry from "@gng/paper/geometry";
 import {
   defaultMarginsMm,
   LINEATUREN,
+  PAPER_COLORS_PHASE0,
+  PAPER_COLORS_SPEC,
   paperGeometry,
   type RuledLine,
   renderPaperPdf,
 } from "../src/index.ts";
+
+const sha256 = (b: Uint8Array): string => new Bun.CryptoHasher("sha256").update(b).digest("hex");
+
+/** pdf-lib schreibt Erstellungsdatum und Ähnliches; die Uhr wird für den Hash eingefroren. */
+const withFrozenClock = async <T>(fn: () => Promise<T>): Promise<T> => {
+  setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  try {
+    return await fn();
+  } finally {
+    setSystemTime();
+  }
+};
 
 describe("paper geometry", () => {
   test("squared is edge-to-edge on multiples of the cell size", () => {
@@ -114,5 +129,59 @@ describe("paper geometry", () => {
     const text = new TextDecoder("latin1").decode(pdf);
     expect(text.startsWith("%PDF")).toBe(true);
     expect(text).toMatch(/MediaBox \[\s*0 0 595\.27\d* 841\.88\d*\s*\]/);
+  });
+
+  // Hashes mit dem Code VOR der Aufteilung berechnet (Phase-0-Standard, eingefrorene Uhr).
+  test("default PDF bytes are unchanged (hash of the pre-split output)", async () => {
+    const a5 = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5),
+    );
+    expect(a5.length).toBe(1657);
+    expect(sha256(a5)).toBe("98a1a8fc56c35622a86a5b3164e498f6645e4e16ea1869e6e9f0ba246c3a3ba6");
+    const a4 = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "squared", cellMm: 5, marginMm: 0 }, PAGE_SIZES.A4),
+    );
+    expect(a4.length).toBe(2226);
+    expect(sha256(a4)).toBe("b1c6a49a61ebac4342dc1b5fb325484935133f6aa052bf89a2a956fe70b86670");
+  });
+
+  test("explicit PAPER_COLORS_PHASE0 equals the default output", async () => {
+    const def = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5),
+    );
+    const explicit = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5, {
+        colors: PAPER_COLORS_PHASE0,
+      }),
+    );
+    expect(sha256(explicit)).toBe(sha256(def));
+  });
+
+  test("colors: PAPER_COLORS_SPEC produces a different PDF", async () => {
+    const def = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5),
+    );
+    const spec = await withFrozenClock(() =>
+      renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5, {
+        colors: PAPER_COLORS_SPEC,
+      }),
+    );
+    expect(sha256(spec)).not.toBe(sha256(def));
+    const text = new TextDecoder("latin1").decode(spec);
+    expect(text.startsWith("%PDF")).toBe(true);
+  });
+
+  test("@gng/paper/geometry resolves and matches the index exports", () => {
+    expect(geometry.paperGeometry).toBe(paperGeometry);
+    expect(geometry.defaultMarginsMm).toBe(defaultMarginsMm);
+    expect(geometry.LINEATUREN).toBe(LINEATUREN);
+    expect(geometry.SPEC_LINE_COLOR).toBe("#9BB5E0");
+    expect(geometry.DEFAULT_PAPER_COLORS).toBe(geometry.PAPER_COLORS_PHASE0);
+  });
+
+  test("geometry.ts does not reference pdf-lib (direkt oder indirekt)", async () => {
+    const src = await Bun.file(new URL("../src/geometry.ts", import.meta.url)).text();
+    expect(src).not.toContain("pdf-lib");
+    expect(src).not.toContain("./pdf.ts");
   });
 });

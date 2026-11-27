@@ -34,6 +34,13 @@ InkDocument (mm, Seed fix)
 - `@gng/pdf-export`: `renderInkPdf(doc, { backgrounds, stampNotice })` (REQ-EXP-060/064), `strokeOutlineMm()` für die Vorschau, `FALLBACK_NOTICE_DE` (Text aus REQ-EXP-063).
 - Die Struktur des Profils `gn7-schema24` ist unverändert. Ein Golden-Strukturvergleich läuft als Test (REQ-EXP-071).
 
+**Umsetzungsstand Phase 2 (2026-11-27, ungetestet auf dem iPad):**
+- Mathe im Export: `renderInk` ruft vor `layout()` `await loadMathSupport()` auf (einmal, gecacht), damit Export und Vorschau übereinstimmen. Layout-Warnungen werden als `ExportOutput.exportWarnings` im Vertragsformat geliefert (`unsupported_tex` → `math_unsupported`, `missing_glyph`, `overflow`); sie werden noch nicht in der Datenbank gespeichert.
+- Profil-Metriken: `glyphs.build` berechnet `computeProfileMetrics` aus den Kontrollsätzen (Set `saetze`) und speichert sie in `glyph_libraries.metrics.profile` (jsonb, keine Migration). Export (`buildEngineParams`) und Vorschau (`toEngineParams`) mischen `profileMetricsToParams` ein: Wortabstand, Zeilen-Drift und Strichbreite („mittel“ = gemessene Breite). Die Stil-Regler des Profils haben Vorrang; fehlt `profile`, bleibt alles wie bisher.
+- Regler „Wortabstand“ (`spacingScale`): wirkt jetzt über `wordSpacingMm` (skaliert gemessenen bzw. Standardabstand 1,1 · x-Höhe).
+- Stiftbreite „fein“ im Export 0,35 mm (wie die Vorschau, vorher 0,3).
+- `@gng/pdf-export/outline` (Kontur ohne pdf-lib) für die Web-Vorschau; pdf-lib liegt nicht mehr im Haupt-Chunk.
+
 ## 3. `.goodnotes`-Writer
 
 ### 3.1 Container

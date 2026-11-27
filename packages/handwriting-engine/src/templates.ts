@@ -111,7 +111,27 @@ const MATH = [
   "─",
 ];
 
+/**
+ * Zusätzliche Ziffern-Varianten fürs Rechnen im Karo (REQ-RMP-020). Sie haben `glyphKind: "char"`
+ * und landen in der Bibliothek bei denselben Glyphen wie die Basis-Ziffern (mehr Varianten).
+ * Hochgestellte Ziffern (`² ³`) werden aus diesen Ziffern abgeleitet, nicht eigens geschrieben.
+ */
+const MATH_DIGITS = DIGITS;
+
 const GREEK = [..."αβγδλμσφΔΣΩ∫∑"];
+
+/** Alle Zeichen, die das Mathe-Layout aus den Sets `basis`, `mathe` und `griechisch` nutzt. */
+export const MATH_CHARS: readonly string[] = [
+  ...DIGITS,
+  ...MATH,
+  ...GREEK,
+  "(",
+  ")",
+  ":",
+  ",",
+  ".",
+  "/",
+];
 
 /** 8 Kontrollsätze (Pangramme und Schulsätze), je eine Zeile. */
 const SENTENCES = [
@@ -215,12 +235,24 @@ export const TEMPLATE_SETS: readonly TemplateSet[] = [
   },
   {
     key: "mathe",
-    version: 1,
+    version: 2,
     title: "Mathe",
-    description: "Rechenzeichen, Relationen und Symbole",
-    required: true,
+    description: "Ziffern im Karo, Rechenzeichen, Relationen und Symbole (optional)",
+    // Entscheidung Hypervisor (Phase 2): optional, zählt nicht in die Pflicht-Abdeckung, damit die
+    // Quote bestehender Profile gleich bleibt. Fehlende Zeichen konstruiert die Engine (Warnung).
+    required: false,
     phase: 2,
-    fields: MATH.map((c) => glyphField("mathe", c, 3, "math_symbol")),
+    fields: [
+      ...MATH_DIGITS.map((c) =>
+        field("mathe", "glyph", c, 3, {
+          glyphKind: "char",
+          size: GLYPH_FIELD,
+          guides: GLYPH_GUIDES,
+          guide: "karo",
+        }),
+      ),
+      ...MATH.map((c) => glyphField("mathe", c, 3, "math_symbol")),
+    ],
   },
   {
     key: "griechisch",

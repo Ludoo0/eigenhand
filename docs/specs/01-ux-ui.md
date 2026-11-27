@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -101,11 +101,13 @@ Drei Schritte mit Fortschrittspunkten: (1) Was die App macht, mit einer kurzen A
   - Hover-Vorschau eines Punkts bei Pencil-Hover (falls unterstützt).
   - Ein Hinweisbanner erscheint, falls „Kritzeln“ (Scribble) stört.
 - Mehrere Sitzungen: „Später weitermachen“ speichert den Fortschritt sofort.
+- **Vorlagen-Sets (Phase 2):** Der Recorder zeigt jedes Set der API (`?set=basis|mathe|griechisch|…`). „Mathe“ (Rechenzeichen, Relationen, Symbole, je 3 Varianten) ist ein Pflicht-Set, „Griechisch & Extra“ ist optional. Die Felder haben Karo-Hilfslinien. Im Übungsmodus (`?demo=1`) stammen die Zellen aus denselben Engine-Vorlagen.
 
 ### 5.3 Profil-Detail
 - Kopf: Name, Avatar (Initiale in Handschrift des Profils), Abdeckung in Prozent je Set (Basis, Mathe, Verbindungen, Sätze).
 - **Abdeckungs-Raster:** Alle Zeichen als Kacheln mit gerenderter Variante 1. Rot heißt fehlt, gelb heißt weniger als 3 Varianten, grün heißt vollständig. Tippen öffnet die Varianten mit „Neu schreiben“ und „Löschen“.
-- **Stil-Regler:** Ordentlichkeit (Variation), Größe, Neigung, Wortabstand, Zeilen-Drift. Daneben eine Live-Vorschau mit einem Beispielsatz.
+- **Stil-Regler:** Ordentlichkeit (Variation), Größe, Neigung, Wortabstand, Zeilen-Drift. Darüber eine Vorschau mit einem Beispielsatz (Profil-Bibliothek, aktuelle Regler; ohne Bibliothek Demo-Schrift mit Hinweis).
+- **Proben-Sets (Phase 2):** Karte mit allen Vorlagen-Sets (Basis, Verbindungen, Sätze, Mathe, Griechisch), Abdeckung je Set und Sprung in den Recorder für genau dieses Set. Lücken-Kacheln führen in das Set, zu dem das Zeichen gehört.
 
 ### 5.4 Editor (Kernansicht)
 ```
@@ -133,6 +135,11 @@ Drei Schritte mit Fortschrittspunkten: (1) Was die App macht, mit einer kurzen A
   - **Neu würfeln** (⟳)
   - **Export** (⤓)
 - Die Markup-Hilfe öffnet sich als Popover (`?`) mit Beispielen aus [03](03-texteingabe-und-markup.md).
+- **Mathe-Hilfe (Phase 2):**
+  - Der Popover erklärt Alltagsnotation (`3/4`, `2^3`, `x_1`, `sqrt(9)`, `12 : 4`, `<=`), `$…$`/`$$…$$` und ```` ```rechnen ````.
+  - Über dem Textfeld sitzt eine Einfüge-Leiste (Bruch, Potenz, Index, Wurzel, Malpunkt, Geteilt, ≤, ≥, `$…$`, Rechnen). Das Snippet landet am Cursor, Tippflächen ≥ 44 px.
+  - Erkannte Mathe-Stellen sind im Textfeld blau hinterlegt (Hervorhebungsschicht hinter der Textarea). Ein Doppelpunkt, der als „geteilt“ gelesen wird (Kontextregel), ist gelb markiert, dazu ein Hinweis: Nur `12 : 4` mit Leerzeichen gilt als „geteilt“, `12:30` bleibt Text. Ein Ausnahme-Escape `\:` gibt es im Parser nicht (Spec 03 sieht `\` vor Sonderzeichen vor, offen).
+  - Die Vorschau rendert Mathe über `layout()` der Engine und nutzt die Stil-Regler des Profils (wie der Export).
 - Warnbereich unter dem Editor: fehlende Glyphen (anklickbar, führt direkt in den Recorder für genau diese Zeichen) und Text, der über die Seite läuft.
 - Die Vorschau unterstützt Pinch-Zoom und Doppeltipp für 100 % bzw. Seitenbreite.
 
@@ -189,6 +196,9 @@ Konto (E-Mail, Passkeys), Mitglieder (Phase 4), Datenschutz (Daten exportieren, 
 | REQ-UX-009 | Touch-Ziele ≥ 44 px, WCAG 2.2 AA. | MUSS | 1 |
 | REQ-UX-010 | PWA-Manifest und „Zum Home-Bildschirm“, Offline-Bearbeitung von Text (Sync später). | SOLL | 4 |
 | REQ-UX-011 | `prefers-reduced-motion` deaktiviert alle nicht-essentiellen Animationen. | MUSS | 1 |
+| REQ-UX-012 | Recorder und Profil bieten die Vorlagen-Sets „Mathe“ und „Griechisch“ mit Abdeckung je Set an. | MUSS | 2 |
+| REQ-UX-013 | Editor-Mathe-Hilfe: Syntax-Popover, Einfüge-Leiste, Hervorhebung erkannter Mathe-Stellen inklusive sichtbarer Doppelpunkt-Kontextregel. | MUSS | 2 |
+| REQ-UX-014 | Profil-Detail zeigt eine Stil-Vorschau mit Beispielsatz; Editor-Vorschau und Export nutzen dieselben Stil-Regler. | MUSS | 2 |
 
 ## Akzeptanzkriterien
 - [ ] **Gegeben** ein iPad (Querformat) in Safari, **wenn** im Editor getippt wird, **dann** aktualisiert sich die Vorschau sichtbar innerhalb von 300 ms nach der letzten Taste (150 ms Debounce + ≤ 150 ms Render).
@@ -211,3 +221,13 @@ Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck und Lint geprüft**
   - Passkeys, Mitglieder, Datenschutz-Export/-Löschung in den Einstellungen folgen später (Phase 4).
   - Papier/Format laufen über `PATCH /documents/:id/pages/:pageId`, weil `PatchDocumentBody` sie nicht kennt (Änderungswunsch an api-contract).
   - Lineaturen L1–L3 sind im Editor deaktiviert, bis `@gng/paper` sie kennt.
+
+## Umsetzungsstand Phase 2 (Frontend Mathe, 2026-11-27) und Abweichungen
+Gebaut in `apps/web` (neue Dateien: `features/editor/{math-regions,MathHelp,MathSnippets}`, `features/profiles/{StylePreview,RecordSetsCard}`). Geprüft per Unit-Tests, Typecheck, Lint und `tests/e2e/math.spec.ts` (Chromium + WebKit/iPad, API gemockt, Demo-Bibliothek). **Nicht** geprüft: echtes iPad mit Pencil, echte Proben, echtes Backend (`e2e:flow`).
+- **Abweichungen:**
+  - Die Hervorhebung nutzt `findMathRegions` aus `@gng/markup` (gleiche Regeln wie der Parser). Die Anzeige liegt als Hervorhebungsschicht hinter der Textarea; bei sehr langen Texten und aktivem Zoom kann sie minimal gegen den Text verrutschen (nur auf dem iPad zu prüfen).
+  - MathJax wird erst bei Bedarf nachgeladen (`ensureMathSupport`, eigener Chunk, ca. 1,6 MB bzw. 0,57 MB gzip), Texte ohne Formeln tragen es nicht. Im Dev-Server braucht das `define: PACKAGE_VERSION` und `optimizeDeps.include` in `apps/web/vite.config.ts`.
+  - Fehlende Zeichen aus Mathe-Formeln kommen aus den Layout-Warnungen der Engine; der Direktsprung öffnet das passende Set (Basis/Mathe/Griechisch). Nicht unterstützte LaTeX-Befehle erscheinen als Warnung unter dem Textfeld.
+  - Das Abdeckungs-Raster zeigt weiter nur Lücken (rot/gelb), nicht alle Zeichen. Abdeckung je Set kommt aus `coverage.bySet`; die API rechnet seit Phase 2 mit den Sets bis Phase 2 (`computeCoverage(…, 2)`).
+  - Stil-Regler „Wortabstand“ (`spacingScale`) wirkt weder in der Vorschau noch im Export, weil die Engine nur `wordSpacingMm` kennt und der Export die Größe nicht abbildet (offen, Engine/Export).
+  - Vorher ignorierte die Editor-Vorschau die Stil-Regler des Profils, der Export nutzte sie. Beides geht jetzt über dieselbe Abbildung (`toEngineParams`).

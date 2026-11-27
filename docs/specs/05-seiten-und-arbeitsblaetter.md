@@ -1,6 +1,6 @@
 # 05 – Seiten, Papier & Arbeitsblätter
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
+> **Status:** Entwurf, Papier umgesetzt (Phase 1/2) · **Stand:** 2026-11-27 (Phase 2) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
 
 ## 1. Pakete
 - `packages/paper`: Papierdefinitionen als **Geometrie** (Linien und Raster in mm) und als **PDF-Hintergrund** (`pdf-lib`). Isomorph.
@@ -37,6 +37,11 @@ Die Maße orientieren sich an deutschen Schulheft-Lineaturen. **Sie sind [U] uns
 | `blank` | Leer | – | virtuelles Raster 9 mm | Profil-Median |
 
 > **Umsetzung (Phase 1, 2026-11-27):** `packages/paper/src/lineaturen.ts` (`LINEATUREN`, alle Werte [U]). Ergebnis in mm: pitch / Mittelband / Ober- / Unterband / Engine-x-Höhe: L1 19 / 5 / 5 / 5 / 5 (Band getönt); L2 16 / 4 / 4 / 4 / 4 (getönt, Annahme); L3 9 / 3,5 / – / – / 3,5; L4 9 / – / – / – / 3,2; adult 8 / – / – / – / 2,8. Die Grundlinien liegen auf Vielfachen des Pitch, die oberste Linie der ersten Zeile ≥ 20 mm. `paperGeometry()` liefert bei `ruled` zusätzlich `lines[]` (Grundlinie plus Hilfslinien), `xHeightMm` und `lineatur`. `defaultMarginsMm(size)`: oben 20, unten 10, links/rechts 15 mm (A4) bzw. 12 mm (A5, [U]). **Farben:** Die Spec-Werte aus REQ-PAP-004 sind als Konstanten vorhanden, aber **nicht aktiv**. Es gelten weiter die blasseren, auf dem iPad abgenommenen Phase-0-Farben (Linien 0,15 mm, Hilfslinien 0,1 mm, Mittelband `#E8EEF9`). Darüber wird nach der iPad-Abnahme entschieden. Das Aussehen von L1–L3 im PDF ist noch nicht visuell geprüft.
+>
+> **Umsetzungsstand Phase 2 (2026-11-27):**
+> - `@gng/paper` ist aufgeteilt: `@gng/paper/geometry` (`paperGeometry`, `defaultMarginsMm`, `LINEATUREN`, Farben; **ohne pdf-lib**, für Web-Bundle und Engine) und `@gng/paper/pdf` (`renderPaperPdf`). Der Hauptexport `@gng/paper` re-exportiert beides, bestehende Importe bleiben gültig. Die Engine importiert nur noch `@gng/paper/geometry`.
+> - REQ-PAP-004 aktivierbar: `renderPaperPdf(spec, size, { colors })` mit `PaperColors`; Konstanten `PAPER_COLORS_PHASE0` (Standard, `DEFAULT_PAPER_COLORS`) und `PAPER_COLORS_SPEC` (#9BB5E0 / Band #E8EEF9 / 0,2 mm / Rand #EE9999 0,3 mm; Hilfslinien 0,1 mm angenommen, die Spec nennt keinen Wert). **Standard bleibt Phase 0**, bis der Inhaber nach dem iPad-Vergleich entscheidet. Die Standard-PDF-Bytes sind unverändert (Hash-Test).
+> - Die Engine kennt das Kästchenraster jetzt als `Row.grid` (Zelle, Ursprung) aus `paperGeometry()`; schriftliches Rechnen rastet darauf ein ([04 §6](04-render-engine.md#6-mathe-layout)).
 
 - **REQ-PAP-002 (MUSS, 1):** Alle Papiertypen der Tabelle stehen zur Verfügung. Jedes Profil hat eine Standardlineatur, abgeleitet aus der Klassenstufe und änderbar.
 - **REQ-PAP-003 (MUSS, 1):** Die Papiergeometrie liegt als Datenstruktur vor:

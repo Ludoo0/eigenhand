@@ -32,6 +32,8 @@ export interface Part {
   strokes: CStroke[];
   dx: number;
   s: number;
+  /** vertikaler Versatz in Glyph-Einheiten (hochgestellte Ziffern) */
+  dy?: number;
 }
 
 export interface ShapedGlyph {
@@ -198,6 +200,12 @@ export class Shaper {
           first: c.ch,
           last: c.ch,
         });
+        return;
+      }
+      case "script": {
+        const sg = single(picker.pick(res.glyph), c.ch, c, c, res.scale);
+        (sg.parts[0] as Part).dy = res.dy;
+        out.push(sg);
         return;
       }
       case "case": {

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLibraryBuilding } from "@/features/profiles/building";
 import { type CoverageTile, coverageTiles, percent, recordChars } from "@/features/profiles/paper";
+import { RecordSetsCard } from "@/features/profiles/RecordSetsCard";
+import { StylePreview } from "@/features/profiles/StylePreview";
 import { errorMessage } from "@/lib/api";
 import { useDeleteProfile, usePatchProfile, useProfile } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -16,7 +18,7 @@ const SET_LABELS: Record<string, string> = {
   basis: "Basis",
   verbindungen: "Verbindungen",
   mathe: "Mathe",
-  extra: "Griechisch & Extra",
+  griechisch: "Griechisch & Extra",
   saetze: "Sätze",
 };
 
@@ -154,7 +156,7 @@ export function ProfileDetailPage() {
   const p = profile.data;
   const tiles = coverageTiles(p.coverage);
   const ratio = percent(p.coverage.ratio);
-  const chars = recordChars(tiles);
+  const chars = recordChars(tiles, "basis");
 
   return (
     <section data-testid="page-profile-detail" className="mx-auto w-full max-w-5xl p-6">
@@ -269,7 +271,7 @@ export function ProfileDetailPage() {
                     <Link
                       to="/profiles/$id/record"
                       params={{ id }}
-                      search={{ chars: t.key }}
+                      search={{ chars: t.key, ...(t.set && { set: t.set }) }}
                       data-testid={`coverage-tile-${t.key}`}
                       title={
                         t.status === "missing"
@@ -297,10 +299,12 @@ export function ProfileDetailPage() {
           <CardHeader>
             <CardTitle className="text-h2">Stil</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-6">
+            <StylePreview profileId={id} />
             <StyleSliders id={id} initial={p.renderParams} />
           </CardContent>
         </Card>
+        <RecordSetsCard profileId={id} bySet={p.coverage.bySet} />
       </div>
     </section>
   );

@@ -8,9 +8,11 @@
  * Zeilenumbruch feststehen muss. Kein Zustand wandert von Block zu Block.
  */
 import type { Rng } from "@gng/ink-core";
-import type { Block, Inline, SourceSpan, Warning } from "@gng/markup";
+import { type Block, type Inline, type SourceSpan, validateTex, type Warning } from "@gng/markup";
 import type { EngineParams, LayoutTraceEvent } from "../types.ts";
+import { layoutArithmetic } from "./arithmetic.ts";
 import type { Lookup } from "./glyphs.ts";
+import { type MathEnv, type PreparedMath, placeMath, prepareMath } from "./math.ts";
 import { createNoise2, type Noise2 } from "./noise.ts";
 import type { Cursor, Row } from "./rows.ts";
 import {
@@ -85,6 +87,19 @@ export class LayoutContext {
     this.warn("missing_glyph", msg, { start: c.start, end: c.end });
   }
 
+  /** Fehlende Mathe-Glyphe, durch ein konstruiertes Zeichen ersetzt (Spec 04 §6). */
+  constructedGlyph(ch: string, span: SourceSpan): void {
+    const id = `constructed:${ch}`;
+    const n = this.missingCount.get(id) ?? 0;
+    this.missingCount.set(id, n + 1);
+    if (n >= MAX_WARNINGS_PER_CHAR) return;
+    this.warn(
+      "missing_glyph",
+      `Keine Glyphe für „${ch}“ im Profil – konstruiertes Zeichen (im Recorder nachtragen)`,
+      span,
+    );
+  }
+
   /** Kein Platz mehr ab Quellposition `start`. */
   overflowFrom(start: number): void {
     if (this.stopped) return;
@@ -102,11 +117,21 @@ export class LayoutContext {
 
 // ---------------------------------------------------------------- Tokenisierung
 
-type Token =
-  | { kind: "word"; glyphs: ShapedGlyph[]; start: number }
-  | { kind: "break"; start: number };
+/** `end` = Quell-Ende; folgt ein Token ohne Leerzeichen (start === end davor), wird es angehängt. */
+export type Token =
+  | { kind: "word"; glyphs: ShapedGlyph[]; start: number; end: number }
+  | { kind: "math"; prep: PreparedMath; start: number; end: number }
+  | { kind: "break"; start: number; end: number };
 
 const WS = /\s/u;
+
+/**
+ * Lesbarer Text-Fallback einer nicht setzbaren Formel: Befehls-Backslashes und Steuerzeichen
+ * entfallen (sonst Platzhalter-Warnungen für `\`), z. B. `\foo{x}` → `foo{x}`.
+ */
+function texFallbackText(tex: string): string {
+  return tex.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").replace(/\\(?=[a-zA-Z])/g, "");
+}
 
 /** Zerlegt Inlines in Zeichen mit Quellpositionen; Leerraum trennt Wörter. */
 function inlineChars(ctx: LayoutContext, inlines: Inline[]): (CharInfo | "space" | "break")[] {
@@ -121,12 +146,8 @@ function inlineChars(ctx: LayoutContext, inlines: Inline[]): (CharInfo | "space"
     let marks = 0;
     let exact = true;
     if (node.type === "math") {
-      ctx.warn(
-        "unsupported_tex",
-        "Mathe folgt in Phase 2 – Formel wird als Text gesetzt",
-        node.span,
-      );
-      text = node.tex;
+      // Text-Fallback einer Formel (Warnung kommt vom Aufrufer)
+      text = texFallbackText(node.tex);
       exact = false;
     } else {
       text = node.text;
@@ -182,23 +203,77 @@ export class BlockState {
     });
   }
 
-  tokens(inlines: Inline[]): Token[] {
-    const chars = inlineChars(this.ctx, inlines);
-    const out: Token[] = [];
-    let word: CharInfo[] = [];
-    const flush = () => {
-      if (word.length === 0) return;
-      out.push({ kind: "word", glyphs: this.shaper.shapeWord(word), start: word[0]?.start ?? 0 });
-      word = [];
+  get mathEnv(): MathEnv {
+    const ctx = this.ctx;
+    return {
+      lookup: ctx.lookup,
+      shaper: this.shaper,
+      missing: (ch, span, kind) => {
+        if (kind === "constructed") ctx.constructedGlyph(ch, span);
+        else ctx.missing({ ch, start: span.start, end: span.end, marks: 0 }, kind);
+      },
     };
-    for (const c of chars) {
-      if (c === "space") flush();
-      else if (c === "break") {
-        flush();
-        out.push({ kind: "break", start: out[out.length - 1]?.start ?? 0 });
-      } else word.push(c);
+  }
+
+  /** Bereitet eine Formel vor; bei Fehlern `null` (Warnung `unsupported_tex` ist dann gesetzt). */
+  math(tex: string, display: boolean, span: SourceSpan, validate: boolean): PreparedMath | null {
+    if (validate) {
+      const issue = validateTex(tex)[0];
+      if (issue) {
+        this.ctx.warn("unsupported_tex", `${issue.message} – Formel wird als Text gesetzt`, span);
+        return null;
+      }
     }
-    flush();
+    const res = prepareMath(this.mathEnv, tex, display, span);
+    if ("error" in res) {
+      this.ctx.warn("unsupported_tex", `${res.error} – Formel wird als Text gesetzt`, span);
+      return null;
+    }
+    return res;
+  }
+
+  tokens(inlines: Inline[]): Token[] {
+    const out: Token[] = [];
+    let run: Inline[] = [];
+    const flushRun = () => {
+      if (run.length === 0) return;
+      const chars = inlineChars(this.ctx, run);
+      run = [];
+      let word: CharInfo[] = [];
+      const flush = () => {
+        if (word.length === 0) return;
+        out.push({
+          kind: "word",
+          glyphs: this.shaper.shapeWord(word),
+          start: word[0]?.start ?? 0,
+          end: word[word.length - 1]?.end ?? 0,
+        });
+        word = [];
+      };
+      for (const c of chars) {
+        if (c === "space") flush();
+        else if (c === "break") {
+          flush();
+          const s = out[out.length - 1]?.start ?? 0;
+          out.push({ kind: "break", start: s, end: -1 });
+        } else word.push(c);
+      }
+      flush();
+    };
+    for (const node of inlines) {
+      if (node.type !== "math") {
+        run.push(node);
+        continue;
+      }
+      const prep = this.math(node.tex, false, node.span, node.notation !== "simple");
+      if (!prep) {
+        run.push(node);
+        continue;
+      }
+      flushRun();
+      out.push({ kind: "math", prep, start: node.span.start, end: node.span.end });
+    }
+    flushRun();
     return out;
   }
 
@@ -211,7 +286,7 @@ export class BlockState {
 
 // ---------------------------------------------------------------- Zeile
 
-interface LineState {
+export interface LineState {
   row: Row;
   rng: Rng;
   /** Jitter-Faktor (neatness × fatigue) */
@@ -227,9 +302,13 @@ interface LineState {
   k: number;
   /** gesetzte Glyphen für Unter-/Durchstreichung */
   extents: { x0: number; x1: number; marks: number }[];
+  /** größte Unterlänge (Formeln) in mm unter der Grundlinie */
+  maxDesc: number;
+  /** Quell-Ende des zuletzt gesetzten Tokens (Anhängen ohne Wortabstand) */
+  lastEnd: number;
 }
 
-interface Placed {
+export interface Placed {
   g: ShapedGlyph;
   x: number;
   s: number;
@@ -247,7 +326,7 @@ interface Measured {
   space: number;
 }
 
-function openLine(st: BlockState, row: Row, sizeMul: number): LineState {
+export function openLine(st: BlockState, row: Row, sizeMul: number): LineState {
   const { p, jBase } = st.ctx;
   const span = row.areaBottom - row.areaTop;
   const frac = span > 0 ? Math.min(1, Math.max(0, (row.baselineY - row.areaTop) / span)) : 0;
@@ -270,6 +349,8 @@ function openLine(st: BlockState, row: Row, sizeMul: number): LineState {
     midX: (row.left + row.right) / 2,
     k: 0,
     extents: [],
+    maxDesc: 0,
+    lastEnd: -2,
   };
 }
 
@@ -404,25 +485,24 @@ function connect(L: OutStroke, R: OutStroke): OutStroke | "merged" {
 }
 
 /** Setzt die Glyphen `placed` ab Wortanfang `wx` in die Zeile. */
-function renderWord(st: BlockState, line: LineState, placed: Placed[], wx: number): void {
+export function renderWord(
+  st: BlockState,
+  line: LineState,
+  placed: Placed[],
+  wx: number,
+  meta: { source?: LayoutTraceEvent["source"]; cells?: LayoutTraceEvent["cell"][] } = {},
+): void {
   const ctx = st.ctx;
   const p = ctx.p;
   const amp = p.elasticAmpMm * line.J;
   const { noiseX, noiseY } = ctx;
   const page = line.row.page;
   let prev: { g: ShapedGlyph; out: OutStroke } | null = null;
-  for (const pl of placed) {
+  for (let pi = 0; pi < placed.length; pi++) {
+    const pl = placed[pi] as Placed;
     const g = pl.g;
     const X0 = wx + pl.x;
     const Y0 = line.row.baselineY + line.slope * (X0 - line.midX) + pl.dy;
-    ctx.trace?.({
-      key: g.key,
-      variantId: g.variantId,
-      page,
-      x: X0,
-      baselineY: Y0,
-      rowBaselineY: line.row.baselineY,
-    });
     line.extents.push({ x0: X0, x1: X0 + g.advance * pl.s, marks: g.marks });
     const outs: OutStroke[] = [];
     for (const part of g.parts) {
@@ -435,7 +515,7 @@ function renderWord(st: BlockState, line: LineState, placed: Placed[], wx: numbe
         const xy = cs.xy;
         for (let i = 0; i < n; i++) {
           const gx = part.dx + part.s * (xy[2 * i] as number);
-          const gy = part.s * (xy[2 * i + 1] as number);
+          const gy = part.s * (xy[2 * i + 1] as number) + (part.dy ?? 0);
           let X = X0 + pl.a * gx + pl.b * gy;
           let Y = Y0 + pl.c * gx + pl.d * gy;
           if (amp > 0) {
@@ -454,6 +534,34 @@ function renderWord(st: BlockState, line: LineState, placed: Placed[], wx: numbe
         }
         outs.push({ xs, ys, ts, ps });
       }
+    }
+    if (ctx.trace) {
+      const ev: LayoutTraceEvent = {
+        key: g.key,
+        variantId: g.variantId,
+        page,
+        x: X0,
+        baselineY: Y0,
+        rowBaselineY: line.row.baselineY,
+        source: meta.source ?? "text",
+      };
+      let ink: { x0: number; y0: number; x1: number; y1: number } | null = null;
+      for (const o of outs)
+        for (let i = 0; i < o.xs.length; i++) {
+          const x = o.xs[i] as number;
+          const y = o.ys[i] as number;
+          if (!ink) ink = { x0: x, y0: y, x1: x, y1: y };
+          else {
+            ink.x0 = Math.min(ink.x0, x);
+            ink.x1 = Math.max(ink.x1, x);
+            ink.y0 = Math.min(ink.y0, y);
+            ink.y1 = Math.max(ink.y1, y);
+          }
+        }
+      if (ink) ev.ink = ink;
+      const cell = meta.cells?.[pi];
+      if (cell) ev.cell = cell;
+      ctx.trace(ev);
     }
     // Verbindung (Spec 04 §5): Hauptstrich links → Hauptstrich rechts
     let mergedIdx = -1;
@@ -474,7 +582,7 @@ function renderWord(st: BlockState, line: LineState, placed: Placed[], wx: numbe
 }
 
 /** Handgezogene Linie (Unterstreichung, Querstrich, Spiegelstrich) mit leichter Welle. */
-function handLine(
+export function handLine(
   ctx: LayoutContext,
   page: number,
   x0: number,
@@ -527,6 +635,90 @@ export interface FlowOptions {
   heading2: boolean;
   /** Quellposition des Flusses (für overflow ohne Wörter) */
   start: number;
+  /** erstes Token jeder Zeile zentrieren (Display-Mathe) */
+  center?: boolean;
+}
+
+/** Gezogener Strich mit leichtem Bogen (Bruch-, Wurzel-, Überstrich; Spec 04 §6). */
+function bowLine(
+  ctx: LayoutContext,
+  page: number,
+  x0: number,
+  x1: number,
+  yAt: (x: number) => number,
+  sag: number,
+  J: number,
+): void {
+  const len = Math.max(0.1, x1 - x0);
+  const n = Math.max(2, Math.ceil(len / 0.5) + 1);
+  const e = ctx.p.elasticAmpMm * J * JITTER_LINE;
+  const s: OutStroke = { xs: [], ys: [], ts: [], ps: null };
+  for (let i = 0; i < n; i++) {
+    const f = i / (n - 1);
+    let x = x0 + len * f;
+    let y = yAt(x) - sag * 4 * f * (1 - f);
+    if (e > 0) {
+      const nx = x * ELASTIC_FREQ;
+      const ny = y * ELASTIC_FREQ;
+      x += e * ctx.noiseX(nx, ny);
+      y += e * ctx.noiseY(nx, ny);
+    }
+    s.xs.push(x);
+    s.ys.push(y);
+    s.ts.push(f * len * MS_PER_MM);
+  }
+  ctx.push(page, s);
+}
+
+const JITTER_LINE = 0.6;
+
+/** Setzt eine vorbereitete Formel ab `wx` in die Zeile. */
+function renderMath(
+  st: BlockState,
+  line: LineState,
+  prep: PreparedMath,
+  wx: number,
+  xh: number,
+  rng: Rng,
+): void {
+  const p = st.ctx.p;
+  const placed = placeMath(prep, xh, rng, line.J, p);
+  renderWord(st, line, placed.glyphs, wx, { source: "math" });
+  const base = (x: number) => line.row.baselineY + line.slope * (x - line.midX);
+  for (const l of placed.lines)
+    bowLine(st.ctx, line.row.page, wx + l.x0, wx + l.x1, (x) => base(x) + l.y, l.sag, line.J);
+}
+
+/**
+ * Erlaubte Höhe über der Grundlinie: Platz bis zu den Unterlängen der Zeile davor plus 15 %
+ * des Zeilenabstands (Unterlängen füllen ihr Band selten ganz aus).
+ */
+function headroom(row: Row): number {
+  return row.roomAbove + 0.15 * row.pitch + 1e-6;
+}
+
+/**
+ * Hohe Formel: Reicht der Platz über der Zeile nicht, rückt die Zeile um ganze Zeilen nach
+ * unten (die übersprungenen Zeilen bleiben leer), wie man es von Hand auch macht.
+ */
+function makeRoom(st: BlockState, line: LineState, ascent: number): void {
+  const first = line.row;
+  let row = first;
+  for (let guard = 0; guard < 20; guard++) {
+    const avail =
+      row.page === first.page && row !== first
+        ? headroom(first) + (row.baselineY - first.baselineY)
+        : headroom(row);
+    if (ascent <= avail + 1e-6) break;
+    const nxt = st.cursor.peek();
+    if (!nxt) break;
+    st.cursor.next();
+    row = nxt;
+  }
+  if (row !== first) {
+    line.row = row;
+    line.midX = (row.left + row.right) / 2;
+  }
 }
 
 function closeLine(st: BlockState, line: LineState, o: FlowOptions): void {
@@ -582,7 +774,14 @@ export function flow(st: BlockState, tokens: Token[], o: FlowOptions): void {
     return l;
   };
   const close = () => {
-    if (line) closeLine(st, line, o);
+    if (line) {
+      closeLine(st, line, o);
+      // tiefe Formel: Folgezeilen überspringen, die sonst hineinragen würden
+      const r = line.row;
+      const below = r.roomBelow + 0.15 * r.pitch;
+      if (line.maxDesc > below + 1e-6 && r.pitch > 0)
+        cursor.skip(Math.ceil((line.maxDesc - below) / r.pitch));
+    }
     line = null;
   };
 
@@ -602,6 +801,41 @@ export function flow(st: BlockState, tokens: Token[], o: FlowOptions): void {
       }
       continue;
     }
+    if (tok.kind === "math") {
+      let placedMath = false;
+      while (!placedMath) {
+        if (!line) {
+          line = open(tok.start);
+          if (!line) return;
+        }
+        const cur: LineState = line;
+        const xh = cur.row.xHeight * o.sizeMul;
+        const width = tok.prep.width * xh;
+        const ascent = tok.prep.ascent * xh;
+        const glued = cur.k > 0 && cur.lastEnd === tok.start;
+        const wr = cur.rng.fork(`w${cur.k}`);
+        const gap = cur.k === 0 ? 0 : glued ? 0.1 * xh : measure(st, cur, [], wr, o.sizeMul).space;
+        if (cur.k > 0 && (cur.x + gap + width > cur.right || ascent > headroom(cur.row))) {
+          close();
+          continue;
+        }
+        if (cur.k === 0 && ascent > headroom(cur.row)) makeRoom(st, cur, ascent);
+        if (cur.k === 0 && width > cur.right - cur.x)
+          ctx.warn("word_too_long", "Formel ist breiter als die Zeile", {
+            start: tok.start,
+            end: tok.end,
+          });
+        let x = cur.x + gap;
+        if (o.center && cur.k === 0) x += Math.max(0, (cur.right - cur.x - width) / 2);
+        renderMath(st, cur, tok.prep, x, xh, wr.fork("math"));
+        cur.x = x + width;
+        cur.k++;
+        cur.lastEnd = tok.end;
+        cur.maxDesc = Math.max(cur.maxDesc, tok.prep.descent * xh);
+        placedMath = true;
+      }
+      continue;
+    }
     let glyphs = tok.glyphs;
     let warned = false;
     while (glyphs.length > 0) {
@@ -612,11 +846,13 @@ export function flow(st: BlockState, tokens: Token[], o: FlowOptions): void {
       const cur: LineState = line;
       const wr = cur.rng.fork(`w${cur.k}`);
       const m = measure(st, cur, glyphs, wr, o.sizeMul);
-      const gap = cur.k > 0 ? m.space : 0;
+      const glued = cur.k > 0 && cur.lastEnd === tok.start;
+      const gap = cur.k > 0 ? (glued ? 0.1 * cur.row.xHeight * o.sizeMul : m.space) : 0;
       if (cur.x + gap + m.width <= cur.right) {
         renderWord(st, cur, m.placed, cur.x + gap);
         cur.x += gap + m.width;
         cur.k++;
+        cur.lastEnd = tok.end;
         break;
       }
       if (cur.k > 0) {
@@ -704,12 +940,13 @@ export function layoutBlock(
       );
       return;
     case "math": {
-      ctx.warn(
-        "unsupported_tex",
-        "Mathe folgt in Phase 2 – Formel wird als Text gesetzt",
-        block.span,
-      );
-      const inl: Inline[] = [{ type: "text", text: block.tex, span: block.span }];
+      const prep = st.math(block.tex, true, block.span, true);
+      if (prep) {
+        const tok: Token = { kind: "math", prep, start: block.span.start, end: block.span.end };
+        flow(st, [tok], base({ center: !lead }));
+        return;
+      }
+      const inl: Inline[] = [{ type: "text", text: texFallbackText(block.tex), span: block.span }];
       flow(st, st.tokens(inl), base({}));
       return;
     }
@@ -791,11 +1028,7 @@ export function layoutBlock(
       st.cursor.newPage();
       return;
     case "arithmetic":
-      ctx.warn(
-        "unknown",
-        "Schriftliches Rechnen folgt in Phase 2 – Block wird übersprungen",
-        block.span,
-      );
+      layoutArithmetic(st, block, indent, lead);
       return;
   }
 }

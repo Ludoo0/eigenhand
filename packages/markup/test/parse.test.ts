@@ -75,14 +75,12 @@ test("parse: Display-Mathe ein- und mehrzeilig", () => {
   expect(doc.blocks[1]).toMatchObject({ type: "math", tex: "\\frac{a}{b}" });
 });
 
-test("parse: rechnen-Fence mit Warnung, andere Fences wörtlich", () => {
-  const doc = parse("```rechnen\n  345\n+ 128\n```\n\n```\ncode\n```");
-  expect(doc.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
-  const p = doc.blocks[0] as Para;
-  expect(texts(p.inlines)).toEqual(["  345", "\n", "+ 128"]);
-  expect(doc.warnings).toHaveLength(1);
-  expect(doc.warnings[0]?.code).toBe("unknown");
-  expect(doc.warnings[0]?.span?.start).toBe(0);
+test("parse: rechnen-Fence wird arithmetic, andere Fences wörtlich", () => {
+  const doc = parse("```rechnen\n  345\n+ 128\n```\n\n```\n3/4 code\n```");
+  expect(doc.blocks.map((b) => b.type)).toEqual(["arithmetic", "paragraph"]);
+  expect(doc.warnings).toHaveLength(0);
+  const p = doc.blocks[1] as Para;
+  expect(texts(p.inlines)).toEqual(["3/4 code"]);
 });
 
 test("parse: Inline-Marks, Kombination, ungeschlossen, snake_case", () => {

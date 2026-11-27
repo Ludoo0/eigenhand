@@ -3,11 +3,13 @@ import { AlertTriangle } from "lucide-react";
 interface Props {
   missing: string[];
   overflow: boolean;
+  /** Nicht unterstützte LaTeX-Befehle (werden als Text gesetzt) */
+  texWarnings?: string[];
   onFixChar: (chars: string[]) => void;
 }
 
-export function Warnings({ missing, overflow, onFixChar }: Props) {
-  const none = missing.length === 0 && !overflow;
+export function Warnings({ missing, overflow, texWarnings = [], onFixChar }: Props) {
+  const none = missing.length === 0 && !overflow && texWarnings.length === 0;
   return (
     <div data-testid="warnings" aria-live="polite" className="flex flex-col gap-2">
       {none && <p className="text-small text-muted">Alles in Ordnung.</p>}
@@ -35,6 +37,19 @@ export function Warnings({ missing, overflow, onFixChar }: Props) {
             ))}
           </ul>
         </div>
+      )}
+      {texWarnings.length > 0 && (
+        <ul data-testid="warning-tex" className="flex flex-col gap-1">
+          {texWarnings.map((m) => (
+            <li
+              key={m}
+              className="flex items-center gap-1.5 rounded-md border border-warning bg-warning/10 px-3 py-2 text-small"
+            >
+              <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+              {m}
+            </li>
+          ))}
+        </ul>
       )}
       {overflow && (
         <p
