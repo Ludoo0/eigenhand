@@ -1,0 +1,116 @@
+# 02 – Handschriftproben (Erfassung & Glyphen-Bibliothek)
+
+> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
+
+## 1. Ziel
+Pro Profil entsteht eine **Glyphen-Bibliothek**: echte, live geschriebene Striche je Zeichen in mehreren Varianten, normalisiert auf ein gemeinsames Koordinatensystem. Daraus setzt die [Render-Engine](04-render-engine.md) beliebigen Text zusammen.
+
+## 2. Vorlagen-Sets
+Die Sets sind als Daten (`packages/ink-core/src/templates/*.json`) definiert, nicht im Code. Jedes Set besteht aus **Prompts**:
+
+```ts
+type PromptKind = "glyph" | "bigram" | "word" | "sentence";
+interface Prompt {
+  id: string;            // "basis.a", "bigram.sch", "sentence.03"
+  kind: PromptKind;
+  text: string;          // Soll-Text
+  variants: number;      // gewünschte Anzahl Felder
+  guide: "lineatur" | "box" | "karo"; // Hilfslinien-Typ im Feld
+}
+```
+
+| Set | Inhalt | Varianten | Pflicht | Phase |
+|---|---|---|---|---|
+| **Basis** | a–z, A–Z, ä ö ü Ä Ö Ü ß, 0–9, `. , ; : ! ? - – ( ) " „ “ ' /` | 4 (Ziffern 5) | ja | 1 |
+| **Verbindungen** | ca. 40 häufige deutsche Bigramme/Trigramme: en er ch de ei ie in te nd ge st un sch ck es be an ng re au … | 3 | empfohlen (Pflicht bei Schreibschrift-Profil) | 1 |
+| **Mathe** | `+ − · × : ÷ = ≠ < > ≤ ≥ ≈ % € ° ( ) [ ] { } √ π ∞ ∠ ⊥ ∥ → ⇒`, Bruchstrich-Muster, Komma | 3 | ja ab Phase 2 | 2 |
+| **Griechisch & Extra** | α β γ δ λ μ σ φ Δ Σ Ω ∫ ∑ | 2 | optional | 2 |
+| **Sätze** | 8 Kontrollsätze (Pangramme, Schulwörter), je 1 Zeile | 1 | ja | 1 |
+
+Die Sätze dienen der Messung von Wortabstand, Zeilen-Drift, Neigung, Größe und Schreibtempo (siehe §5) und als Qualitätsprobe für die Engine.
+
+## 3. Recorder
+
+### 3.1 Erfassung (Pointer Events)
+- **REQ-SMP-001 (MUSS, 1):** Es werden nur `pointerType === "pen"` aufgezeichnet. Ein Schalter „Maus/Finger erlauben“ existiert für Entwicklung und Desktop und ist standardmäßig aus.
+- **REQ-SMP-002 (MUSS, 1):** Auf dem Canvas gelten `touch-action: none`, `user-select: none`, `-webkit-touch-callout: none`. `setPointerCapture` bei `pointerdown`.
+- **REQ-SMP-003 (MUSS, 1):** Punkte kommen aus `getCoalescedEvents()` (falls vorhanden), sonst aus dem Event selbst. `getPredictedEvents()` dient **nur** dem Zeichnen und wird nicht gespeichert.
+- **REQ-SMP-004 (MUSS, 1):** Pro Punkt werden gespeichert: `x, y` (mm, relativ zum Feld-Ursprung), `t` (ms seit Strichbeginn), `p` (pressure 0–1), `tx, ty` (tilt in Grad). Altitude und Azimuth werden gespeichert, wenn vorhanden.
+- **REQ-SMP-005 (MUSS, 1):** Kalibrierung: Die Feldgröße ist in mm definiert (Basis-Feld 24 × 24 mm, Hilfslinien bei x-Höhe 4 mm). Die Umrechnung px → mm erfolgt über Feld-Bounding-Box und `devicePixelRatio`. Mitgespeichert werden `dpr`, `canvasPx`, `mmPerPx` und der User-Agent.
+- **REQ-SMP-006 (SOLL, 1):** Ein Workaround für den iOS-18.2-Bug mit falschen `pointerId`s in coalesced events: Zuordnung über den aktiven Strich statt über die ID.
+- **REQ-SMP-007 (SOLL, 1):** Fallback auf `touchmove` mit `touch.force`, falls die gemessene `pointermove`-Rate auf dem Gerät unter 100 Hz liegt (Messung beim ersten Strich, Ergebnis pro Gerät gecacht).
+
+### 3.2 Darstellung im Recorder
+- Live-Zeichnung mit **perfect-freehand** (`thinning 0.5, smoothing 0.5, streamline 0.4`) auf einem Canvas mit `desynchronized: true`.
+- Die Hilfslinien je nach `guide` kommen aus der Profil-Standardlineatur ([05](05-seiten-und-arbeitsblaetter.md#3-lineaturen)).
+
+### 3.3 Bedienung
+- **REQ-SMP-008 (MUSS, 1):** „Rückgängig“ entfernt den letzten Strich im aktiven Feld. „Feld leeren“ entfernt alle Striche des Feldes.
+- **REQ-SMP-009 (MUSS, 1):** Auto-Weiter zum nächsten Feld 600 ms nach dem letzten `pointerup`, abschaltbar.
+- **REQ-SMP-010 (MUSS, 1):** Jede abgeschlossene Variante wird sofort gespeichert (API `PUT /profiles/:id/samples/:promptId/:variant`). Ein Abbruch verliert höchstens das aktive Feld.
+- **REQ-SMP-011 (MUSS, 1):** Einzelne Zeichen lassen sich jederzeit nachträglich ergänzen oder neu schreiben, auch per Direktsprung aus Editor-Warnungen.
+
+### 3.4 Rohdatenformat (Speicherung)
+```json
+{
+  "promptId": "basis.a", "variant": 2, "sessionId": "uuid",
+  "device": { "ua": "...", "dpr": 2, "canvasPx": [480, 480], "mmPerPx": 0.05, "hz": 238 },
+  "field": { "w": 24, "h": 24, "baseline": 16, "xHeight": 4 },
+  "strokes": [ { "t0": 1732600000123, "pts": [[x, y, t, p, tx, ty], ...] } ]
+}
+```
+Rohdaten bleiben **ungeglättet** erhalten. Glättung und Resampling gehören in die Normalisierung. Gespeichert wird komprimiert (gzip) in `samples.raw`. Der Export für die Datenübertragbarkeit (Art. 20) erfolgt als **InkML** (REQ-SMP-020, SOLL, 4).
+
+## 4. Normalisierung (Probe → Glyphe)
+Läuft in `packages/handwriting-engine/src/normalize.ts` und ist isomorph. Ergebnis: `Glyph` in `ink-core`.
+
+1. **Bereinigung:** Striche unter 2 Punkten oder unter 0,3 mm Länge verwerfen (Antipp-Artefakte). Punkte mit Δt = 0 deduplizieren.
+2. **Resampling:** Bogenlängenbasiert auf 0,25 mm Punktabstand. Der Druck wird linear interpoliert.
+3. **Glättung:** leichte Gauß-Glättung (σ = 0,3 mm) auf x/y. Start- und Endpunkte bleiben fix.
+4. **Referenzlinien:** Die Grundlinie kommt aus der Feld-Hilfslinie (`field.baseline`). Die **gemessene** x-Höhe ist das Median-Maximum der Kleinbuchstaben ohne Oberlänge (a c e m n o r s u v w x z) des Profils. Die Glyphe wird so verschoben, dass die Grundlinie bei y = 0 liegt (y wächst nach unten, also negativ für Oberlängen).
+5. **Metriken pro Glyphe:**
+   - `advance`: Breite plus Standard-Nachlauf
+   - `bbox`
+   - `entry` und `exit`: erster und letzter Punkt des Hauptstrichs, für Verbindungen
+   - `slant`: Hauptachsen-Neigung der vertikalen Segmente
+   - `inkLengthMm`
+6. **Profil-Metriken** über alle Proben: Median-x-Höhe, Median-Neigung, Wortabstand (aus den Sätzen: Lücken zwischen Wort-Clustern), Zeilen-Drift (lineare Regression der Grundlinie je Satz), Schreibtempo (mm/s).
+7. **Versionierung:** Jede Änderung erzeugt `glyph_library.version += 1`. Dokumente speichern, mit welcher Bibliotheksversion sie gerendert wurden.
+
+### 4.1 Segmentierung von Bigrammen und Sätzen
+- **Bigramme** werden als Ganzes gespeichert (Glyph-Typ `bigram`), keine Zerlegung nötig.
+- **Sätze** werden nicht in Glyphen zerlegt. Sie liefern nur Profil-Metriken (§4, Schritt 6) und Referenzen für die Qualitätsprüfung. Wortsegmentierung läuft über horizontale Lücken und Clustering. Stimmt die Clusterzahl nicht mit der Wortzahl überein, wird der Satz nur für Neigung und Drift genutzt.
+
+## 5. Qualitätsprüfung
+| ID | Prüfung | Reaktion | Prio | Phase |
+|---|---|---|---|---|
+| REQ-SMP-012 | Feld leer oder Tinte < 3 mm | Variante gilt nicht als erfasst | MUSS | 1 |
+| REQ-SMP-013 | Glyphe ragt > 20 % über den Feldrand | Hinweis „etwas kleiner schreiben“, trotzdem speichern | MUSS | 1 |
+| REQ-SMP-014 | Ausreißer: bbox-Höhe oder Breite > 2,5 σ vom Varianten-Mittel desselben Zeichens | Variante markiert, Vorschlag „neu schreiben“ | SOLL | 1 |
+| REQ-SMP-015 | x-Höhe einer Variante weicht > 40 % vom Profil-Median ab | wie oben | SOLL | 1 |
+| REQ-SMP-016 | Strichanzahl ungewöhnlich (z. B. „i“ ohne Punkt: 1 Strich) | nur Info-Hinweis | KANN | 1 |
+| REQ-SMP-017 | Doppelte Variante (Fréchet-Distanz < Schwellwert zu einer anderen Variante) | Info: „mehr Abwechslung hilft“ | KANN | 5 |
+
+Eine automatische Zeichenerkennung (HWR) ist **nicht** vorgesehen (keine externen Dienste, siehe [ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)). Die Kontrolle übernimmt der Mensch über die Vorschau.
+
+## 6. Abdeckung
+- **REQ-SMP-018 (MUSS, 1):** Abdeckung pro Set in Prozent = erfasste gültige Varianten / geforderte Varianten. Status pro Zeichen: `missing` (0), `partial` (< Mindestanzahl 3; Ziffern 3), `complete`.
+- **REQ-SMP-019 (MUSS, 1):** Ein Profil ist **nutzbar**, sobald das Basis-Set mindestens 1 Variante je Zeichen hat. Die UI empfiehlt die vollständige Abdeckung.
+- Fehlende Zeichen beim Rendern behandelt [03 §6](03-texteingabe-und-markup.md#6-fehlende-glyphen).
+
+## 7. Datenschutz-Bezug
+- Proben entstehen nur live im Recorder (REQ-PRD-008). Es gibt keinen Upload von Bildern oder Dateien als Probe.
+- Rohdaten und Glyphen sind dem Profil zugeordnet und werden beim Löschen des Profils vollständig gelöscht (siehe [09](09-konten-und-datenschutz.md)).
+
+## Akzeptanzkriterien
+- [ ] **Gegeben** ein iPad mit Apple Pencil, **wenn** das Zeichen „a“ in Feld 1 geschrieben wird, **dann** enthält der gespeicherte Datensatz mindestens 30 Punkte mit Druckwerten ungleich 0,5 und `mmPerPx > 0`.
+- [ ] **Gegeben** ein Finger-Tipp auf das Feld bei ausgeschaltetem Schalter „Finger erlauben“, **dann** wird kein Strich gespeichert.
+- [ ] Ein Neuladen der Seite mitten im Set behält alle abgeschlossenen Varianten.
+- [ ] Normalisierte Glyphen haben die Grundlinie bei y = 0 (±0,2 mm) und einen Punktabstand von 0,25 mm (±0,05 mm). Geprüft per Unit-Test mit Fixture-Daten.
+- [ ] Das Abdeckungs-Raster zeigt für ein Profil mit 2 Varianten von „b“ den Status `partial`.
+- [ ] Ein Satz mit 6 Wörtern und klaren Lücken liefert 6 Wort-Cluster und einen Wortabstand, der in die Profil-Metriken übernommen wird.
+
+## Offene Fragen
+- Reicht Druckschrift-Erfassung oder braucht es ein eigenes **Schreibschrift-Profil** mit mehr Bigrammen (z. B. Schulausgangsschrift, Vereinfachte Ausgangsschrift)?
+- Mindestanzahl an Varianten: Lohnen sich 5 statt 4 Varianten spürbar? Das soll ein Blindtest in Phase 1 zeigen.
+- Sollen Pencil-Rohdaten (240 Hz) zusätzlich in einem reduzierten Format gespeichert werden, um Speicher zu sparen?

@@ -1,0 +1,115 @@
+# Spec 09 – Konten, Rollen und Datenschutz
+
+> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
+
+> Hinweis: Diese Spec ist keine Rechtsberatung.
+
+> **Rahmen ([ADR-0009](../architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md)):** Die App läuft **nur im engeren Kreis** (Familie, Freunde), ohne öffentlichen Betrieb. Neue Konten entstehen **nur per Einladung durch den Admin** der Instanz, eine offene Registrierung gibt es nicht. Wo diese Spec von „Registrierung“ spricht, ist die Annahme einer Einladung gemeint. Das technische Schutzniveau bleibt unverändert.
+
+## 1. Kontenmodell
+
+```
+Konto (Familie)
+ ├─ Kontoinhaber:in (Owner, ein Elternteil, Login)
+ ├─ Mitglied (optional: zweites Elternteil, Login, per Einladung)
+ └─ Profile (je eine Handschrift, z. B. Kind A, Kind B, Elternteil selbst) – KEIN eigener Login
+```
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-001 | Ein **Konto** gehört genau einer volljährigen Person (Owner). Bei der Registrierung bestätigt sie, dass sie mindestens 18 Jahre alt ist. | MUSS | 1 |
+| REQ-ACC-002 | **Profile** sind Handschriften ohne eigenen Login. Ein Profil für ein minderjähriges Kind darf nur der Owner oder ein Mitglied anlegen, also eine erziehungsberechtigte Person. | MUSS | 1 |
+| REQ-ACC-003 | Rollen:<br>– **owner:** alles, inklusive Mitglieder verwalten, Einwilligungen, Datenexport, Konto löschen, Profile löschen<br>– **member:** Profile, Proben, Dokumente und Arbeitsblätter anlegen, bearbeiten und exportieren; kein Konto löschen, keine Mitglieder verwalten, keine Einwilligungen widerrufen | MUSS | 4 |
+| REQ-ACC-004 | **Einladungen:** Der Owner lädt per E-Mail ein. Der Link enthält ein Einmal-Token (gespeichert nur als SHA-256), gültig 7 Tage. Die eingeladene Person meldet sich mit Magic Link oder Passkey an und wird Mitglied. Es gibt höchstens 4 Mitglieder pro Konto. | SOLL | 4 |
+| REQ-ACC-005 | Ein Nutzer kann Mitglied in mehreren Konten sein, z. B. getrennt lebende Eltern. Das aktive Konto wählt er in der UI. | KANN | 5 |
+| REQ-ACC-007 | **Instanz-Admin:** Eine per Umgebungsvariable (`ADMIN_EMAILS`) festgelegte Person kann Einladungen für neue Konten verschicken und Konten deaktivieren. Ohne gültige Einladung lässt sich kein Konto anlegen (ADR-0009). | MUSS | 1 |
+| REQ-ACC-006 | Für das Schreiben der Proben auf dem iPad des Kindes gibt es einen **Erfassungsmodus**. Ein angemeldetes Elternteil startet ihn. Er ist auf die Probenerfassung eines Profils beschränkt, ohne Zugriff auf andere Bereiche, und endet nach 60 Minuten Inaktivität oder wenn das Elternteil ihn beendet. | SOLL | 1 |
+
+## 2. Authentifizierung (better-auth)
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-010 | Angemeldet wird mit **Passkey** (WebAuthn, auf dem iPad mit Face ID oder Touch ID) als Hauptweg und **Magic Link** per E-Mail als Fallback und zur Wiederherstellung. Passwörter gibt es nicht. | MUSS | 1 (lokal: nur Magic Link mit Dev-Mailer), 4 (Passkey) |
+| REQ-ACC-011 | Magic Links sind 15 Minuten gültig, einmal verwendbar und an den anfragenden Browser gebunden (better-auth-Standard). | MUSS | 1 |
+| REQ-ACC-012 | Session: Cookie `__Host-` mit `HttpOnly`, `Secure`, `SameSite=Lax`. Inaktivitäts-Timeout 30 Tage, absolute Laufzeit 90 Tage. Sessions lassen sich in den Einstellungen einsehen und beenden. | MUSS | 4 |
+| REQ-ACC-013 | Kritische Aktionen verlangen eine **frische Authentifizierung** (≤ 10 min alt): Konto löschen, Datenexport, Mitglied entfernen, Einwilligung widerrufen. | MUSS | 4 |
+| REQ-ACC-014 | E-Mails gehen über einen EU-SMTP-Anbieter. Sie enthalten keine Profilnamen und keine Inhalte, nur Links. | MUSS | 4 |
+| REQ-ACC-015 | Social Login (Apple, Google) wird **nicht** angeboten. | MUSS | – |
+
+## 3. Handschriftproben: Herkunft und Missbrauchsschutz
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-020 | Proben entstehen **ausschließlich live** im Browser-Recorder mit Stift (`pointerType === "pen"`). Bilder, Scans oder Dateien mit fremder Handschrift können **nicht** als Probe hochgeladen werden. | MUSS | 1 |
+| REQ-ACC-021 | Vor der ersten Erfassung bestätigt die anlegende Person: „Die Proben schreibt die Person, zu der dieses Profil gehört, selbst. Bei Kindern unter 16 bin ich erziehungsberechtigt und willige ein.“ Diese Einwilligung wird als `consents.kind = handwriting_storage` pro Profil versioniert gespeichert. | MUSS | 1 |
+| REQ-ACC-022 | Die App erzeugt **keine Unterschriften**: kein Vorlagen-Set für Unterschriften, kein Markup für Unterschriften. Der Hinweis in den Nutzungsbedingungen verbietet die Nutzung zur Fälschung von Unterschriften, Urkunden oder Dokumenten Dritter. | MUSS | 1 |
+| REQ-ACC-023 | Die App bietet **keine KI-Funktionen** und schickt keine Inhalte an KI-Dienste ([ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)). Der eingegebene Text kommt vom Nutzer selbst. | MUSS | – |
+| REQ-ACC-024 | Proben und Glyphen eines Kontos sind für andere Konten technisch unzugänglich: Mandantenfilter in jeder Abfrage, Tests nach AK-API-1. Es gibt keine öffentlichen Profile und kein Teilen von Handschriften zwischen Konten. | MUSS | 1 |
+
+## 4. Einwilligungen und Rechtstexte
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-030 | Bei der Registrierung werden Nutzungsbedingungen und Datenschutzerklärung (jeweils versioniert) bestätigt und in `consents` protokolliert. Bei einer neuen Version wird die Bestätigung beim nächsten Login erneut verlangt. | MUSS | 4 |
+| REQ-ACC-031 | Die Einwilligung zur Probenspeicherung (`handwriting_storage`) gilt pro Profil und lässt sich jederzeit widerrufen. Ein Widerruf **löscht** alle Proben, Glyphenbibliotheken und Varianten des Profils (Job, Ausführung ≤ 24 h). Bestehende Dokumente bleiben als Text erhalten, ein Export ist dann nicht mehr möglich. | MUSS | 4 |
+| REQ-ACC-032 | Eine Nutzung der Proben zu Forschung oder Modelltraining (Phase 5, ML) braucht eine **eigene, freiwillige, standardmäßig abgelehnte** Einwilligung (`research_use`) und ist ohne sie ausgeschlossen. | MUSS | 5 |
+| REQ-ACC-033 | Tracking- oder Analyse-Cookies gibt es nicht. Nur technisch nötige Cookies (Session) werden gesetzt, ein Cookie-Banner ist deshalb nicht nötig (§ 25 Abs. 2 TDDDG). Produktmetriken entstehen nur serverseitig und aggregiert, ohne Personenbezug. | MUSS | 4 |
+
+## 5. Betroffenenrechte
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-040 | **Datenexport (Art. 15/20):** Der Owner startet einen Export-Job. Das Ergebnis ist ein ZIP mit:<br>– `account.json` (Konto, Mitglieder, Einwilligungen)<br>– pro Profil die Proben als JSON und **InkML**, Glyphenbibliotheken als JSON<br>– Dokumente (Quelltext + InkDocument), Arbeitsblatt-Originale, ein Auszug aus dem Audit-Log<br>Der Download-Link ist 24 h gültig, nach 7 Tagen wird die Datei gelöscht. | MUSS | 4 |
+| REQ-ACC-041 | **Konto löschen (Art. 17):** Der Antrag startet eine **Karenzzeit von 7 Tagen** (Rückgängig per Link in der Bestätigungsmail). Danach werden alle Datenbank-Zeilen und MinIO-Objekte des Kontos gelöscht (AK-DAT-3). Sessions werden sofort beendet. | MUSS | 4 |
+| REQ-ACC-042 | Ein **Profil löschen** entfernt sofort alle zugehörigen Proben, Glyphen, Dokumente und Exporte. | MUSS | 1 |
+| REQ-ACC-043 | **Backups:** Gelöschte Daten verschwinden spätestens mit dem Ablauf der Backup-Rotation (**≤ 30 Tage**). Wird ein Backup eingespielt, laufen anstehende Löschungen erneut (Löschprotokoll ohne Inhalte in `audit_log`). | MUSS | 4 |
+
+## 6. Aufbewahrung
+
+| Datenart | Frist |
+|---|---|
+| Proben, Glyphen, Dokumente | bis Löschung durch den Nutzer oder Widerruf |
+| Exportdateien | 7 Tage (Spec 06) |
+| Arbeitsblatt-Uploads | bis zur Löschung des Arbeitsblatts; KANN: automatische Löschung nach 180 Tagen ohne Nutzung |
+| Datenexporte (Art. 20) | 7 Tage |
+| Inaktive Konten | Erinnerung nach 12 Monaten ohne Login, Löschung nach weiteren 30 Tagen |
+| Audit-Log | 12 Monate |
+| Server-Logs (ohne Inhalte, IPs gekürzt oder gehasht) | 14 Tage |
+| Backups | 30 Tage rollierend |
+
+REQ-ACC-050 (MUSS, Phase 4): Die Fristen setzt ein täglicher Aufräum-Job (pg-boss `cron`) automatisch durch.
+
+## 7. Technischer Schutz
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-ACC-060 | **Hosting nur in der EU**, bei einem deutschen oder EU-Anbieter (z. B. Hetzner). Es gibt keine Auftragsverarbeiter außerhalb der EU. Die Liste der Unterauftragsverarbeiter (Hosting, E-Mail) wird in der Datenschutzerklärung veröffentlicht. | MUSS | 4 |
+| REQ-ACC-061 | **Verschlüsselung at rest:**<br>– Volumes von Postgres und MinIO sind verschlüsselt (LUKS bzw. vom Anbieter)<br>– MinIO nutzt Server-Side Encryption (SSE-S3 mit KMS-Schlüssel)<br>– Backups sind verschlüsselt (z. B. restic mit eigenem Schlüssel) | MUSS | 4 |
+| REQ-ACC-062 | Transportverschlüsselung über TLS 1.2+ (Caddy, automatische Zertifikate) mit HSTS. Intern laufen die Container im eigenen Docker-Netzwerk ohne nach außen veröffentlichte Ports, außer Caddy. | MUSS | 4 |
+| REQ-ACC-063 | Proben und Glyphen werden zusätzlich auf Anwendungsebene pro Konto verschlüsselt (Envelope Encryption, Datenschlüssel pro Konto, mit Master-Key verschlüsselt). Wird der Datenschlüssel gelöscht, sind auch Kopien in Backups unbrauchbar (Crypto-Shredding). | SOLL | 4 |
+| REQ-ACC-064 | Administrativer Zugriff auf Produktionsdaten nur nach Vier-Augen-Prinzip oder auf ausdrücklichen Supportwunsch, und jeder Zugriff wird protokolliert. | SOLL | 4 |
+| REQ-ACC-065 | Das Audit-Log enthält die sicherheitsrelevanten Aktionen (Login, Einladung, Einwilligung, Export, Löschung), aber keine Inhalte. | MUSS | 4 |
+
+## 8. Datenschutz-Folgenabschätzung (DSFA)
+
+REQ-ACC-070 (~~MUSS~~ → **KANN**, Phase 4, geändert durch ADR-0009): Da kein öffentlicher Betrieb stattfindet, ist keine formale DSFA geplant. Optional wird eine kurze Risiko-Notiz nach dieser Gliederung erstellt. Grund: Daten Minderjähriger, verhaltensbezogene Merkmale (dynamische Handschrift, mit Fälschungspotenzial). Ob die Proben biometrische Daten nach Art. 9 sind, ist offen. Bis zur Klärung werden sie **so geschützt, als wären sie es** (Recherche 05).
+
+Inhalte der DSFA: Verarbeitungsbeschreibung, Notwendigkeit, Risiken (Fälschung, Datenleck, unbefugte Profile fremder Personen), Maßnahmen (§3, §7) und Restrisiko.
+
+## 9. Akzeptanzkriterien
+
+1. **AK-ACC-1:** Ein Konto ohne Einwilligung `handwriting_storage` für ein Profil kann für dieses Profil keine Probensitzung starten (`422 consent.required`).
+2. **AK-ACC-2:** Der Recorder nimmt Touch- und Maus-Eingaben nicht als Probe an. Ein Bild-Upload als Probe ist in UI und API nicht vorhanden.
+3. **AK-ACC-3:** Nach einem Widerruf von `handwriting_storage` sind innerhalb von 24 h alle `sample_cells`, `glyph_libraries`, `glyphs` und `glyph_variants` des Profils gelöscht. Ein Exportversuch ergibt `422 profile.no_library`.
+4. **AK-ACC-4:** Ein Mitglied (`member`) erhält bei `POST /account/deletion` und `POST /account/invitations` die Antwort `403`.
+5. **AK-ACC-5:** Das Datenexport-ZIP enthält alle in REQ-ACC-040 genannten Teile. Die InkML-Dateien sind gegen das W3C-InkML-Schema gültig.
+6. **AK-ACC-6:** Eine Kontolöschung nach Ablauf der Karenzzeit hinterlässt keine Daten (AK-DAT-3). Ein Magic-Link-Login mit der alten E-Mail-Adresse legt ein neues, leeres Konto an.
+7. **AK-ACC-7:** Die Seite enthält keine Cookies außer der Session. Ein externer Request (Fonts, CDN, Analytics) findet nicht statt (Playwright-Netzwerkprotokoll).
+
+## 10. Offene Fragen
+
+- Reicht die Selbstauskunft „ich bin erziehungsberechtigt“, oder sind „angemessene Anstrengungen“ nach Art. 8 Abs. 2 DSGVO mehr (z. B. Bestätigung per E-Mail)?
+- Gelten die Proben als biometrische Daten (Art. 9)? Juristische Prüfung in Phase 4.
+- Kostenpflichtiges Angebot später: Wer ist Vertragspartner, und welche Pflichten (Impressum, Widerrufsrecht) kommen dazu?
+- Soll ein Profil auch ohne Kind-Bezug ausdrücklich „Ich selbst“ sein können? Dann wäre die Einwilligung vereinfacht.
+- Muss der AI Act Art. 50 (Kennzeichnung synthetischer Inhalte) berücksichtigt werden, obwohl keine KI eingesetzt wird? Vermutlich nein (regelbasierte Engine), aber prüfen, sobald Phase 5 (ML) kommt.

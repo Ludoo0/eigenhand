@@ -1,0 +1,87 @@
+# Handschrift → GoodNotes – Projektdokumentation
+
+> **Stand:** 2026-11-26
+
+Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** in die **eigene Handschrift** des Nutzers umsetzt und als **`.goodnotes`-Datei mit echten, editierbaren Strichen** ausgibt. Das Ziel ist eine leere, linierte oder karierte Seite oder ein importiertes Arbeitsblatt. Es gibt keine KI ([ADR-0004](architecture/decisions/ADR-0004-keine-ki.md)).
+
+**Stack:** Bun + TypeScript · React + Vite + Tailwind + shadcn/ui · Hono · Postgres · MinIO · Docker Compose. Details: [Architektur](architecture/overview.md).
+
+## Wegweiser
+
+| Ich will … | Lies |
+|---|---|
+| wissen, wo das Projekt gerade steht | [STATUS](STATUS.md) |
+| verstehen, was gebaut wird | [Spec 00 Produkt](specs/00-produkt.md) |
+| wissen, wie es aussehen und sich anfühlen soll | [Spec 01 UX/UI](specs/01-ux-ui.md) |
+| den technischen Aufbau verstehen | [Architektur-Überblick](architecture/overview.md) |
+| wissen, warum etwas so entschieden wurde | [ADRs](#entscheidungen-adrs) |
+| wissen, was als Nächstes kommt | [Spec 11 Roadmap](specs/11-roadmap.md) |
+| Hintergrundwissen (Format, Synthese, Pencil …) | [Recherche](#recherche) |
+
+## Specs
+| Nr. | Dokument | Präfix |
+|---|---|---|
+| 00 | [Produkt](specs/00-produkt.md) | `PRD` |
+| 01 | [UX/UI & Designsystem](specs/01-ux-ui.md) | `UX` |
+| 02 | [Handschriftproben & Glyphenbibliothek](specs/02-handschriftproben.md) | `SMP` |
+| 03 | [Texteingabe & Markup](specs/03-texteingabe-und-markup.md) | `MKP` |
+| 04 | [Render-Engine](specs/04-render-engine.md) | `ENG` |
+| 05 | [Seiten & Arbeitsblätter](specs/05-seiten-und-arbeitsblaetter.md) | `PAP` |
+| 06 | [Export (.goodnotes / PDF)](specs/06-export.md) | `EXP` |
+| 07 | [API](specs/07-api.md) | `API` |
+| 08 | [Datenmodell](specs/08-datenmodell.md) | `DAT` |
+| 09 | [Konten & Datenschutz](specs/09-konten-und-datenschutz.md) | `ACC` |
+| 10 | [Nichtfunktionale Anforderungen](specs/10-nichtfunktional.md) | `NFR` |
+| 11 | [Roadmap](specs/11-roadmap.md) | `RMP` |
+
+## Architektur
+- [Überblick](architecture/overview.md): Systemkontext, Monorepo, Datenfluss, Querschnittsthemen
+
+### Entscheidungen (ADRs)
+| ADR | Titel | Status |
+|---|---|---|
+| [0001](architecture/decisions/ADR-0001-bun-typescript.md) | Bun + TypeScript, getrennte Apps | Beschlossen |
+| [0002](architecture/decisions/ADR-0002-react-vite-shadcn.md) | React + Vite + Tailwind + shadcn/ui | Beschlossen |
+| [0003](architecture/decisions/ADR-0003-postgres-docker-minio.md) | Postgres, Docker Compose, MinIO | Beschlossen |
+| [0004](architecture/decisions/ADR-0004-keine-ki.md) | Keine KI-Anbindung | Beschlossen |
+| [0005](architecture/decisions/ADR-0005-glyphen-bibliothek.md) | Glyphen-Bibliothek statt ML | Beschlossen |
+| [0006](architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md) | `.goodnotes`-Export mit PDF-Fallback | Beschlossen (Spike ausstehend) |
+| [0007](architecture/decisions/ADR-0007-inkdocument-mm.md) | InkDocument in mm | Beschlossen |
+| [0008](architecture/decisions/ADR-0008-isomorphe-engine-seed.md) | Isomorphe Engine mit Seed | Beschlossen |
+| [0009](architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repo ggf. Open Source | Beschlossen |
+
+## Recherche
+| Nr. | Thema |
+|---|---|
+| 01 | [GoodNotes-Dateiformat](research/01-goodnotes-dateiformat.md): Aufbau, Community-Projekte, Import, Fallback, TS-Umsetzung |
+| 02 | [Handschrift-Synthese](research/02-handschrift-synthese.md): ML-Modelle vs. Glyphen-Bibliothek, Mathe, Datensätze |
+| 03 | [Erfassung im Browser](research/03-erfassung-im-browser.md): Pointer Events, Apple Pencil, Recorder |
+| 04 | [Arbeitsblätter](research/04-arbeitsblaetter.md): PDF-Vektoren, Foto-Entzerrung, Feldvorschläge |
+| 05 | [Datenschutz & Auth](research/05-datenschutz-und-auth.md): DSGVO, Minderjährige, Passkeys |
+
+**Archiv:** [KI-Anbindung (verworfen)](archive/ki-anbindung.md)
+
+## Konventionen
+- **Kopfzeile** jeder Datei: `> **Status:** … · **Stand:** JJJJ-MM-TT · **Verwandt:** …`
+  - Status-Werte: *Entwurf*, *Beschlossen*, *Abgeschlossen (Recherche)*, *Verworfen*, *Ersetzt durch …*
+- **Anforderungen:** `REQ-<PRÄFIX>-<NNN>` mit Priorität **MUSS / SOLL / KANN** und Phase (0–5 laut [Roadmap](specs/11-roadmap.md)).
+  - IDs werden nie neu vergeben. Gestrichene Anforderungen werden ~~durchgestrichen~~ markiert.
+- Jede Spec endet mit **Akzeptanzkriterien** und **Offenen Fragen**.
+- **Belegstatus** in Recherchen: **[V]** geprüft · **[T]** von Dritten behauptet · **[U]** unsicher. Quellen jeweils am Dokumentende.
+- **Sprache:** Deutsch. Code-Bezeichner, Pfade und Typnamen auf Englisch.
+- **Neue Entscheidungen** werden als neuer ADR festgehalten (Vorlage: [ADR-0000-vorlage.md](architecture/decisions/ADR-0000-vorlage.md)). Bestehende ADRs werden nicht umgeschrieben, sondern mit „Ersetzt durch ADR-XXXX“ markiert.
+- Änderungen an Specs: `Stand` aktualisieren, Wesentliches im Abschnitt „Änderungshistorie“ am Ende der Spec notieren.
+
+## Glossar
+| Begriff | Bedeutung |
+|---|---|
+| **Profil** | Eine Handschrift, z. B. ein Kind. Gehört zu einem Konto. |
+| **Probe / Sample** | Live im Recorder geschriebene Striche zu einem Vorlagen-Feld |
+| **Glyphe / Variante** | Normalisierte Striche eines Zeichens bzw. Bigramms; mehrere Varianten pro Glyphe |
+| **Glyphenbibliothek** | Versionierte Menge aller Glyphen eines Profils |
+| **InkDocument** | Zwischenformat: Seiten, Hintergrund, Striche in mm ([ADR-0007](architecture/decisions/ADR-0007-inkdocument-mm.md)) |
+| **Block-AST** | Ergebnis des Markup-Parsers (Absätze, Mathe, Rechnen …) |
+| **Feld** | Rechteck auf einem Arbeitsblatt, in das Text geschrieben wird |
+| **Lineatur** | Deutsche Schul-Linierung (LIN 1–4, Erwachsene) |
+| **Golden File** | Echte, mit GoodNotes erzeugte Referenzdatei für Tests |
+| **Seed** | Startwert des Zufallsgenerators. Gleicher Seed ergibt die gleiche Handschrift-Variation |

@@ -1,0 +1,112 @@
+# 04 – Render-Engine (Text → Striche)
+
+> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
+
+## 1. Ziel und Schnittstelle
+Paket `packages/handwriting-engine`, **isomorph**: Es läuft im Browser für die Vorschau und im Worker für den Export, mit identischem Ergebnis. Es nutzt keine DOM- oder Node-APIs. MathJax wird im `liteAdaptor`-Modus verwendet.
+
+```ts
+interface RenderInput {
+  blocks: Block[];                 // aus packages/markup
+  library: GlyphLibrary;           // Profil-Glyphen + Profil-Metriken
+  style: StyleParams;              // §4, Profil-Defaults + Dokument-Overrides
+  target: PageTarget[] | FieldTarget[]; // Papier-Geometrie (Linien/Raster) oder Arbeitsblatt-Felder
+  pen: { color: RGBA; widthMm: number };
+  seed: number;                    // uint32, deterministisch
+}
+interface RenderOutput { doc: InkDocument; warnings: Warning[]; overflow: SourceSpan[] }
+function render(input: RenderInput): RenderOutput;
+```
+Alle Koordinaten sind in **mm**, Ursprung oben links. `InkDocument` ist in `packages/ink-core` definiert (siehe [08](08-datenmodell.md)).
+
+## 2. Determinismus
+- **REQ-ENG-001 (MUSS, 1):** Gleiche Eingabe (inklusive `seed` und Bibliotheksversion) ergibt ein **bitgleiches** `InkDocument`. Zufall gibt es nur über einen PRNG (`xoshiro128**`) in `ink-core`, abgeleitet hierarchisch: `seed → Seite → Zeile → Wort → Glyphe`. Eine Änderung in Absatz 3 lässt die Zufallswerte der Absätze 1 und 2 unverändert, damit die Vorschau beim Tippen nicht „flackert“.
+- **REQ-ENG-002 (MUSS, 1):** „Neu würfeln“ setzt nur `seed` neu.
+- Gleitkomma: keine plattformabhängigen Funktionen in Hotpaths (`Math.sin` u. ä. sind in V8/JSC hinreichend gleich). Gerundet wird beim Export auf 0,01 mm.
+
+## 3. Pipeline
+1. **Shaping:** Für jeden Inline-Text wird die Folge von Glyph-Kandidaten gesucht. **Greedy longest match:** Trigramm vor Bigramm vor Einzelzeichen, sofern in der Bibliothek vorhanden und `style.connections` aktiv.
+2. **Variantenwahl:** Pro Zeichen wird eine Variante gezogen, gewichtet und **ohne direkte Wiederholung** derselben Variante innerhalb von 8 Vorkommen des Zeichens (Ringpuffer pro Zeichen).
+3. **Wortaufbau:** Die Glyphen werden auf eine lokale Grundlinie gesetzt, mit `advance` plus Kerning aus `style.letterSpacing` und Jitter. Bei verbundenen Glyphen (§5) kommen Verbindungsstriche dazu.
+4. **Zeilenumbruch:** Greedy auf die verfügbare Zeilenbreite des Targets, minus Rand-Jitter rechts (0–4 mm). Silbentrennung gibt es nicht (Kinder trennen selten), aber Wörter, die länger als die Zeile sind, werden hart umbrochen, mit Warnung.
+5. **Zeilenplatzierung:** Die Wort-Grundlinie wird auf die Papierzeile gesetzt (§7). Darauf kommen Zeilen-Drift und Grundlinien-Jitter.
+6. **Variation pro Glyphe:** affine Transformation und elastische Verzerrung (§4).
+7. **Seitenumbruch:** Läuft eine Seite voll, folgt die nächste. Bei Feld-Targets erzeugt der Überlauf eine `overflow`-Warnung, die Seite wird nicht automatisch erweitert.
+8. **Strich-Ausgabe:** Die Striche werden in Seitenkoordinaten transformiert, mit Druckwerten aus der Probe und mit `pen.color`/`pen.widthMm`. Das Ergebnis ist ein `InkDocument`.
+
+## 4. Variationsparameter
+`StyleParams` haben Profil-Defaults (aus den Profil-Metriken, siehe [02 §4](02-handschriftproben.md#4-normalisierung-probe--glyphe)). Ein Regler „Ordentlichkeit“ (0–1) skaliert alle Jitter-Werte gemeinsam.
+
+| Parameter | Wirkung | Default | Bereich |
+|---|---|---|---|
+| `xHeightMm` | Zielgröße, alle Glyphen werden darauf skaliert | aus Papier (§7), sonst Profil-Median | 2–8 mm |
+| `slantDeg` | zusätzliche Scherung zur Profil-Neigung | 0 | −10…+10° |
+| `scaleJitter` | Skalierung je Glyphe | ±4 % | 0–10 % |
+| `rotJitterDeg` | Rotation je Glyphe | ±1,5° | 0–4° |
+| `shearJitterDeg` | Scherung je Glyphe | ±2° | 0–5° |
+| `baselineJitterMm` | vertikaler Versatz je Glyphe | ±0,25 mm | 0–0,8 mm |
+| `lineDriftMm` | lineare Abweichung über die Zeile (Steigung) | ±0,8 mm über die Zeile | 0–2 mm |
+| `elasticAmpMm` | Perlin-Verzerrung der Punkte (Frequenz 0,6/mm) | 0,12 mm | 0–0,4 mm |
+| `letterSpacingMm` | Grundabstand zwischen Glyphen (additiv zu `advance`) | Profil | −0,5…+1,5 mm |
+| `wordSpacingMm` | Wortabstand Mittelwert / σ | Profil (z. B. 3,2 / 0,6 mm) | 1,5–6 mm |
+| `fatigue` | Zunahme von Jitter und Größe über die Seite (Ermüdung) | 0,15 | 0–0,5 |
+| `marginJitterMm` | Variation des linken Zeilenanfangs | 0,8 mm | 0–3 mm |
+| `connections` | Bigramme/Verbindungsstriche aktiv | an, wenn Set vorhanden | an/aus |
+
+- **REQ-ENG-003 (MUSS, 1):** Alle Parameter sind in `StyleParams` typisiert, mit zod validiert und in den Profilen persistiert.
+- **REQ-ENG-004 (MUSS, 1):** Die Variation verändert **nie** die Strichreihenfolge und die Strichanzahl einer Glyphe.
+- **REQ-ENG-005 (SOLL, 1):** Der Druckverlauf der Probe bleibt erhalten. Mit `pressureJitter` (±5 %) wird er leicht moduliert. (Der Ballpoint-Export nutzt eine konstante Breite pro Strich, siehe [06](06-export.md). Der Druck bleibt im InkDocument für PDF und künftige Stifttypen erhalten.)
+
+## 5. Verbindungen (Schreibschrift, gemischte Schrift)
+- Ist für eine Zeichenfolge ein Bigramm oder Trigramm erfasst, wird es als Einheit verwendet. Das ist die bevorzugte und qualitativ beste Lösung.
+- Sonst gilt, falls `style.connections` aktiv ist und beide Glyphen `exit` bzw. `entry` haben: Es entsteht ein **Verbindungsstrich**. Der Endpunkt des Hauptstrichs der linken Glyphe wird mit einer kubischen Bézierkurve in den Startpunkt der rechten Glyphe geführt, die Tangenten kommen aus den letzten bzw. ersten 1,5 mm. Die Verbindung wird mit dem Hauptstrich der linken Glyphe **zu einem Strich verschmolzen**, wenn der Abstand unter 3 mm liegt.
+- Keine Verbindung nach Großbuchstaben (konfigurierbar), Ziffern, Satzzeichen und vor `x, z` (Druckschrift-typisch, konfigurierbar).
+- **REQ-ENG-006 (SOLL, 1):** Verbindungen sind pro Profil an- und abschaltbar (Druckschrift-Profile: aus).
+
+## 6. Mathe-Layout
+- **REQ-ENG-010 (MUSS, 2):**
+  1. Der TeX-String (aus [03 §4](03-texteingabe-und-markup.md#4-mathe)) wird mit `mathjax-full` (TeX → CHTML/SVG-Layout im `liteAdaptor`) gesetzt.
+  2. Aus dem SVG-Baum werden **pro Symbol** Glyph-ID, Unicode-Zeichen, Position und Skalierung extrahiert (`<use>`-Elemente mit `transform`), ebenso Rechtecke (`<rect>`) für Bruchstriche und Überstriche.
+  3. Die Einheiten werden von MathJax-em auf mm umgerechnet (1 em = `xHeightMm / 0.442`).
+- **Ersetzung:** Jedes Symbol wird durch eine Profil-Glyphe ersetzt. Bounding-Box-Fit erhält das Seitenverhältnis der Probe, die Ausrichtung erfolgt auf die MathJax-Grundlinie.
+- **Konstruktionen statt Glyphen:**
+  - Bruchstrich, Überstrich: Linie mit leichtem Bogen (±0,3 mm) und Überstand von 0,5–1 mm.
+  - Wurzel: Haken (Profil-Glyphe `√`, falls vorhanden, sonst konstruiert) plus gezogene Überlinie.
+  - Große Klammern: die Profil-Glyphe vertikal gestreckt, die Strichstärke bleibt.
+- **„Handschriftisierung“:** Horizontale Abstände ×1,15, Hoch- und Tiefstellungen ×1,1 der MathJax-Größe (Handschrift ist weniger kompakt). Dazu kommt derselbe Jitter wie bei Text, gedämpft (×0,6).
+- **Schriftliches Rechnen (REQ-ENG-011, MUSS, 2):** Für `arithmetic`-Blöcke wird jede Ziffer **zentriert in ein 5-mm-Kästchen** gesetzt (Ziffernhöhe ca. 3,8 mm). Überträge kommen klein (×0,6) in die untere rechte Ecke des Kästchens der Zeile darüber, Linien sind gezogene Striche über die Spalten. Auf nicht-kariertem Papier wird ein virtuelles 5-mm-Raster verwendet.
+
+## 7. Papier-Anbindung (Grid-Snapping)
+- **Liniert:** Die Grundlinie ist die Schreiblinie der Lineatur. Die x-Höhe ergibt sich aus dem Mittelband (bei Lineaturen mit Hilfslinien) bzw. ca. 40 % des Zeilenabstands (einfach liniert). Die Ober- und Unterlängen werden **nicht** beschnitten.
+- **Kariert (5 mm):** Die Schreibzeile belegt **2 Kästchen Höhe**, die Grundlinie liegt auf einer Kästchenlinie, die x-Höhe beträgt ca. 3 mm. Zwischen zwei Textzeilen bleibt standardmäßig 1 Kästchen frei (einstellbar 0–2). Der Text beginnt mit 1 Kästchen Abstand zum Rand.
+- **Leer / gepunktet:** Ein virtuelles Zeilenraster mit dem Zeilenabstand aus den Profil-Metriken (Default 9 mm) erhöht die Drift ×1,5.
+- **Arbeitsblatt-Felder:** Typ `line` nutzt die Feldunterkante als Grundlinie. Typ `box` und `area` arbeiten mit einem internen Zeilenraster, dessen x-Höhe auf die Feldhöhe skaliert wird (min. 2,2 mm, sonst Überlauf-Warnung). Details siehe [05](05-seiten-und-arbeitsblaetter.md).
+- **REQ-ENG-012 (MUSS, 1):** Die Papier-Geometrie kommt ausschließlich aus `packages/paper`. Die Engine kennt keine Papiertypen, sondern nur Zeilen und Raster in mm.
+
+## 8. Einfache Skizzen (Ausblick)
+- **REQ-ENG-020 (KANN, 5):** Linie, Pfeil, Kreis, Rechteck, Dreieck und Koordinatenkreuz werden als parametrische Formen mit Hand-Jitter erzeugt (Stil ähnlich rough.js, aber als Strokes). Beschriftungen kommen aus der Glyphen-Bibliothek.
+
+## 9. Performance
+| Budget | Ziel | Messung |
+|---|---|---|
+| Vorschau 1 Seite A4, ca. 1.500 Zeichen, Browser (iPad M1) | **≤ 100 ms** | Benchmark-Seite in `apps/web` |
+| Vorschau inkrementell (1 Absatz geändert) | ≤ 30 ms | Absatz-Cache nach (Hash des Absatzes, Seed-Pfad) |
+| Mathe-Formel mittlerer Komplexität | ≤ 15 ms | MathJax-Instanz wiederverwenden |
+| Server-Render 10 Seiten | ≤ 1 s | `bun test --bench` |
+
+- **REQ-ENG-030 (MUSS, 1):** Im Browser läuft die Engine in einem **Web Worker**, der Main-Thread blockiert nie länger als 16 ms.
+- **REQ-ENG-031 (SOLL, 1):** Das Ergebnis wird absatzweise gecacht. Die Vorschau zeichnet mit Canvas 2D und perfect-freehand-Umrissen, der Export nutzt die Rohstriche.
+
+## Akzeptanzkriterien
+- [ ] Ein Snapshot-Test (`bun test`): `render()` liefert für Fixture-Profil, Text und Seed 42 ein InkDocument mit unverändertem Hash. Läuft identisch unter Bun und im Browser (Playwright-Run im WebKit).
+- [ ] Eine Änderung im letzten Absatz lässt alle Striche der vorherigen Absätze bitgleich.
+- [ ] In 200 Zeichen Text tritt kein Buchstabe zweimal direkt hintereinander mit derselben Variante auf (bei mindestens 2 Varianten).
+- [ ] Auf kariertem Papier liegen die Grundlinien aller Textzeilen auf Kästchenlinien (±0,3 mm vor Jitter, ±0,6 mm nach Jitter).
+- [ ] `3/4` wird als Bruch gerendert, Zähler und Nenner liegen über bzw. unter dem Bruchstrich, der den breiteren von beiden um 0,5–1 mm überragt.
+- [ ] Ein Additionsblock: Jede Ziffer liegt innerhalb ihres 5-mm-Kästchens.
+- [ ] Die Performance-Budgets aus §9 werden im CI-Benchmark eingehalten (Schwelle: +20 %).
+
+## Offene Fragen
+- Stimmt der Wert `0.442` (x-Höhe/em der MathJax-TeX-Schrift) für unsere Umrechnung? Das wird beim Umsetzen gemessen.
+- Brauchen wir ein „Ermüdungs“-Modell über mehrere Seiten oder nur pro Seite?
+- Sollen die Verbindungsstriche aus den Satzproben gelernt werden (Statistik der Übergangsformen) statt rein geometrisch zu sein? Das ist ein Kandidat für Phase 5.

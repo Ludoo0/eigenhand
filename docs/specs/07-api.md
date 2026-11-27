@@ -1,0 +1,236 @@
+# Spec 07 – API
+
+> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+
+## 1. Grundsätze
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-API-001 | Die REST-API läuft in `apps/api` (Bun + **Hono**) unter dem Präfix `/api/v1`. JSON ist UTF-8, Feldnamen sind `camelCase`. | MUSS | 1 |
+| REQ-API-002 | Jede Ein- und Ausgabe ist mit **zod** beschrieben. Die Schemas liegen in `packages/ink-core` (Fachobjekte) bzw. `apps/api/src/schemas` (Request/Response) und werden mit `apps/web` geteilt. Validiert wird über `@hono/zod-validator`. | MUSS | 1 |
+| REQ-API-003 | Aus den zod-Schemas wird eine OpenAPI-3.1-Beschreibung erzeugt und unter `/api/v1/openapi.json` ausgeliefert (nur Dev und Staging oder hinter Login). | SOLL | 1 |
+| REQ-API-004 | Der Web-Client nutzt einen typisierten Client: Hono RPC (`hc`) oder einen aus OpenAPI generierten. Handgeschriebene `fetch`-Aufrufe mit `any` gibt es nicht. | SOLL | 1 |
+| REQ-API-005 | Langlaufende Arbeit (Export, Arbeitsblatt-Analyse, Konto-Export, Löschung) wird **immer** als Job über pg-boss erledigt. Die API antwortet dann mit `202 Accepted` und einem `Job`-Objekt. | MUSS | 1 |
+| REQ-API-006 | Ressourcen gehören immer genau einem Konto (`accountId`). Jeder Handler prüft die Zugehörigkeit serverseitig. IDs fremder Ressourcen ergeben `404` und nicht `403`, damit man nicht herausfinden kann, welche Ressourcen existieren. | MUSS | 1 |
+| REQ-API-007 | IDs sind UUIDv7 (zeitlich sortierbar), als String übertragen. | MUSS | 1 |
+
+## 2. Authentifizierung
+
+- **better-auth** ist unter `/api/auth/*` eingehängt. Es übernimmt Passkeys (WebAuthn), Magic Links und Sessions.
+- Die Session liegt in einem Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, Präfix `__Host-`.
+- Gegen CSRF müssen zustandsändernde Requests den Header `X-Requested-With: gng` tragen, und der `Origin` wird geprüft.
+- Details stehen in [09](09-konten-und-datenschutz.md).
+
+Legende in der Spalte „Auth“:
+- **–** öffentlich
+- **S** Session nötig
+- **O** Kontoinhaber (Owner)
+- **M** Mitglied, also Owner oder eingeladener Co-Elternteil
+
+## 3. Endpunkte
+
+### 3.1 Auth und Konto
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| POST | `/api/auth/sign-in/magic-link` | Magic Link anfordern (better-auth) | – |
+| GET | `/api/auth/magic-link/verify` | Magic Link einlösen | – |
+| POST | `/api/auth/passkey/*` | Passkey registrieren und anmelden (better-auth) | –/S |
+| POST | `/api/auth/sign-out` | Abmelden | S |
+| GET | `/api/v1/me` | Aktueller Nutzer, Konto, Rolle, Einwilligungsstatus | S |
+| PATCH | `/api/v1/me` | Anzeigename, Sprache, Theme | S |
+| GET | `/api/v1/account` | Kontodaten, Mitglieder, Kontingente | M |
+| POST | `/api/v1/account/invitations` | Co-Elternteil einladen | O |
+| DELETE | `/api/v1/account/invitations/:id` | Einladung zurückziehen | O |
+| POST | `/api/v1/invitations/:token/accept` | Einladung annehmen | S |
+| DELETE | `/api/v1/account/members/:userId` | Mitglied entfernen | O |
+| GET | `/api/v1/account/consents` | Einwilligungen ansehen | M |
+| POST | `/api/v1/account/consents` | Einwilligung erteilen oder widerrufen | O |
+| POST | `/api/v1/account/data-export` | Datenexport (Art. 20) als Job starten | O |
+| POST | `/api/v1/account/deletion` | Kontolöschung beantragen (mit Bestätigung, siehe 09) | O |
+| DELETE | `/api/v1/account/deletion` | Löschantrag innerhalb der Karenzzeit zurückziehen | O |
+
+### 3.2 Profile (Handschriften)
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| GET | `/api/v1/profiles` | Profile des Kontos | M |
+| POST | `/api/v1/profiles` | Profil anlegen (Name, Klassenstufe, Standard-Papier) | M |
+| GET | `/api/v1/profiles/:id` | Profil mit Abdeckung und aktiver Glyphenbibliothek | M |
+| PATCH | `/api/v1/profiles/:id` | Name und Render-Parameter (Ordentlichkeit, Größe, Neigung) | M |
+| DELETE | `/api/v1/profiles/:id` | Profil samt Proben, Glyphen und Dokumenten löschen | O |
+
+### 3.3 Proben und Glyphen
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| GET | `/api/v1/sample-templates` | Verfügbare Vorlagen-Sets (Basis, Mathe, Verbindungen, Kontrollsätze) | S |
+| POST | `/api/v1/profiles/:id/sample-sessions` | Erfassungssitzung für ein Vorlagen-Set starten | M |
+| GET | `/api/v1/sample-sessions/:id` | Sitzung mit Feldern und Status | M |
+| PUT | `/api/v1/sample-sessions/:id/cells/:cellKey` | Striche eines Feldes speichern oder ersetzen (idempotent) | M |
+| DELETE | `/api/v1/sample-sessions/:id/cells/:cellKey` | Feld leeren | M |
+| POST | `/api/v1/sample-sessions/:id/complete` | Sitzung abschließen, startet Normalisierung und Bibliotheksbau (Job) | M |
+| GET | `/api/v1/profiles/:id/glyph-library` | Aktive Bibliothek (für die Vorschau im Browser, gecacht über ETag) | M |
+| GET | `/api/v1/profiles/:id/glyph-library/versions` | Versionen der Bibliothek | M |
+| POST | `/api/v1/profiles/:id/glyph-library/versions/:v/activate` | Ältere Version aktivieren | M |
+| PATCH | `/api/v1/glyph-variants/:id` | Variante deaktivieren oder wieder aktivieren | M |
+| GET | `/api/v1/profiles/:id/coverage` | Abdeckung: welche Zeichen fehlen oder zu wenige Varianten haben | M |
+
+### 3.4 Dokumente und Seiten
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| GET | `/api/v1/documents?profileId=&cursor=&limit=` | Dokumentliste | M |
+| POST | `/api/v1/documents` | Dokument anlegen (Profil, Titel, Papier oder Arbeitsblatt) | M |
+| GET | `/api/v1/documents/:id` | Dokument mit Seiten und Quelltext | M |
+| PATCH | `/api/v1/documents/:id` | Titel, Quelltext, Seed, Stiftfarbe und -stärke (Optimistic Locking über `revision`) | M |
+| DELETE | `/api/v1/documents/:id` | Löschen | M |
+| POST | `/api/v1/documents/:id/duplicate` | Kopie anlegen | M |
+| POST | `/api/v1/documents/:id/pages` | Seite hinzufügen (Papier oder Arbeitsblattseite) | M |
+| PATCH | `/api/v1/documents/:id/pages/:pageId` | Papiertyp, Reihenfolge, Format | M |
+| DELETE | `/api/v1/documents/:id/pages/:pageId` | Seite entfernen | M |
+
+### 3.5 Arbeitsblätter und Felder
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| POST | `/api/v1/worksheets` | Upload (multipart: PDF oder Bild), Ergebnis ist ein Analyse-Job | M |
+| GET | `/api/v1/worksheets/:id` | Metadaten, Seiten, Analyse-Status | M |
+| GET | `/api/v1/worksheets/:id/pages/:n/image?w=` | Gerasterte Seitenvorschau (WebP) | M |
+| POST | `/api/v1/worksheets/:id/rectify` | Foto entzerren (4 Eckpunkte), Ergebnis ist ein Job | M |
+| GET | `/api/v1/worksheets/:id/fields` | Felder (Vorschläge und bestätigte) | M |
+| POST | `/api/v1/worksheets/:id/fields` | Feld manuell anlegen | M |
+| PATCH | `/api/v1/worksheets/:id/fields/:fieldId` | Feld verschieben, Größe ändern, Typ, Reihenfolge, Status | M |
+| DELETE | `/api/v1/worksheets/:id/fields/:fieldId` | Feld löschen | M |
+| DELETE | `/api/v1/worksheets/:id` | Arbeitsblatt löschen | M |
+
+Der Text pro Feld gehört zum Dokument (`documents.source.fields[fieldId]`) und wird über `PATCH /documents/:id` geschrieben.
+
+### 3.6 Exporte und Jobs
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| POST | `/api/v1/documents/:id/exports` | Export starten (`format: "goodnotes" \| "pdf"`) | M |
+| GET | `/api/v1/exports/:id` | Status, Format, Fallback-Grund | M |
+| GET | `/api/v1/exports/:id/file` | Datei herunterladen (siehe [06](06-export.md) REQ-EXP-081) | M |
+| GET | `/api/v1/jobs/:id` | Job-Status (`queued`, `running`, `succeeded`, `failed`), Fortschritt, Ergebnis-Referenz | M |
+| GET | `/api/v1/jobs/:id/events` | Server-Sent Events für den Fortschritt (Alternative zum Polling) | M |
+
+### 3.7 Betrieb
+
+| Methode | Pfad | Zweck | Auth |
+|---|---|---|---|
+| GET | `/healthz` | Liveness | – |
+| GET | `/readyz` | Readiness (Datenbank und MinIO erreichbar) | – (nur intern über Caddy) |
+| GET | `/metrics` | Prometheus-Metriken | intern |
+
+## 4. Schema-Beispiele (zod)
+
+```ts
+// apps/api/src/schemas/documents.ts
+import { z } from "zod";
+import { PaperSpec, PenSpec } from "@gng/ink-core";
+
+export const CreateDocumentBody = z.object({
+  profileId: z.string().uuid(),
+  title: z.string().trim().max(120).default(""),
+  background: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("paper"), paper: PaperSpec }),
+    z.object({ kind: z.literal("worksheet"), worksheetId: z.string().uuid() }),
+  ]),
+  pen: PenSpec.default({ color: "#1f2a44", width: "medium" }),
+});
+
+export const PatchDocumentBody = z.object({
+  revision: z.number().int().nonnegative(),          // Optimistic Locking
+  title: z.string().trim().max(120).optional(),
+  source: z.string().max(50_000).optional(),          // Markup-Quelltext, siehe Spec 03
+  fieldTexts: z.record(z.string().uuid(), z.string().max(5_000)).optional(),
+  seed: z.number().int().min(0).max(2 ** 31 - 1).optional(),
+  pen: PenSpec.optional(),
+});
+
+export const CellStrokesBody = z.object({
+  strokes: z.array(StrokeSchema).max(200),            // StrokeSchema aus ink-core (Spec 08)
+  device: z.object({ pointerType: z.literal("pen"), userAgent: z.string().max(300) }),
+});
+
+export const Job = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["export", "worksheet.analyze", "worksheet.rectify", "glyphs.build", "account.export", "account.delete"]),
+  status: z.enum(["queued", "running", "succeeded", "failed"]),
+  progress: z.number().min(0).max(1).nullable(),
+  resultRef: z.object({ type: z.string(), id: z.string().uuid() }).nullable(),
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+});
+```
+
+## 5. Fehlerformat
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-API-020 | Fehler kommen als **RFC 9457 Problem Details** (`application/problem+json`). | MUSS | 1 |
+| REQ-API-021 | Pflichtfelder sind `type` (URI `https://gng.invalid/problems/<code>`), `title`, `status` und `code` (stabiler, maschinenlesbarer Code, z. B. `document.revision_conflict`). Optional kommen `detail`, `instance` (Request-ID) und `errors` (zod-Feldfehler als `[{ path, message }]`) hinzu. | MUSS | 1 |
+| REQ-API-022 | Fehlermeldungen enthalten keine Stacktraces, SQL oder internen Pfade. Jede Antwort trägt den Header `X-Request-Id`. | MUSS | 1 |
+
+```json
+{
+  "type": "https://gng.invalid/problems/document.revision_conflict",
+  "title": "Das Dokument wurde inzwischen geändert.",
+  "status": 409,
+  "code": "document.revision_conflict",
+  "detail": "Erwartete Revision 12, aktuell 13.",
+  "instance": "req_01JF…"
+}
+```
+
+Standard-Statuscodes:
+
+| Status | Bedeutung |
+|---|---|
+| 400 | Validierung fehlgeschlagen |
+| 401 | Nicht angemeldet |
+| 403 | Rolle reicht nicht (nur bei eigenen Ressourcen) |
+| 404 | Nicht gefunden oder fremd |
+| 409 | Revisionskonflikt |
+| 413 | Upload zu groß |
+| 415 | Falscher Dateityp |
+| 422 | Fachlich unmöglich, z. B. Export ohne Glyphen |
+| 429 | Rate Limit |
+| 503 | Wartung, Export gesperrt |
+
+## 6. Pagination, Caching, Nebenläufigkeit
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-API-030 | Listen arbeiten mit **Cursor-Pagination**: `?cursor=<opaque>&limit=<1..100, Standard 25>`. Die Antwort sieht so aus: `{ items: [...], nextCursor: string \| null }`. Sortiert wird standardmäßig nach `updatedAt desc, id desc`. | MUSS | 1 |
+| REQ-API-031 | Die Glyphenbibliothek wird mit `ETag` (Versions-Hash) und `Cache-Control: private, max-age=0, must-revalidate` ausgeliefert. Die Vorschau lädt sie nur bei Änderung neu. | MUSS | 1 |
+| REQ-API-032 | Dokumente haben ein Feld `revision`. Ein `PATCH` mit veralteter Revision ergibt `409`. | MUSS | 1 |
+| REQ-API-033 | `PUT` für Probenfelder ist idempotent. Die Erfassung kann nach einem Verbindungsabbruch gefahrlos wiederholt werden. | MUSS | 1 |
+| REQ-API-034 | `POST` zum Anlegen von Exporten akzeptiert einen `Idempotency-Key`-Header (24 h gültig). | SOLL | 4 |
+
+## 7. Rate Limits und Upload-Grenzen
+
+| ID | Anforderung | Prio | Phase |
+|---|---|---|---|
+| REQ-API-040 | Rate Limits gelten pro Konto und zusätzlich pro IP für nicht angemeldete Endpunkte (Speicher: Postgres oder In-Memory pro Instanz). Bei Überschreitung kommt `429` mit `Retry-After`. Startwerte:<br>– Magic Link anfordern: 5 pro Stunde je E-Mail, 20 pro Stunde je IP<br>– Exporte: 60 pro Stunde je Konto<br>– Arbeitsblatt-Uploads: 30 pro Stunde je Konto<br>– allgemeine API: 600 pro Minute je Session | MUSS | 4 |
+| REQ-API-041 | Uploads für Arbeitsblätter:<br>– PDF ≤ **25 MB**, höchstens **20 Seiten**<br>– Bilder (JPEG, PNG, HEIC, WebP) ≤ **15 MB**, höchstens 40 Megapixel<br>Der Typ wird über Magic Bytes geprüft, nicht über die Endung. | MUSS | 3 |
+| REQ-API-042 | Request-Body für JSON höchstens 2 MB, Strich-PUT pro Feld höchstens 512 KB. | MUSS | 1 |
+| REQ-API-043 | Kontingente pro Konto (konfigurierbar): Profile ≤ 10, Dokumente ≤ 2000, Speicher ≤ 2 GB. Werden sie überschritten, kommt `422` mit Code `quota.exceeded`. | SOLL | 4 |
+
+## 8. Akzeptanzkriterien
+
+1. **AK-API-1:** Für jeden Endpunkt der Tabellen in §3 gibt es einen Integrationstest (`bun test` gegen eine Test-Postgres). Er prüft: Erfolgsfall, fehlende Session (401) und Zugriff auf eine fremde Ressource (404).
+2. **AK-API-2:** Jede Fehlerantwort ist gültiges `application/problem+json` mit `code` und `X-Request-Id` (Contract-Test).
+3. **AK-API-3:** Ein `PATCH /documents/:id` mit veralteter `revision` ergibt `409 document.revision_conflict`.
+4. **AK-API-4:** Ein Upload einer 30-MB-PDF ergibt `413`. Eine umbenannte `.exe` als `.pdf` ergibt `415`.
+5. **AK-API-5:** Der 6. Magic-Link-Request für dieselbe E-Mail innerhalb einer Stunde ergibt `429` mit `Retry-After`.
+6. **AK-API-6:** `POST /documents/:id/exports` antwortet in < 200 ms mit `202` und einem Job. Der Job-Status geht über `running` bis `succeeded`, und `GET /exports/:id/file` liefert die Datei.
+7. **AK-API-7:** Die OpenAPI-Datei wird ohne Fehler erzeugt und deckt alle `/api/v1`-Routen ab.
+
+## 9. Offene Fragen
+
+- Hono RPC oder ein aus OpenAPI generierter Client? Hono RPC ist im Bun-Monorepo einfacher, OpenAPI ist offener für spätere Drittclients.
+- Reicht Polling plus SSE für Job-Fortschritt, oder wird später WebSocket gebraucht (z. B. für gemeinsames Bearbeiten)?
+- Rate-Limit-Speicher: Postgres reicht für eine Instanz. Bei horizontaler Skalierung neu bewerten.
+- Brauchen Kinderprofile einen eigenen eingeschränkten Gerätezugang (PIN) für die Probenerfassung auf dem iPad des Kindes? (siehe [09](09-konten-und-datenschutz.md))

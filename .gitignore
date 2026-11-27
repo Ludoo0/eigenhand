@@ -1,0 +1,26 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Private data – never commit (ADR-0009)
+fixtures/private/
+data/
+*.goodnotes
+!fixtures/public/**/*.goodnotes
+
+# Spike output
+out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
