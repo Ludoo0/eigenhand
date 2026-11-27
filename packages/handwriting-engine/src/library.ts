@@ -2,6 +2,7 @@
  * Glyphenbibliothek aus normalisierten Proben und Abdeckungsbericht (Spec 02 §4.6–7, §5, §6).
  */
 import { type Glyph, type GlyphVariant, hashString, type Stroke } from "@gng/ink-core";
+import { estimateStrokeWidthMm } from "./metrics.ts";
 import { medianOf } from "./normalize.ts";
 import type {
   BuildLibraryInput,
@@ -18,8 +19,6 @@ import { ENGINE_VERSION } from "./version.ts";
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-/** Kein Druck/keine Breite gemessen: feste Standardbreite des Kugelschreibers. */
-const MEAN_STROKE_WIDTH_MM = 0.5;
 const ASCENDER_KEYS = new Set([..."bdfhklt", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
 const DESCENDER_KEYS = new Set([..."gjpqy"]);
 const X_SET = new Set(X_HEIGHT_CHARS);
@@ -105,7 +104,9 @@ export function buildLibrary(input: BuildLibraryInput): BuildLibraryResult {
     ascenderRatio: ratio(ASCENDER_KEYS, (v) => -v.bbox.y, 1.8),
     descenderRatio: ratio(DESCENDER_KEYS, (v) => v.bbox.y + v.bbox.h, 0.8),
     meanSlantDeg: slants.length ? r4(medianOf(slants)) : 0,
-    meanStrokeWidthMm: MEAN_STROKE_WIDTH_MM,
+    meanStrokeWidthMm: estimateStrokeWidthMm(
+      glyphs.flatMap((g) => g.variants.flatMap((v) => v.strokes)),
+    ),
   };
 
   // Profilweite Prüfungen

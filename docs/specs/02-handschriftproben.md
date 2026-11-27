@@ -1,6 +1,6 @@
 # 02 – Handschriftproben (Erfassung & Glyphen-Bibliothek)
 
-> **Status:** Entwurf, Phase 1 in Umsetzung · **Stand:** 2026-11-27 (Engine: Vorlagen, Normalisierung, Abdeckung) · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
+> **Status:** Entwurf, Phase 1 umgesetzt, Phase-2-Sets und Profil-Metriken umgesetzt · **Stand:** 2026-11-27 (Phase 2: Set `mathe` v2 optional, Profil-Metriken) · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
 
 ## 1. Ziel
 Pro Profil entsteht eine **Glyphen-Bibliothek**: echte, live geschriebene Striche je Zeichen in mehreren Varianten, normalisiert auf ein gemeinsames Koordinatensystem. Daraus setzt die [Render-Engine](04-render-engine.md) beliebigen Text zusammen.
@@ -25,7 +25,7 @@ interface Prompt {
 |---|---|---|---|---|
 | **Basis** | a–z, A–Z, ä ö ü Ä Ö Ü ß, 0–9, `. , ; : ! ? - – ( ) " „ “ ' /` | 4 (Ziffern 5) | ja | 1 |
 | **Verbindungen** | ca. 40 häufige deutsche Bigramme/Trigramme: en er ch de ei ie in te nd ge st un sch ck es be an ng re au … | 3 | empfohlen (Pflicht bei Schreibschrift-Profil) | 1 |
-| **Mathe** | `+ − · × : ÷ = ≠ < > ≤ ≥ ≈ % € ° ( ) [ ] { } √ π ∞ ∠ ⊥ ∥ → ⇒`, Bruchstrich-Muster, Komma | 3 | ja ab Phase 2 | 2 |
+| **Mathe** | `+ − · × : ÷ = ≠ < > ≤ ≥ ≈ % € ° ( ) [ ] { } √ π ∞ ∠ ⊥ ∥ → ⇒`, Bruchstrich-Muster, Komma; ab v2 zusätzlich Ziffern 0–9 im Karo | 3 | ~~ja ab Phase 2~~ optional (Entscheidung 2026-11-27, siehe §5 Umsetzung) | 2 |
 | **Griechisch & Extra** | α β γ δ λ μ σ φ Δ Σ Ω ∫ ∑ | 2 | optional | 2 |
 | **Sätze** | 8 Kontrollsätze (Pangramme, Schulwörter), je 1 Zeile | 1 | ja | 1 |
 
@@ -108,7 +108,12 @@ Eine automatische Zeichenerkennung (HWR) ist **nicht** vorgesehen (keine externe
 - Die Einheit ist zunächst die x-Höhe der Feld-Hilfslinie. `buildLibrary` skaliert danach alle Varianten auf die **gemessene** x-Höhe (Median der Oberkanten von a c e m n o r s u v w x z).
 - REQ-SMP-012: Für Satzzeichen (`. , ; : ! ? - – ' " „ “`) gilt die Mindest-Tintenlänge 0,5 mm statt 3 mm, weil ein Punkt sonst nie gültig wäre.
 - REQ-SMP-014: Der Ausreißer-Test vergleicht jede Variante mit den **übrigen** Varianten (leave-one-out, σ mit Untergrenze). Mit Kandidat im Mittel erreicht der z-Wert bei 3–5 Varianten nie 2,5.
-- `meanStrokeWidthMm` ist vorerst die Konstante 0,5 mm (kein Breitenmaß aus den Proben). Wortabstand, Zeilen-Drift und Schreibtempo aus den Sätzen (§4.6, §4.1) sind **noch nicht** umgesetzt.
+- ~~`meanStrokeWidthMm` ist vorerst die Konstante 0,5 mm (kein Breitenmaß aus den Proben). Wortabstand, Zeilen-Drift und Schreibtempo aus den Sätzen (§4.6, §4.1) sind **noch nicht** umgesetzt.~~ → Phase 2, siehe unten.
+
+**Umsetzung Phase 2 (2026-11-27):**
+- **Set `mathe` Version 2:** zusätzliche Felder `mathe.0`–`mathe.9` (Ziffern im Karo, `glyphKind: "char"`, 3 Varianten). Sie landen in der Bibliothek bei denselben Glyphen wie die Basis-Ziffern (mehr Varianten). `² ³ ¹` und `₀–₉` werden aus den Ziffern abgeleitet und nicht eigens geschrieben. `( ) : ,` kommen weiter aus dem Basis-Set. Das Bruchstrich-Muster `─` wird erfasst, die Engine zeichnet Bruchstriche aber konstruiert (Spec 04 §6).
+- **`mathe` und `griechisch` sind optional** (Entscheidung Hypervisor): Sie zählen nicht in die Pflicht-Abdeckung (`CoverageReport.ratio`, `missing`, `sparse`), damit die Quote bestehender Profile durch Phase 2 nicht sinkt. Die Abdeckung pro Set bleibt in `sets[]` sichtbar. Fehlende Mathe-Zeichen konstruiert die Engine mit Warnung `missing_glyph`.
+- **Profil-Metriken (§4 Schritt 6):** `computeProfileMetrics(sentences: SampleInput[]): ProfileMetrics` in `src/metrics.ts`. Wortsegmentierung über x-Lücken: die W−1 größten Lücken sind Wortlücken, gültig nur wenn die kleinste davon ≥ 1,5 × die größte übrige ist (sonst nur Drift und Tempo). Drift = |Steigung der Grundlinien-Regression| × 180 mm (Grundlinie je Cluster = 80.-Perzentil der y-Werte), Median über Sätze, 0–2 mm. Tempo = Tintenlänge / Schreibzeit (mm/s). `meanStrokeWidthMm` wird **geschätzt**: ohne Druck 0,5 mm, mit Druck 0,5 · (0,6 + 0,8 · mittlerer Druck), 0,3–0,8 mm (`estimateStrokeWidthMm`, auch in `buildLibrary`). `profileMetricsToParams()` liefert `wordSpacingMm`, `lineDriftMm` und `pen.widthMm` für `layout()`. Getestet nur mit synthetischen Sätzen; die Speicherung beim `glyphs.build` fehlt noch (Backend).
 
 ## 6. Abdeckung
 - **REQ-SMP-018 (MUSS, 1):** Abdeckung pro Set in Prozent = erfasste gültige Varianten / geforderte Varianten. Status pro Zeichen: `missing` (0), `partial` (< Mindestanzahl 3; Ziffern 3), `complete`.

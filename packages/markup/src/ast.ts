@@ -13,23 +13,38 @@ export type InlineMark = "underline" | "strike";
 
 export type Inline =
   | { type: "text"; text: string; marks?: InlineMark[]; span: SourceSpan }
-  /** Inline-Mathe als TeX (einfache Notation wird vor dem Parsing nach TeX übersetzt). */
-  | { type: "math"; tex: string; span: SourceSpan }
+  /**
+   * Inline-Mathe als TeX (einfache Notation wird vor dem Parsing nach TeX übersetzt).
+   * `notation`: "tex" = `$…$` im Quelltext, "simple" = automatisch erkannte Alltagsnotation
+   * (Spec 03 §4.1); fehlt das Feld, gilt "tex".
+   */
+  | { type: "math"; tex: string; span: SourceSpan; notation?: MathNotation }
   /** harter Zeilenumbruch innerhalb eines Absatzes */
   | { type: "break"; span: SourceSpan };
 
-/** Eine Zeile des schriftlichen Rechnens (Spec 03 §4.3), 1 Zelle = 1 Kästchen (5 mm). */
+export type MathNotation = "tex" | "simple";
+
+/**
+ * Eine Zeile des schriftlichen Rechnens (Spec 03 §4.3), 1 Zelle = 1 Kästchen (5 mm).
+ * Spalte 0 = am weitesten links stehendes Zeichen des Blocks (gemeinsamer Einzug entfernt).
+ */
 export type ArithRow =
   | {
       kind: "digits";
-      /** Zeichen je Spalte, `null` = leeres Kästchen */
+      /**
+       * Zeichen je Spalte, `null` = leeres Kästchen. Enthält ALLE sichtbaren Zeichen der Zeile,
+       * auch Operatoren (`+`, `−`, `·`, `:`, `=`) an ihrer Spalte. Die Übertrags-Markierung `ü`
+       * selbst ist nicht enthalten (ihre Spalte ist `null`).
+       */
       cells: (string | null)[];
+      /** Operator am Zeilenanfang (nur Information, steht auch in `cells`) */
       op?: "+" | "-" | "·" | ":";
       /** Übertragszeile (kleine Schrift, ×0,6) */
       small?: boolean;
+      span?: SourceSpan;
     }
   /** Strich über die Spalten [from, to] (inklusive) */
-  | { kind: "line"; from: number; to: number; double?: boolean };
+  | { kind: "line"; from: number; to: number; double?: boolean; span?: SourceSpan };
 
 export type ListItem = { marker: string; inlines: Inline[]; span: SourceSpan };
 
@@ -57,6 +72,25 @@ export interface Warning {
   code: WarningCode;
   message: string;
   span?: SourceSpan;
+}
+
+/** Optionen für `parse()`. */
+export interface ParseOptions {
+  /** Malzeichen für `x` zwischen Ziffern und `*` in der Alltagsnotation (Spec 03 §4.1), Default "·" */
+  timesSign?: "·" | "×";
+}
+
+/**
+ * Erkannter Mathe-Bereich für die Editor-Hervorhebung (`findMathRegions`).
+ * Offsets in UTF-16-Einheiten des (normalisierten) Quelltexts, `end` exklusiv.
+ * kind: "latex" = `$…$`, "display" = `$$…$$`, "rechnen" = ```rechnen-Block, "auto" = Alltagsnotation.
+ */
+export interface MathRegion {
+  start: number;
+  end: number;
+  kind: "latex" | "display" | "rechnen" | "auto";
+  /** Offsets der Doppelpunkte, die als „geteilt“ gelesen werden (Kontextregel) */
+  colons: number[];
 }
 
 /** Ergebnis von `parse()` (Spec 03 §5 `ParseResult`, hier `Document`). */

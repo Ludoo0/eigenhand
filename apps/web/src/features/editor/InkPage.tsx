@@ -1,5 +1,5 @@
 import type { Page, PaperSpec } from "@gng/ink-core";
-import { type PaperGeometry, paperGeometry } from "@gng/paper";
+import { type PaperGeometry, paperGeometry } from "@gng/paper/geometry";
 import { memo, useMemo } from "react";
 import { PT_TO_MM, strokeToPath } from "./strokes";
 

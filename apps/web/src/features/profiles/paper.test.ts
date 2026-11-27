@@ -26,3 +26,20 @@ describe("coverage", () => {
     expect(percent(-1)).toBe(0);
   });
 });
+
+describe("Feldschlüssel mit Set-Präfix", () => {
+  test("Set und Zeichen werden getrennt, recordChars filtert nach Set", () => {
+    const tiles = coverageTiles({
+      missing: ["basis.ä", "mathe.√", "mathe.."],
+      sparse: [{ key: "griechisch.π", variants: 1, wanted: 2 }],
+    });
+    expect(tiles.map((t) => [t.set, t.key])).toEqual([
+      ["basis", "ä"],
+      ["mathe", "√"],
+      ["mathe", "."],
+      ["griechisch", "π"],
+    ]);
+    expect(recordChars(tiles, "mathe")).toBe("√.");
+    expect(recordChars(tiles, "basis")).toBe("ä");
+  });
+});

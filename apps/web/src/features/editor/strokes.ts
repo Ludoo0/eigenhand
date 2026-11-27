@@ -4,7 +4,7 @@
  * `InkPage` skaliert die Pfadgruppe mit `PT_TO_MM` zurück auf die mm-viewBox.
  */
 import type { Stroke } from "@gng/ink-core";
-import { outlineToSvgPathPt, strokeOutlineMm } from "@gng/pdf-export";
+import { outlineToSvgPathPt, strokeOutlineMm } from "@gng/pdf-export/outline";
 
 /** 1 pt in mm (25,4 / 72). */
 export const PT_TO_MM = 25.4 / 72;

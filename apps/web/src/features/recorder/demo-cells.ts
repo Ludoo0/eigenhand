@@ -1,3 +1,4 @@
+import { TEMPLATE_SETS, toSampleGuide } from "@gng/handwriting-engine";
 import type { Stroke } from "@gng/ink-core";
 import type { CellInput } from "./store.ts";
 
@@ -19,6 +20,21 @@ export function demoCells(stored: Record<string, Stroke[]> = {}): CellInput[] {
     }
   }
   return cells;
+}
+
+/**
+ * Lokale Zellliste je Vorlagen-Set (Übungsmodus). `basis` bleibt die kurze Demo-Liste; alle anderen
+ * Sets (mathe, griechisch, …) kommen aus den Engine-Vorlagen, damit Feldschlüssel und Hilfslinien stimmen.
+ */
+export function demoCellsForSet(set: string, stored: Record<string, Stroke[]> = {}): CellInput[] {
+  const tpl = TEMPLATE_SETS.find((s) => s.key === set);
+  if (!tpl || set === "basis") return demoCells(stored);
+  return tpl.fields.flatMap((f) =>
+    Array.from({ length: f.variants }, (_, n) => {
+      const cellKey = `${f.key}:${n}`;
+      return { cellKey, label: f.text, guide: toSampleGuide(f), strokes: stored[cellKey] ?? [] };
+    }),
+  );
 }
 
 const demoKey = (profileId: string, set: string): string => `gng:recorder:demo:${profileId}:${set}`;

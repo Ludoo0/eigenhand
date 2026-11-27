@@ -144,6 +144,12 @@ export interface LayoutTraceEvent {
   baselineY: number;
   /** Grundlinie der Schreibzeile (Papierlinie/Raster) vor Drift und Jitter */
   rowBaselineY: number;
+  /** Herkunft: Fließtext, Formel oder schriftliches Rechnen */
+  source?: "text" | "math" | "arithmetic";
+  /** Tinten-Box der gesetzten Glyphe (mm, Seitenkoordinaten) */
+  ink?: { x0: number; y0: number; x1: number; y1: number };
+  /** Kästchen der Ziffer (nur schriftliches Rechnen) */
+  cell?: { x: number; y: number; w: number; h: number };
 }
 
 /** Ergebnis von `layout()` (Spec 04 §1 `RenderOutput`). */

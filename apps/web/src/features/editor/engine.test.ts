@@ -7,6 +7,7 @@ import {
   findMissingChars,
   getDemoLibrary,
   renderPreview,
+  toEngineParams,
 } from "./engine.ts";
 
 const lib = createLocalDemoLibrary(1);
@@ -79,5 +80,41 @@ describe("Renderzeit", () => {
       `[bench] median ${times[2]?.toFixed(2)} ms, ${out.ink.pages.length} Seite(n), ${strokes} Striche`,
     );
     expect(out.ink.pages.length).toBeGreaterThan(0);
+  });
+});
+
+describe("toEngineParams", () => {
+  const pen = { color: "#1E3A8A", widthMm: 0.5 };
+  const rp = { neatness: 0.5, slantDeg: 0, fatigue: 0.15, sizeScale: 1, spacingScale: 1 };
+
+  test("ohne Regler und Profil nur der Stift (wie bisher)", () => {
+    expect(toEngineParams({ library: lib, pen })).toEqual({ pen });
+  });
+
+  test("Wortabstand-Regler skaliert den Standardabstand, bei 1 bleibt er unberührt", () => {
+    expect(toEngineParams({ library: lib, pen, renderParams: rp }).wordSpacingMm).toBeUndefined();
+    const p = toEngineParams({ library: lib, pen, renderParams: { ...rp, spacingScale: 2 } });
+    expect(p.wordSpacingMm?.mean).toBeCloseTo(1.1 * lib.metrics.xHeightMm * 2);
+  });
+
+  test("Profil-Metriken als Basis, Regler haben Vorrang", () => {
+    const profile = {
+      wordSpacingMm: { mean: 4, sigma: 0.4 },
+      lineDriftMm: 1,
+      speedMmPerS: null,
+      meanStrokeWidthMm: 0.42,
+      sentencesUsed: 3,
+      sentencesTotal: 3,
+    };
+    const library = { ...lib, metrics: { ...lib.metrics, profile } } as typeof lib;
+    const p = toEngineParams({
+      library,
+      pen,
+      renderParams: { ...rp, spacingScale: 1.5, neatness: 0.9 },
+    });
+    expect(p.lineDriftMm).toBe(1);
+    expect(p.wordSpacingMm?.mean).toBe(6);
+    expect(p.neatness).toBe(0.9);
+    expect(p.pen?.widthMm).toBe(0.42);
   });
 });

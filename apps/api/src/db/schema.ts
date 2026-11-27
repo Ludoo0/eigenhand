@@ -4,6 +4,8 @@
  * Hinweis: `pages (document_id, position)` ist in der Spec DEFERRABLE; Drizzle kennt das nicht,
  * die Migration muss den Constraint ggf. von Hand anpassen.
  */
+
+import type { ProfileMetrics } from "@gng/handwriting-engine";
 import type { PageBackground, PaperSpec, Stroke } from "@gng/ink-core";
 import { relations, sql } from "drizzle-orm";
 import {
@@ -308,6 +310,8 @@ export type GlyphMetricsRow = {
   descenderRatio: number;
   meanSlantDeg: number;
   meanStrokeWidthMm: number;
+  /** Aus den Kontrollsätzen (Set `saetze`) gemessen; fehlt bei Bestandsbibliotheken (nur Typ, jsonb) */
+  profile?: ProfileMetrics;
 };
 
 export const glyphLibraries = pgTable(

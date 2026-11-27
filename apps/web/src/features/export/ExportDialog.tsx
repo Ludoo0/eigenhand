@@ -1,5 +1,5 @@
 import { type Export, type ExportFormat, paths } from "@gng/api-contract";
-import { FALLBACK_NOTICE_DE } from "@gng/pdf-export";
+import { FALLBACK_NOTICE_DE } from "@gng/pdf-export/outline";
 import { AlertTriangle, Check, Download, Loader2, Share2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";

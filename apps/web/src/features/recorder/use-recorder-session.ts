@@ -1,7 +1,7 @@
 import { paths, SampleSession } from "@gng/api-contract";
 import { useCallback, useEffect, useState } from "react";
 import { api, isApiError } from "@/lib/api";
-import { demoCells, loadDemoStrokes } from "./demo-cells.ts";
+import { demoCellsForSet, loadDemoStrokes } from "./demo-cells.ts";
 import type { CellInput } from "./store.ts";
 
 export type SessionState =
@@ -61,7 +61,12 @@ export function useRecorderSession(profileId: string, set: string, demo: boolean
     let cancelled = false;
     if (demo) {
       const stored = loadDemoStrokes(localStorage, profileId, set);
-      setState({ phase: "ready", sessionId: null, demo: true, cells: demoCells(stored) });
+      setState({
+        phase: "ready",
+        sessionId: null,
+        demo: true,
+        cells: demoCellsForSet(set, stored),
+      });
       return;
     }
     setState({ phase: "loading" });

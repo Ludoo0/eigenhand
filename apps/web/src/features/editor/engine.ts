@@ -2,6 +2,8 @@
  * Engine-Adapter des Editors: kapselt parse + layout (isomorph, im Browser) und die Demo-Bibliothek.
  * Reine Funktionen, DOM-frei und mit Bun testbar.
  */
+import type { RenderParams } from "@gng/api-contract";
+import type { EngineParams, ProfileMetrics } from "@gng/handwriting-engine";
 import * as engineModule from "@gng/handwriting-engine";
 import {
   createRng,
@@ -11,7 +13,13 @@ import {
   type PageSize,
   type PaperSpec,
 } from "@gng/ink-core";
-import { type Block, type Inline, type Document as MarkupAst, parse } from "@gng/markup";
+import {
+  type Block,
+  findMathRegions,
+  type Inline,
+  type Document as MarkupAst,
+  parse,
+} from "@gng/markup";
 
 export interface RenderInput {
   source: string;
@@ -20,12 +28,52 @@ export interface RenderInput {
   size: PageSize;
   seed: number;
   pen: { color: string; widthMm: number };
+  /** Stil-Regler des Profils; ohne Angabe gelten die Engine-Defaults (wie im Export, `renderInk`) */
+  renderParams?: Pick<
+    RenderParams,
+    "neatness" | "slantDeg" | "fatigue" | "sizeScale" | "spacingScale"
+  >;
+}
+
+/**
+ * Gleiche Abbildung wie im Export (`buildEngineParams` in `apps/api/src/services/export-pipeline.ts`), damit
+ * Vorschau und Datei übereinstimmen. Gemessene Profil-Metriken (`library.metrics.profile`, falls vorhanden)
+ * dienen als Basis, die Stil-Regler des Profils haben Vorrang. Wortabstand-Regler: skaliert den gemessenen
+ * bzw. den Standard-Abstand (1,1 · x-Höhe).
+ */
+export function toEngineParams(
+  input: Pick<RenderInput, "library" | "pen" | "renderParams">,
+): Partial<EngineParams> {
+  const p = input.renderParams;
+  const profile = (input.library.metrics as { profile?: ProfileMetrics }).profile;
+  const measured = profile ? engineModule.profileMetricsToParams(profile) : {};
+  // Strichbreite: Der Stift „mittel“ (0,5 mm) steht für die gemessene Breite des Profils.
+  const penWidth =
+    profile && input.pen.widthMm === 0.5 ? profile.meanStrokeWidthMm : input.pen.widthMm;
+  const pen = { color: input.pen.color, widthMm: penWidth };
+  if (!p) return profile ? { ...measured, pen } : { pen: input.pen };
+  const xHeightMm = input.library.metrics.xHeightMm * p.sizeScale;
+  const out: Partial<EngineParams> = {
+    ...measured,
+    neatness: p.neatness,
+    slantDeg: p.slantDeg,
+    fatigue: p.fatigue,
+    xHeightMm,
+    pen,
+  };
+  if (p.spacingScale !== 1 || measured.wordSpacingMm) {
+    const base = measured.wordSpacingMm ?? { mean: 1.1 * xHeightMm, sigma: 0.2 * xHeightMm };
+    out.wordSpacingMm = { mean: base.mean * p.spacingScale, sigma: base.sigma * p.spacingScale };
+  }
+  return out;
 }
 
 export interface RenderOutput {
   ink: InkDocument;
   /** Zeichen im Text ohne Glyphe in der Bibliothek (Reihenfolge des ersten Auftretens) */
   missing: string[];
+  /** Hinweise zu nicht unterstützten LaTeX-Befehlen (REQ-MKP-012); die Stelle wird als Text gesetzt */
+  texWarnings: string[];
   overflow: boolean;
   /** Gesamtzeit parse + layout in ms */
   renderMs: number;
@@ -102,6 +150,23 @@ export function detectOverflow(ast: Pick<MarkupAst, "warnings">, ink: InkDocumen
 // Rendern
 // ---------------------------------------------------------------------------
 
+/**
+ * Lädt die Mathe-Unterstützung der Engine (MathJax, eigener Chunk), sobald der Text Formeln enthält.
+ * Vor `renderPreview` aufrufen; sonst setzt `layout()` Formeln als Text (Warnung `unsupported_tex`).
+ * `$…$`, `$$…$$` und Alltagsnotation brauchen sie, `rechnen`-Blöcke nicht. Ladefehler werden verschluckt:
+ * die Vorschau läuft dann mit dem Text-Rückfall der Engine und zeigt dessen Warnung.
+ */
+export async function ensureMathSupport(source: string): Promise<void> {
+  if (engineModule.isMathSupportLoaded()) return;
+  if (!findMathRegions(source).some((r) => r.kind !== "rechnen")) return;
+  try {
+    await engineModule.loadMathSupport();
+  } catch (e) {
+    // Der Text-Rückfall der Engine greift; Ursache in der Konsole festhalten (z. B. Chunk nicht erreichbar).
+    console.warn("Mathe-Unterstützung konnte nicht geladen werden", e);
+  }
+}
+
 export function renderPreview(input: RenderInput): RenderOutput {
   const t0 = performance.now();
   const ast = parse(input.source);
@@ -109,16 +174,30 @@ export function renderPreview(input: RenderInput): RenderOutput {
     ast,
     { kind: "paper", paper: input.paper, size: input.size },
     input.library,
-    { pen: input.pen },
+    toEngineParams(input),
     input.seed,
   );
   const renderMs = performance.now() - t0;
   // layout() liefert ein LayoutResult { doc, warnings, overflow }; ältere Stubs lieferten direkt das InkDocument.
   const ink: InkDocument = "doc" in result ? result.doc : (result as unknown as InkDocument);
   const engineOverflow = "overflow" in result && result.overflow.length > 0;
+  const warnings = "warnings" in result ? result.warnings : [];
+  // Mathe-Zeichen (Bruchstrich, √, Operatoren …) kennt nur das Layout: dessen Warnungen ergänzen die Textprüfung.
+  const missing = findMissingChars(ast, input.library);
+  for (const w of warnings) {
+    if (w.code !== "missing_glyph" || !w.span) continue;
+    const ch = ast.source.slice(w.span.start, w.span.end).trim();
+    if ([...ch].length === 1 && !missing.includes(ch)) missing.push(ch);
+  }
   return {
     ink,
-    missing: findMissingChars(ast, input.library),
+    missing,
+    texWarnings: [
+      ...new Set([
+        ...ast.warnings.filter((w) => w.code === "unsupported_tex").map((w) => w.message),
+        ...warnings.filter((w) => w.code === "unsupported_tex").map((w) => w.message),
+      ]),
+    ],
     overflow: engineOverflow || detectOverflow(ast, ink),
     renderMs,
     msPerPage: renderMs / Math.max(1, ink.pages.length),
@@ -221,7 +300,7 @@ export function getDemoLibrary(seed = 1): GlyphLibrary {
     try {
       const lib = (fn as (s: number) => GlyphLibrary)(seed);
       if (lib?.glyphs?.length) return lib;
-    } catch {
+    } catch (e) {
       // Fallback unten
     }
   }

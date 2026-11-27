@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { type GlyphLibrary, hashString, InkDocument, type PaperSpec } from "@gng/ink-core";
 import { parse } from "@gng/markup";
 import { paperGeometry } from "@gng/paper";
@@ -8,10 +8,16 @@ import {
   type LayoutTarget,
   type LayoutTraceEvent,
   layout,
+  loadMathSupport,
 } from "../src/index.ts";
+
+// Mathe immer laden: Das Ergebnis darf nicht von der Reihenfolge der Testdateien abhängen.
+beforeAll(() => loadMathSupport());
 
 const A4 = { widthMm: 210, heightMm: 297 } as const;
 const lib = createDemoLibrary(7);
+/** Profil ohne Mathe-/Griechisch-Symbole (für „Ω fehlt“-Tests, Spec 03 Akzeptanzkriterium) */
+const libNoMath = createDemoLibrary(7, { math: false });
 const paperTarget = (paper: PaperSpec, size: { widthMm: number; heightMm: number } = A4) =>
   ({ kind: "paper", paper, size }) as const satisfies LayoutTarget;
 const blank = paperTarget({ kind: "blank" });
@@ -212,7 +218,7 @@ describe("Glyphen", () => {
   test("fehlende Glyphen (Emoji, Ω) → missing_glyph mit richtigem Span", () => {
     const text = "Ein Ω und 😀 hier, nochmal Ω.";
     const ast = parse(text);
-    const { warnings } = layout(ast, blank, lib, {}, 1);
+    const { warnings } = layout(ast, blank, libNoMath, {}, 1);
     const missing = warnings.filter((w) => w.code === "missing_glyph");
     expect(missing.map((w) => ast.source.slice(w.span!.start, w.span!.end))).toEqual([
       "Ω",
@@ -222,7 +228,7 @@ describe("Glyphen", () => {
   });
 
   test("höchstens 50 Warnungen pro Zeichen; Leerzeichen sind nie fehlend", () => {
-    const { warnings } = layout(parse("Ω ".repeat(80)), blank, lib, {}, 1);
+    const { warnings } = layout(parse("Ω ".repeat(80)), blank, libNoMath, {}, 1);
     expect(warnings.filter((w) => w.code === "missing_glyph").length).toBe(50);
   });
 
@@ -354,8 +360,8 @@ describe("Umbruch und Blöcke", () => {
 
   test("Liste, Aufgabe, Regel, Überschriften und Mathe-Platzhalter", () => {
     const { warnings, events, doc } = traced(SAMPLE, blank, { neatness: 1 });
-    // „^“ hat in der Demo-Bibliothek keine Glyphe (Mathe folgt in Phase 2)
-    expect(warnings.map((w) => w.code)).toEqual(["unsupported_tex", "missing_glyph"]);
+    // Phase 2: `$x^2$` wird als Formel gesetzt, keine Warnung mehr
+    expect(warnings.map((w) => w.code)).toEqual([]);
     expect(InkDocument.safeParse(doc).success).toBe(true);
     // Listen-Einzug 5 mm (Bullet) bzw. ≥ 7 mm (nummeriert), Label „a)“ am Rand
     expect(events.length).toBeGreaterThan(100);
@@ -369,7 +375,7 @@ describe("Umbruch und Blöcke", () => {
     expect(at(10)).toBeCloseTo(22, 6); // nummeriert: 7 mm
     expect(at(14)).toBeCloseTo(15, 6); // Aufgabenlabel am Rand
     expect(at(16)).toBeGreaterThan(at(15) + 2); // Inhalt ≥ Labelbreite + 2 mm
-    // Der Parser liefert ```rechnen derzeit als Absatz; ein echter arithmetic-Block wird übersprungen
+    // Phase 2: ein arithmetic-Block wird im (virtuellen) 5-mm-Raster gesetzt
     const arith = layout(
       {
         blocks: [
@@ -387,8 +393,8 @@ describe("Umbruch und Blöcke", () => {
       {},
       1,
     );
-    expect(arith.warnings.map((w) => w.code)).toEqual(["unknown"]);
-    expect(arith.doc.pages[0]?.strokes.length).toBe(0);
+    expect(arith.warnings).toEqual([]);
+    expect(arith.doc.pages[0]?.strokes.length).toBeGreaterThan(0);
   });
 });
 
@@ -451,5 +457,5 @@ test("200-Seiten-Grenze: Rest als overflow", () => {
 test("Snapshot: Hash für festen Text, Seed 42, Demo-Bibliothek", () => {
   const { doc } = layout(parse(SAMPLE), squared, createDemoLibrary(1), {}, 42);
   const hash = hashString(JSON.stringify(doc)).toString(16).padStart(8, "0");
-  expect(hash).toMatchInlineSnapshot(`"d122ac56"`);
+  expect(hash).toMatchInlineSnapshot(`"50faf0ed"`);
 });

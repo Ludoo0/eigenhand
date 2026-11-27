@@ -101,6 +101,25 @@ export const Glyph = z.object({
 });
 export type Glyph = z.infer<typeof Glyph>;
 
+/**
+ * Profil-Metriken aus den Kontrollsätzen (Spec 02 §4 Schritt 6). Hier definiert, damit
+ * `ink-core` nicht von der Engine abhängt; `ProfileMetrics` in `@gng/handwriting-engine`
+ * ist dieser Typ.
+ */
+export const ProfileMetrics = z.object({
+  /** Wortabstand Mittelwert/σ in mm, null = keine auswertbaren Sätze */
+  wordSpacingMm: z.object({ mean: z.number(), sigma: z.number() }).nullable(),
+  /** Zeilen-Drift in mm über eine 180-mm-Zeile, null = nicht messbar */
+  lineDriftMm: z.number().nullable(),
+  /** Schreibtempo in mm/s, null = nicht messbar */
+  speedMmPerS: z.number().nullable(),
+  /** mittlere Strichbreite in mm (Schätzung) */
+  meanStrokeWidthMm: z.number(),
+  sentencesUsed: z.number().int().nonnegative(),
+  sentencesTotal: z.number().int().nonnegative(),
+});
+export type ProfileMetrics = z.infer<typeof ProfileMetrics>;
+
 export const GlyphLibrary = z.object({
   id: z.string().uuid(),
   profileId: z.string().uuid(),
@@ -113,6 +132,8 @@ export const GlyphLibrary = z.object({
     descenderRatio: z.number(),
     meanSlantDeg: z.number(),
     meanStrokeWidthMm: z.number(),
+    /** Profil-Metriken aus den Kontrollsätzen (optional; ältere Bibliotheken haben keine) */
+    profile: ProfileMetrics.optional(),
   }),
   glyphs: z.array(Glyph),
 });

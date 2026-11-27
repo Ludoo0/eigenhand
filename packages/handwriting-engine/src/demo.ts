@@ -20,6 +20,8 @@ export interface DemoLibraryOptions {
   variants?: number;
   /** Bigramme aus dem Set "verbindungen" als Ligaturen erzeugen (Default true). */
   ligatures?: boolean;
+  /** Mathe- und Griechisch-Symbole (Sets „mathe“, „griechisch“) erzeugen (Default true). */
+  math?: boolean;
 }
 
 type Pt = [number, number];
@@ -188,6 +190,149 @@ BASE["Ä"] = withDots(BASE.A as Skel, -2.05);
 BASE["Ö"] = withDots(BASE.O as Skel, -2.05);
 BASE["Ü"] = withDots(BASE.U as Skel, -2.05);
 
+/** Wellenlinie (für ≈). */
+function wave(x0: number, x1: number, y: number, amp: number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const f = i / 12;
+    out.push([x0 + (x1 - x0) * f, y - amp * Math.sin(f * 2 * Math.PI)]);
+  }
+  return out;
+}
+
+/** Liegende Acht (∞) als ein Strich. */
+function lemniscate(): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * 2 * Math.PI;
+    const d = 1 + Math.sin(a) ** 2;
+    out.push([0.6 + (0.6 * Math.cos(a)) / d, -0.5 + (0.6 * Math.sin(a) * Math.cos(a)) / d]);
+  }
+  return out;
+}
+
+/** Mathe-Symbole (Set „mathe“) und Griechisch (Set „griechisch“), Glyph-Typ `math_symbol`. */
+const MATH_SKEL: Record<string, Skel> = {
+  "+": [line([0, -0.5], [0.8, -0.5]), line([0.4, -0.9], [0.4, -0.1])],
+  "−": [line([0, -0.5], [0.8, -0.5])],
+  "·": [dot(0.06, -0.5)],
+  "×": [line([0.1, -0.85], [0.7, -0.15]), line([0.7, -0.85], [0.1, -0.15])],
+  "÷": [line([0, -0.5], [0.8, -0.5]), dot(0.4, -0.9), dot(0.4, -0.1)],
+  "=": [line([0, -0.7], [0.8, -0.7]), line([0, -0.3], [0.8, -0.3])],
+  "≠": [line([0, -0.7], [0.8, -0.7]), line([0, -0.3], [0.8, -0.3]), line([0.55, -1], [0.25, 0])],
+  "<": [line([0.8, -0.9], [0, -0.5], [0.8, -0.1])],
+  ">": [line([0, -0.9], [0.8, -0.5], [0, -0.1])],
+  "≤": [line([0.8, -1.1], [0, -0.75], [0.8, -0.4]), line([0, -0.15], [0.8, -0.15])],
+  "≥": [line([0, -1.1], [0.8, -0.75], [0, -0.4]), line([0, -0.15], [0.8, -0.15])],
+  "≈": [wave(0, 0.8, -0.7, 0.1), wave(0, 0.8, -0.3, 0.1)],
+  "%": [
+    arc(0.15, -1.45, 0.15, 0.22, 0, 360),
+    line([0, 0], [0.9, -H]),
+    arc(0.75, -0.25, 0.15, 0.22, 0, 360),
+  ],
+  "€": [
+    arc(0.6, -0.85, 0.5, 0.85, -50, -310),
+    line([0, -1], [0.6, -1]),
+    line([0, -0.7], [0.55, -0.7]),
+  ],
+  "°": [arc(0.2, -1.5, 0.18, 0.18, 0, 360)],
+  "[": [line([0.4, -1.65], [0.05, -1.65], [0.05, 0.55], [0.4, 0.55])],
+  "]": [line([0, -1.65], [0.35, -1.65], [0.35, 0.55], [0, 0.55])],
+  "{": [
+    line(
+      [0.45, -1.65],
+      [0.25, -1.55],
+      [0.25, -0.75],
+      [0, -0.55],
+      [0.25, -0.35],
+      [0.25, 0.45],
+      [0.45, 0.55],
+    ),
+  ],
+  "}": [
+    line(
+      [0, -1.65],
+      [0.2, -1.55],
+      [0.2, -0.75],
+      [0.45, -0.55],
+      [0.2, -0.35],
+      [0.2, 0.45],
+      [0, 0.55],
+    ),
+  ],
+  "√": [line([0, -0.6], [0.2, -0.75], [0.45, 0], [0.9, -1.9])],
+  π: [line([0, -1], [1, -1]), line([0.3, -1], [0.25, 0]), line([0.7, -1], [0.75, 0])],
+  "∞": [lemniscate()],
+  "∠": [line([0.9, -1.4], [0, 0], [1, 0])],
+  "⊥": [line([0.5, -H], [0.5, 0]), line([0, 0], [1, 0])],
+  "∥": [line([0.1, -H], [0.1, 0.2]), line([0.45, -H], [0.45, 0.2])],
+  "→": [line([0, -0.5], [1.1, -0.5]), line([0.85, -0.75], [1.1, -0.5], [0.85, -0.25])],
+  "⇒": [
+    line([0, -0.65], [0.95, -0.65]),
+    line([0, -0.35], [0.95, -0.35]),
+    line([0.8, -0.9], [1.15, -0.5], [0.8, -0.1]),
+  ],
+  "─": [line([0, -0.5], [1.5, -0.5])],
+  α: [path(arc(0.4, -0.5, 0.38, 0.48, 20, 340), line([0.75, -1.05]))],
+  β: [
+    path(
+      line([0, 0.7], [0, -1.3]),
+      arc(0.3, -1.3, 0.3, 0.4, 180, 450),
+      arc(0.3, -0.45, 0.4, 0.45, -90, 90),
+      line([0, -0.1]),
+    ),
+  ],
+  γ: [line([0, -1], [0.2, -0.8], [0.5, 0.1], [0.4, 0.7], [0.3, 0.1], [0.9, -1])],
+  δ: [
+    path(
+      line([0.7, -1.7], [0.2, -1.6], [0.3, -1.2], [0.7, -0.9]),
+      arc(0.4, -0.45, 0.4, 0.45, -50, 310),
+    ),
+  ],
+  λ: [line([0.1, -1.7], [0.9, 0]), line([0.45, -0.9], [0, 0])],
+  μ: [
+    line([0, 0.7], [0, -1]),
+    path(line([0, -0.4]), arc(0.4, -0.4, 0.4, 0.4, 180, 0), line([0.8, -1], [0.8, 0])),
+  ],
+  σ: [path(line([1, -1], [0.4, -1]), arc(0.4, -0.5, 0.4, 0.5, -90, 270))],
+  φ: [arc(0.45, -0.5, 0.45, 0.5, 0, 360), line([0.45, -1.5], [0.45, 0.7])],
+  Δ: [line([0, 0], [0.5, -H], [1, 0], [0, 0])],
+  Σ: [line([0.9, -H], [0, -H], [0.5, -0.85], [0, 0], [0.9, 0])],
+  Ω: [
+    path(
+      line([0, 0], [0.3, 0], [0.2, -0.3]),
+      arc(0.5, -0.95, 0.45, 0.75, 127, 413),
+      line([0.7, 0], [1, 0]),
+    ),
+  ],
+  "∫": [line([0.6, -2], [0.45, -2.05], [0.35, -1.8], [0.3, 0.3], [0.2, 0.55], [0.05, 0.5])],
+  "∑": [line([1, -2], [0, -2], [0.6, -0.85], [0, 0.3], [1, 0.3])],
+  // nur als konstruierter Ersatz im Mathe-Layout (kein Vorlagen-Feld)
+  "|": [line([0.05, -H], [0.05, 0.4])],
+  "±": [line([0, -0.7], [0.8, -0.7]), line([0.4, -1.1], [0.4, -0.3]), line([0, 0], [0.8, 0])],
+  "∓": [line([0, -1.1], [0.8, -1.1]), line([0.4, -0.8], [0.4, 0]), line([0, -0.4], [0.8, -0.4])],
+  "∗": [
+    line([0.4, -0.85], [0.4, -0.15]),
+    line([0.1, -0.7], [0.7, -0.3]),
+    line([0.7, -0.7], [0.1, -0.3]),
+  ],
+};
+
+const constructedCache = new Map<string, GlyphVariant | null>();
+
+/**
+ * Konstruierte Ersatz-Glyphe für Mathe-Zeichen ohne Profil-Glyphe (Spec 04 §6, REQ-MKP-021):
+ * ein schlichtes Skelett, das die Engine wie eine Probe mit Wackeln setzt. `null` = keins.
+ */
+export function constructedMathVariant(ch: string): GlyphVariant | null {
+  const hit = constructedCache.get(ch);
+  if (hit !== undefined) return hit;
+  const skel = MATH_SKEL[ch] ?? (ch === "(" || ch === ")" || ch === "/" ? BASE[ch] : undefined);
+  const v = skel ? finish(`constructed:${ch}`, skel.map(resample)) : null;
+  constructedCache.set(ch, v);
+  return v;
+}
+
 /** Gleichmäßig auf ~STEP Punktabstand umsampeln. */
 function resample(pts: Pt[]): Pt[] {
   const cum = [0];
@@ -289,13 +434,11 @@ export function createDemoLibrary(seed: number, options: DemoLibraryOptions = {}
   const byKey = new Map<string, GlyphVariant[]>();
   const glyphs: Glyph[] = [];
 
-  for (const ch of chars) {
-    const skel = BASE[ch];
-    if (!skel) continue;
+  const makeVariants = (ch: string, skel: Skel, idPrefix: string): GlyphVariant[] => {
     const sampled = skel.map(resample);
     const list: GlyphVariant[] = [];
     for (let v = 0; v < variants; v++) {
-      const rng = root.fork(`${ch}#${v}`);
+      const rng = root.fork(`${idPrefix === "v" ? "" : `${idPrefix}:`}${ch}#${v}`);
       const sx = 1 + rng.range(-0.04, 0.04);
       const sy = 1 + rng.range(-0.04, 0.04);
       const slant = Math.tan((rng.range(-3, 3) * Math.PI) / 180);
@@ -305,10 +448,32 @@ export function createDemoLibrary(seed: number, options: DemoLibraryOptions = {}
           return [x * sx - yy * slant + rng.range(-0.02, 0.02), yy + rng.range(-0.02, 0.02)] as Pt;
         }),
       );
-      list.push(finish(uuid(seed, `v:${ch}:${v}`), pts));
+      list.push(finish(uuid(seed, `${idPrefix}:${ch}:${v}`), pts));
     }
+    return list;
+  };
+
+  for (const ch of chars) {
+    const skel = BASE[ch];
+    if (!skel) continue;
+    const list = makeVariants(ch, skel, "v");
     byKey.set(ch, list);
     glyphs.push({ key: ch, kind: "char", variants: list });
+  }
+
+  if (options.math ?? true) {
+    for (const set of ["mathe", "griechisch"] as const) {
+      for (const f of getTemplateSet(set).fields) {
+        if (f.glyphKind !== "math_symbol") continue;
+        const skel = MATH_SKEL[f.text];
+        if (!skel) continue;
+        glyphs.push({
+          key: f.text,
+          kind: "math_symbol",
+          variants: makeVariants(f.text, skel, "m"),
+        });
+      }
+    }
   }
 
   if (withLigatures) {

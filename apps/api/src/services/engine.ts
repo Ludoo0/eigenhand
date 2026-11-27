@@ -7,10 +7,12 @@ import {
   type BuildLibraryInput,
   buildLibrary,
   computeCoverage,
+  computeProfileMetrics,
   ENGINE_VERSION,
   findTemplateField,
   type NormalizedSample,
   normalizeSample,
+  type ProfileMetrics,
   type SampleGuide,
   type SampleInput,
   TEMPLATE_SETS,
@@ -23,10 +25,12 @@ export {
   type BuildLibraryInput,
   buildLibrary,
   computeCoverage,
+  computeProfileMetrics,
   ENGINE_VERSION,
   findTemplateField,
   type NormalizedSample,
   normalizeSample,
+  type ProfileMetrics,
   parseCellKey,
   type SampleGuide,
   type SampleInput,
@@ -35,8 +39,8 @@ export {
   toSampleGuide,
 };
 
-/** Vorlagen-Sets der Phase 1. */
-export const listTemplates = (): TemplateSet[] => TEMPLATE_SETS.filter((s) => s.phase <= 1);
+/** Angebotene Vorlagen-Sets (Phase 1: basis, verbindungen, saetze; Phase 2: mathe, griechisch). */
+export const listTemplates = (): TemplateSet[] => TEMPLATE_SETS.filter((s) => s.phase <= 2);
 
 export const getTemplate = (key: string): TemplateSet | undefined =>
   listTemplates().find((t) => t.key === key);
