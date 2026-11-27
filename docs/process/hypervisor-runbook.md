@@ -76,6 +76,12 @@ So wurde Phase 1 umgesetzt. Eine neue Sitzung, die weiterarbeiten soll, folgt di
 - **HSTS auf `localhost`** gilt im Browser für alle Ports. Lokal deshalb nur ein kurzes `max-age`.
 - **better-auth Rate Limit** braucht eine konfigurierte Client-IP (`advanced.ipAddress`), sonst gibt es einen gemeinsamen Bucket pro Pfad für alle Clients.
 - **TeX-Strings** (`\frac`) nie über Bash-Heredocs schreiben: `\f` wird dort zum Seitenvorschub.
+- **Windows ist deutsch:**
+  - `netstat` schreibt `ABHÖREN` statt `LISTEN`. Port-Prüfungen deshalb mit `grep -E 'ABH|LISTEN'`, sonst melden sie fälschlich „frei“.
+  - Prozesse nur gezielt per PID beenden. Ein Filter auf die Kommandozeile trifft auch die eigene Shell, deren Kommandozeile den Skripttext enthält.
+- **`vite preview` auf 5180** wird wegen `reuseExistingServer` von späteren E2E-Läufen wiederverwendet. Dort leitet der Proxy offenbar nicht an die E2E-API weiter, das Ergebnis ist ein 500 beim Magic Link. Nach einem Preview-Test den Prozess sicher beenden.
+- **Unsignierte Commits bei Abwesenheit:** Mit `git -c commit.gpgsign=false commit` (global ist `commit.gpgsign=true`). Vor dem Merge neu signieren: die Basis mit `commit --amend -S`, danach `rebase -S --onto <neue Basis> <alte Basis>` in jedem Worktree. Anschließend prüfen, dass die Trees identisch sind.
+- **Flaky Test:** `autosave.test.ts` („debounce …“) fällt unter Last etwa einmal in fünf vollen Läufen. Vor einem Gate-Urteil wiederholen.
 
 ## 6. iPad-Testumgebung (Inhaber)
 - Docker Desktop muss laufen. Dann `bun run infra:up` (postgres, minio, mailpit), `bun run db:migrate` und `bun run dev`.
