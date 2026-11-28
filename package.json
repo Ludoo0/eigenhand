@@ -20,6 +20,7 @@
     "e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "db:generate": "bun run --filter @gng/api db:generate",
     "db:migrate": "bun run --filter @gng/api db:migrate",
+    "brand:render": "bun scripts/brand/render.ts",
     "lab": "bun run --filter @gng/pencil-lab dev",
     "gn:dump": "bun packages/goodnotes/scripts/dump.ts",
     "spike:goodnotes": "bun packages/goodnotes/scripts/spike.ts",

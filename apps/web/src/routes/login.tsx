@@ -1,8 +1,9 @@
 import { MagicLinkBody, paths } from "@gng/api-contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { KeyRound, MailCheck, PenLine } from "lucide-react";
+import { KeyRound, MailCheck } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -103,7 +104,7 @@ export function LoginPage() {
       className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 p-6"
     >
       <div className="flex flex-col items-center gap-2 text-center">
-        <PenLine className="size-8 text-accent" aria-hidden="true" />
+        <Logo className="mb-2 text-3xl" />
         <h1 className="text-display">Anmelden</h1>
         <p className="text-muted">
           Wir schicken dir einen Link per E-Mail. Ein Passwort brauchst du nicht.

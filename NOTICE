@@ -17,3 +17,9 @@ exports. No source code was copied from them; we thank their authors:
 Third-party dependencies are listed in the package.json files and bun.lock and
 are distributed under their own licenses (e.g. MathJax, pdf.js and OpenCV.js
 under Apache-2.0, sharp under Apache-2.0 with LGPL-licensed libvips binaries).
+
+Fonts (SIL Open Font License 1.1):
+- Manrope        (c) The Manrope Project Authors, bundled in the web app (wordmark) and used in brand images
+- Inter          (c) The Inter Project Authors, used only in the rendered brand images (assets/brand)
+- Caveat         (c) The Caveat Project Authors, used only in the rendered brand images (assets/brand)
+- JetBrains Mono (c) The JetBrains Mono Project Authors, used only in the rendered brand images (assets/brand)

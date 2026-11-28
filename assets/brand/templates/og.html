@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Eigenhand – OG-Bild</title>
+<link rel="stylesheet" href="fonts.css" />
+<!-- Nur für das Render-Skript (Entwicklerwerkzeug, nicht die App): Caveat illustriert die Handschrift. -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&amp;display=block" />
+<style>
+  :root {
+    --bg: #F6F6F2; --fg: #1B1D23; --muted: #4A4F5B; --card: #FFFFFF; --card-border: #E3E5EA;
+    --shadow: 0 24px 48px -24px rgba(27, 29, 35, 0.22); --label: #5A5F6B; --typed-bg: #F3F4F7;
+    --typed-fg: #1B1D23; --arrow: #A3A8B4; --rule: #D9DCE4; --accent: #2443C9; --line: #D9DCE4;
+  }
+  :root[data-theme="dark"] {
+    --bg: #13151B; --fg: #ECEEF2; --muted: #B4B9C5; --card: #1C1F27; --card-border: #2A2E39;
+    --shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.6); --label: #A3A8B4; --typed-bg: #252935;
+    --typed-fg: #ECEEF2; --arrow: #6B7180; --rule: #3A3F4C; --accent: #8EA2FF; --line: #3A3F4C;
+  }
+  html, body { margin: 0; }
+  .page { width: 1280px; height: 640px; box-sizing: border-box; padding: 64px 72px; background: var(--bg); color: var(--fg);
+    font-family: Inter, system-ui, sans-serif; display: flex; gap: 56px; align-items: stretch; }
+  .left { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand span { font-family: Manrope, Inter, sans-serif; font-weight: 800; font-size: 40px; letter-spacing: -0.035em; line-height: 1; }
+  .copy { display: flex; flex-direction: column; gap: 20px; }
+  h1 { margin: 0; font-family: Manrope, Inter, sans-serif; font-weight: 800; font-size: 58px; line-height: 1.06; letter-spacing: -0.03em; }
+  .copy p { margin: 0; font-size: 22px; line-height: 1.45; color: var(--muted); }
+  .meta { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--muted); }
+  .meta b { font-weight: 600; color: var(--fg); }
+  .card { width: 470px; flex-shrink: 0; background: var(--card); border: 1px solid var(--card-border); border-radius: 24px;
+    box-shadow: var(--shadow); box-sizing: border-box; padding: 32px 36px; display: flex; flex-direction: column; gap: 14px; }
+  .label { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label); }
+  .typed { background: var(--typed-bg); border-radius: 12px; padding: 14px 16px; font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 17px; line-height: 1.5; color: var(--typed-fg); }
+  .arrow { display: flex; justify-content: center; padding: 2px 0; }
+  .lines { display: flex; flex-direction: column; }
+  .row { height: 56px; border-bottom: 1.5px solid var(--rule); display: flex; align-items: flex-end; padding-left: 4px; }
+  .row span { font-family: Caveat, cursive; font-weight: 600; font-size: 40px; line-height: 1; color: var(--accent); transform: translateY(6px); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="left">
+    <div class="brand">
+      <svg width="60" height="60" viewBox="0 0 64 64" aria-hidden="true"><path d="M4 49 H60" stroke="var(--line)" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M10 42 C20 42 32 38 40 30 C46 24 43 14 33 14 C22 14 15 24 16 33 C17 43 26 48 36 46 C42 45 46 42 50 39" stroke="var(--accent)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      <span>eigenhand</span>
+    </div>
+    <div class="copy">
+      <h1>Getippter Text in deiner eigenen Handschrift.</h1>
+      <p>Exportiert als echte, editierbare Striche für Goodnotes – auf leere Seiten oder direkt aufs Arbeitsblatt.</p>
+    </div>
+    <div class="meta"><b>github.com/Ludoo0/eigenhand</b><span aria-hidden="true">·</span><span>selbst gehostet</span><span aria-hidden="true">·</span><span>MIT</span></div>
+  </div>
+  <div class="card">
+    <span class="label">Getippt</span>
+    <div class="typed">Aufgabe 3: x = 12, weil 3 · 4 = 12.</div>
+    <div class="arrow"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V19 M6 13 L12 19 L18 13" stroke="var(--arrow)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div>
+    <span class="label">In deiner Handschrift</span>
+    <div class="lines">
+      <div class="row"><span>Aufgabe 3: x = 12,</span></div>
+      <div class="row"><span>weil 3 · 4 = 12.</span></div>
+      <div class="row" style="border-bottom-color: var(--rule)"></div>
+    </div>
+  </div>
+</div>
+<script>
+  var t = new URLSearchParams(location.search).get("theme");
+  if (t === "dark") document.documentElement.dataset.theme = "dark";
+</script>
+</body>
+</html>

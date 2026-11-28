@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Eigenhand</title>
+  <style>
+    .bg { fill: #2443C9; }
+    .e { fill: none; stroke: #FFFFFF; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #8EA2FF; }
+      .e { stroke: #13151B; }
+    }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14.72"/>
+  <path class="e" transform="translate(2 1.5)" d="M10 42 C20 42 32 38 40 30 C46 24 43 14 33 14 C22 14 15 24 16 33 C17 43 26 48 36 46 C42 45 46 42 50 39"/>
+</svg>

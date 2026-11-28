@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+  <title>Eigenhand</title>
+  <rect width="64" height="64" fill="#2443C9"/>
+  <g transform="translate(8 8) scale(0.75)" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 49 H60" stroke-width="2" opacity="0.35"/>
+    <path d="M10 42 C20 42 32 38 40 30 C46 24 43 14 33 14 C22 14 15 24 16 33 C17 43 26 48 36 46 C42 45 46 42 50 39" stroke-width="5.5"/>
+  </g>
+</svg>

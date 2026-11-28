@@ -1,6 +1,7 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { FileText, Settings, ShieldCheck, Users, WifiOff } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
+import { LogoLink } from "@/components/brand/Logo";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountHost } from "@/features/account/AccountHost";
@@ -100,6 +101,7 @@ export function Shell(): React.JSX.Element {
           aria-label="Hauptnavigation"
           className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:sticky sm:inset-x-auto sm:top-0 sm:h-dvh sm:w-16 sm:shrink-0 sm:flex-col sm:justify-start sm:gap-2 sm:border-t-0 sm:border-r sm:py-3 sm:pb-0 sm:pl-[env(safe-area-inset-left)]"
         >
+          <LogoLink className="hidden size-11 sm:mb-2 sm:flex" />
           {(me.data?.isAdmin ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS).map(
             ({ to, label, icon: Icon, testId }) => (
               <Link

@@ -26,6 +26,9 @@
   --paper: #ffffff;
   --paper-line: #c7d2fe;
   --ink-default: #1e3a8a;
+  /* Marke (assets/brand): Zeichen in Tinte, Heftlinie */
+  --brand-ink: #2443c9;
+  --brand-line: #d9dce4;
 
   --elev-sm: 0 1px 2px rgb(0 0 0 / 0.05);
   --elev-md: 0 4px 16px rgb(0 0 0 / 0.08);
@@ -48,6 +51,8 @@
     --text-muted: #a1a1aa;
     --accent: #818cf8;
     --accent-fg: #0c0c0e;
+    --brand-ink: #8ea2ff;
+    --brand-line: #3a3f4c;
     --success: #4ade80;
     --warning: #fbbf24;
     --danger: #f87171;
@@ -67,6 +72,8 @@
   --text-muted: #a1a1aa;
   --accent: #818cf8;
   --accent-fg: #0c0c0e;
+  --brand-ink: #8ea2ff;
+  --brand-line: #3a3f4c;
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #f87171;
@@ -77,6 +84,7 @@
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Manrope Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   --color-bg: var(--bg);
@@ -93,6 +101,8 @@
   --color-paper: var(--paper);
   --color-paper-line: var(--paper-line);
   --color-ink-default: var(--ink-default);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-line: var(--brand-line);
 
   /* shadcn-Standardnamen, auf die Tokens abgebildet */
   --color-background: var(--bg);

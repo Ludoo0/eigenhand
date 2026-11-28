@@ -1,0 +1,20 @@
+/* Lokal gebündelte Schriften (fontsource, latin-Subset) für die Markenvorlagen.
+   Caveat kommt nur im Render-Skript von Google Fonts (siehe scripts/brand/render.ts). */
+@font-face {
+  font-family: "Manrope";
+  font-weight: 200 800;
+  src: url("../../../apps/web/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  src: url("../../../apps/web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  src: url("../../../apps/web/node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2");
+}

@@ -145,6 +145,7 @@ Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandid
 
 ## Verlauf
 - **2026-11-29:**
+  - Branding eingebaut: Zeichen (handgeschriebenes „e“ auf der Heftlinie), Wortmarke in Manrope, Farben Tinte `#2443C9` / Graphit / Papier. `assets/brand/` (SVG-Quellen, Wortmarke als Pfade, PNGs), `bun run brand:render`, Favicon, App-Icons, Manifest, Logo in Seitenleiste und Login. README neu (Header-Bild hell/dunkel), `CONTRIBUTING.md`, GitHub-Beschreibung und Topics. Ungetestet: Homescreen-Icon und Favicon auf dem iPad. Social Preview muss von Hand in den Repo-Settings hochgeladen werden (`assets/brand/og-light.png`).
   - Deploy per Dokploy durch den Inhaber, läuft.
   - Repo für die Veröffentlichung vorbereitet: `SECURITY.md`, README (Betrieb, Projektstatus), Image-Workflow nur für Pushes im eigenen Repo, STATUS aufgeräumt. Scan der gesamten Historie (25 Commits) ohne Befund.
 - **2026-11-28:**
