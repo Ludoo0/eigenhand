@@ -1,6 +1,6 @@
 # ADR-0011 – MathJax als Box-Setzer für Mathe-Layout
 
-> **Status:** Vorgeschlagen (vom Hypervisor während der Abwesenheit des Inhabers getroffen, Freigabe ausstehend) · **Datum:** 2026-11-27
+> **Status:** Beschlossen (vom Hypervisor vorgeschlagen, vom Inhaber am 2026-11-28 freigegeben) · **Datum:** 2026-11-27
 
 ## Kontext
 Phase 2 verlangt Mathe-Notation (`3/4`, `2^3`, `sqrt()`, `$LaTeX$`) in der Handschrift des Profils (REQ-RMP-021/022). Die Engine muss isomorph und deterministisch bleiben (ADR-0008) und darf keine KI nutzen (ADR-0004). Zur Wahl standen `mathjax-full` 3.2.1 und `@mathjax/src` 4.1.3. Version 4 ist 34 MB groß, lagert die Schriften aus und hängt von einer RC-Version der Speech-Rule-Engine ab.

@@ -1,6 +1,6 @@
 # ADR-0015 – Lokaler Betrieb: Backup, Restore-Test, Monitoring
 
-> **Status:** Vorgeschlagen (vom Hypervisor während der Abwesenheit des Inhabers getroffen, Freigabe ausstehend) · **Datum:** 2026-11-27
+> **Status:** Beschlossen (vom Hypervisor vorgeschlagen, vom Inhaber am 2026-11-28 freigegeben) · **Datum:** 2026-11-27
 
 ## Kontext
 REQ-RMP-043 verlangt einen produktiven Betrieb mit Backups, einem Restore-Test und Monitoring. Mit dem Inhaber ist vereinbart, dass die App **nur lokal per Docker** läuft, ohne Server. Ein EU-Server entfällt damit.

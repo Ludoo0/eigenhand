@@ -1,21 +1,33 @@
 # Projektstatus
 
-> **Stand:** 2026-11-27 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
+> **Stand:** 2026-11-28 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
-- **Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb): umgesetzt und in `main` gemergt** (2026-11-27, Merge `9519297`, alle Commits signiert).
-  - Beide liefen parallel in eigenen Worktrees, mit Wave 0 (Abhängigkeiten und Verträge) davor.
-  - Auf `main` ist `bun run check` grün: 717 Tests, ein bekannter Flake (siehe unten).
-  - E2E auf `main` grün (Chromium und WebKit/iPad): Smoke und Mathe, Ablauf Phase 1, Ablauf Phase 4 (Einladung, Mitglied, Datenexport, Löschung), Passkey (nur Chromium mit virtuellem Authenticator), Header, Rate Limit.
-  - **Der iPad-Test des Inhabers steht aus.** Danach gelten die Phasen als abgeschlossen.
-  - **ADR-0011, ADR-0014 und ADR-0015** hat der Hypervisor in der Abwesenheit des Inhabers getroffen. Sie stehen auf „Vorgeschlagen“ und warten auf die Freigabe.
-- **Phase 1 – Kern: abgeschlossen** (`3bfc4a9`, iPad-Test bestanden). **Phase 0 – Spike: abgeschlossen** ([ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
-- **Nächstes:**
-  - iPad-Test für Phase 2 und 4,
-  - Entscheidung über die Papierfarben (REQ-PAP-004),
-  - Durchsicht der Datenschutzinfo (`/privacy`, Entwurf),
+- **Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb): abgeschlossen.** Gemergt am 2026-11-27 (`9519297`). Der iPad-Test ist bestanden, die drei Befunde aus Phase 4 sind behoben (`cc96f13`, siehe Verlauf 9).
+  - Dazu kommen Admin-Bereich, geschlossene Registrierung und Einmal-Code ([ADR-0016](architecture/decisions/ADR-0016-admin-bereich-geschlossene-registrierung.md), beschlossen).
+  - `bun run check` ist laut letztem Lauf grün (734 Tests, ein bekannter Flake, siehe unten).
+- **Phase 0 und Phase 1: abgeschlossen** (`3bfc4a9`, [ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
+- **Entschieden am 2026-11-28:**
+  - ADR-0011, ADR-0014 und ADR-0015 sind beschlossen.
+  - Mailpit bleibt auf 127.0.0.1. Auf dem iPad läuft die Anmeldung per Passkey oder Einmal-Code.
+  - Die Datenschutzinfo (`/privacy`) ist freigegeben. Der Entwurfs-Hinweis ist entfernt.
+- **Schrift & Layout pro Dokument: abgeschlossen** (2026-11-28, Commit `c83e964`, gemergt in `main`, iPad-Test bestanden).
+  - Inhalt:
+    - Layout-Panel im Editor (REQ-UX-015/016). Im Querformat liegt es über der Textspalte, die Vorschau behält ihre Größe (Befund aus dem iPad-Test).
+    - gemeinsame Misch-Funktion `resolveLayoutOptions()` für Vorschau und Export (REQ-ENG-013/014, enthält `wordSpacingScale`),
+    - Zeilenraster pro Papier (REQ-PAP-006),
+    - Markdown-Aufräumer (REQ-MKP-005),
+    - Migration `0004` (additiv: `documents.layout jsonb`), auf `gng` angewendet.
+  - Tests: `bun run check` 905 Tests, `e2e`, `E2E_FLOW` (35 Tests auf Chromium und WebKit/iPad) und `e2e:ratelimit` grün.
+  - Die 4 roten E2E-Tests aus dem nächtlichen Gate-Lauf ließen sich nicht reproduzieren. Wahrscheinlich lag es an der Last durch 8 parallele Worker und einem abgestürzten Dev-Server. [U]
+- **Backups sind verschlüsselt:** `BACKUP_PASSPHRASE` ist seit 2026-11-28 in der `.env` gesetzt. Der Inhaber muss sie zusätzlich sicher aufbewahren, ohne sie lässt sich kein Backup wiederherstellen. Das neue Backup `20261128-121513` hat den Restore-Test bestanden, das unverschlüsselte ist gelöscht.
+- **Nächstes (Auftrag 2026-11-28):**
+  - inaktive Konten löschen: pro Person, Erinnerung nach 12 Monaten, Löschung nach weiteren 30 Tagen, Personen aus `ADMIN_EMAILS` ausgenommen,
+  - abgelaufene Magic Links, Einmal-Codes, Sessions und alte Einladungen regelmäßig löschen,
+  - Crypto-Shredding (REQ-ACC-063) mit einem getrennten Schlüsselbund, der nicht im DB-Dump liegt. Das Backup entfernt die Schlüssel gelöschter Konten auch aus älteren Backups.
   - danach Phase 3 (Arbeitsblätter).
-- **Worktrees** `..\gng-wt\phase-2` und `…\phase-4` sowie die Branches `phase-2-4/base`, `phase-2/math` und `phase-4/ops` bestehen noch. Sie werden nach dem iPad-Test aufgeräumt. Die Test-DB `gng_p4` (Bucket `gng-p4`) kann dann ebenfalls weg.
+  - Noch offen: Papierfarben (REQ-PAP-004). Zum Vergleich gibt es je ein PDF mit Phase-0- und mit Spec-Farben. Sie werden nur lokal erzeugt, nicht im Repo.
+- **Aufgeräumt (2026-11-28):** Worktrees und Branches von Phase 2 und 4 sowie die Test-DB `gng_p4` sind entfernt. Der MinIO-Bucket `gng-p4` besteht noch und kann von Hand weg.
 - **Arbeitsweise:** Agenten-Hierarchie mit Hypervisor, Team Leads und Workern, auch parallel in Worktrees. Alles Nötige steht im [Hypervisor-Runbook](process/hypervisor-runbook.md).
 - **Absprachen mit dem Inhaber:**
   - Commits nur am Phasen-Gate nach Rückfrage. In Abwesenheit nur unsignierte Commits auf Phasen-Branches, die vor dem Merge signiert neu geschrieben werden.
@@ -39,18 +51,14 @@
 
 ## Offene Punkte
 - **Braucht den Inhaber:**
-  - iPad-Test von Phase 2 und 4: Mathe mit dem Stift aufnehmen, Formeln und schriftliches Rechnen exportieren, Passkey mit Face ID oder Touch ID, Einladung, Datenexport, Löschung.
-  - ADRs 0011, 0014 und 0015 freigeben.
-  - Datenschutzinfo lesen.
   - Papierfarben entscheiden.
-  - Mailpit-LAN-Freigabe entscheiden (bleibt bis dahin aus).
 - **Noch nicht auf dem Gerät geprüft (aus Phase 1):** mehrere Seiten in einer Datei, ein Arbeitsblatt-Anhang mit vielen Seiten, eigenes Thumbnail. Sync (iCloud/Goodnotes Cloud) ist ungetestet (ADR-0010).
 - **Papier:** Die Lineatur-Maße und A5-Ränder sind [U] und an echten Heften nachzumessen. Die PDFs von L1–L3 sind nicht visuell geprüft.
 - **Mathe:**
   - REQ-RMP-023 (parametrische Skizzen, SOLL) ist offen.
   - Die Profil-Metriken sind nur mit synthetischen Daten getestet.
   - Ob die Hervorhebungsschicht bei Zoom und langen Texten sauber sitzt, muss das iPad zeigen.
-  - Ein eigener Parameter `wordSpacingScale` in der Engine wäre sauberer: Die Vorschau nutzt die x-Höhe der Bibliothek, die Engine die der Zeile.
+  - ~~Ein eigener Parameter `wordSpacingScale` in der Engine wäre sauberer.~~ Erledigt mit „Schrift & Layout“ (2026-11-28).
 - **Konten und Betrieb:**
   - Die Löschung lässt sich noch nicht per Mail-Link zurücknehmen.
   - Inaktive Konten werden noch nicht nach 12 Monaten gelöscht, Crypto-Shredding (REQ-ACC-063) fehlt.
@@ -69,6 +77,13 @@
 | **3 Arbeitsblätter** | PDF-/Foto-Import, Entzerrung per 4 Punkte, Feldvorschläge (pdfjs-Vektoren, opencv-js), Feld-Editor, Text pro Feld, Layout in Feld-Boxen (Feld-ID an `overflow`), Export auf das Original-Blatt; bisher lehnt die API Arbeitsblatt-Dokumente mit 422 ab | Documents (`packages/worksheet`), Backend (Upload-/Analyse-Jobs), Frontend (Arbeitsblatt-Modus), Engine (Feldlayout) |
 
 ## Verlauf
+- **2026-11-28:**
+  - „Schrift & Layout“ fertiggestellt: Befund aus dem iPad-Test behoben, Commit `c83e964`, Merge nach `main`. Backup-Passphrase gesetzt.
+  - Aufgeräumt: Worktrees und Branches von Phase 2 und 4 entfernt, Test-DB `gng_p4` gelöscht (der Bucket `gng-p4` besteht noch).
+  - Den Abschnitt „Aktuell“ auf den Stand nach dem iPad-Test gebracht.
+  - Den Worktree `feature/document-layout` gefunden. Der Inhaber will ihn fertigstellen. Check und alle E2E-Suites liefen dort grün.
+  - ADR-0011, ADR-0014 und ADR-0015 beschlossen. Mailpit bleibt lokal.
+  - Backup von `gng`, danach Migration `0004` auf `gng`. Dev-Server aus dem Layout-Worktree für den iPad-Test gestartet.
 - **2026-11-27 (9):**
   - iPad-Test des Inhabers: Phase 2 komplett ok, Phase 4 ok bis auf drei Befunde.
   - Befunde behoben:
