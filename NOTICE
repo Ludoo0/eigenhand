@@ -1,0 +1,19 @@
+Handschrift → GoodNotes
+Copyright (c) 2026 Ludo. Licensed under the MIT License (see LICENSE).
+
+This project is unofficial and not affiliated with, endorsed by or sponsored by
+Goodnotes Ltd. "Goodnotes" is a trademark of its owner and is used here only to
+describe file compatibility. No Goodnotes code, templates or logos are included.
+
+The .goodnotes reader/writer in packages/goodnotes is an independent
+TypeScript implementation. Knowledge about the file format was gathered from
+the following community projects (MIT License) and from analysing our own
+exports. No source code was copied from them; we thank their authors:
+
+- goodnotes-codec      https://github.com/Taylor-Nilsen/goodnotes-codec      (MIT)
+- parser-for-goodnotes https://github.com/Kaih1825/parser-for-goodnotes      (MIT)
+- natural-ink          https://github.com/LambertAlpha/natural-ink           (MIT)
+
+Third-party dependencies are listed in the package.json files and bun.lock and
+are distributed under their own licenses (e.g. MathJax, pdf.js and OpenCV.js
+under Apache-2.0, sharp under Apache-2.0 with LGPL-licensed libvips binaries).

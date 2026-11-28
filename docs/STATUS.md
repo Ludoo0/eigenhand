@@ -145,6 +145,7 @@
 
 ## Verlauf
 - **2026-11-28:**
+  - Repo für GitHub vorbereitet: README, `LICENSE` (MIT, „Ludo“), `NOTICE`; LAN-IP und lokale Pfade in der gesamten Historie durch Platzhalter ersetzt, alle Commits neu signiert. Sicherung der alten Historie liegt lokal als Bundle außerhalb des Repos.
   - Phase 3 abgeschlossen: iPad-Test bestanden, signiert (`2e38647`) und nach `main` gemergt (`60e7974`). Branch `phase-3/worksheets` gelöscht. 39 verwaiste Testobjekte in MinIO gelöscht.
   - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“.
   - Phase 3 umgesetzt (Platform, Documents, Engine, Backend, Frontend). Gate-Check und E2E grün, Migration 0006 auf `gng`. Der iPad-Test steht aus.
