@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { handleExport } from "../../worker/src/handlers/export.ts";
 import { handleGlyphsBuild } from "../../worker/src/handlers/glyphs.ts";
 import { createApp } from "../src/app.ts";
@@ -8,7 +8,7 @@ import { createMemoryQueue } from "../src/queue.ts";
 import { provisionAccount } from "../src/services/accounts.ts";
 import * as engine from "../src/services/engine.ts";
 import { createMemoryStorage, createS3Storage, type Storage } from "../src/storage.ts";
-import { grantHandwriting, grantLegal } from "./helpers.ts";
+import { grantHandwriting, grantLegal, testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -36,6 +36,7 @@ for (const mode of ["memory", "minio"] as const)
 
       const app = createApp({
         db,
+        dataCrypto: testCrypto(db),
         queue,
         storage,
         sendMail: async () => {},
@@ -82,7 +83,7 @@ for (const mode of ["memory", "minio"] as const)
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
           status: "ok",
-          checks: { database: true, storage: true },
+          checks: { database: true, storage: true, plaintextRows: 0 },
         });
       });
 
@@ -125,6 +126,18 @@ for (const mode of ["memory", "minio"] as const)
         // idempotent
         const put2 = await call(A, "PUT", cellPath, { strokes, device });
         expect(put2.status, JSON.stringify(await put1.clone().json())).toBe(200);
+        // ADR-0017: nur Chiffrat in der DB, Klartext-Spalte leer, GET liefert die Striche zurück
+        const cellRows = await db
+          .select()
+          .from(schema.sampleCells)
+          .where(eq(schema.sampleCells.sessionId, session.id));
+        expect(cellRows.length).toBe(1);
+        expect(cellRows[0]?.strokes).toBeNull();
+        expect(cellRows[0]?.strokesEnc?.[0]).toBe(1);
+        const back = (await (await call(A, "GET", `/sample-sessions/${session.id}`)).json()) as {
+          cells: { cellKey: string; strokes: unknown[] }[];
+        };
+        expect(back.cells.find((x) => x.cellKey === tc.cellKey)?.strokes).toEqual(strokes);
 
         const complete = await call(A, "POST", `/sample-sessions/${session.id}/complete`);
         expect(complete.status).toBe(202);
@@ -132,7 +145,10 @@ for (const mode of ["memory", "minio"] as const)
         expect(job.kind).toBe("glyphs.build");
         const queued = queue.jobs.find((j) => j.id === job.id);
         expect(queued).toBeDefined();
-        await handleGlyphsBuild({ db }, queued?.data as { accountId: string; profileId: string });
+        await handleGlyphsBuild(
+          { db, dataCrypto: testCrypto(db) },
+          queued?.data as { accountId: string; profileId: string },
+        );
 
         const lib = await call(A, "GET", `/profiles/${profile.id}/glyph-library`);
         expect(lib.status).toBe(200);
@@ -163,7 +179,10 @@ for (const mode of ["memory", "minio"] as const)
           expect(c2.status).toBe(202);
           const job2Id = ((await c2.json()) as { id: string }).id;
           const job2 = queue.jobs.find((j) => j.id === job2Id);
-          await handleGlyphsBuild({ db }, job2?.data as { accountId: string; profileId: string });
+          await handleGlyphsBuild(
+            { db, dataCrypto: testCrypto(db) },
+            job2?.data as { accountId: string; profileId: string },
+          );
           const profAfter = (await (await call(A, "GET", `/profiles/${profile.id}`)).json()) as {
             coverage: { bySet: Record<string, { captured: number }> };
           };
@@ -204,7 +223,7 @@ for (const mode of ["memory", "minio"] as const)
         expect((await call(A, "GET", `/exports/${exp.export.id}/file`)).status).toBe(409);
         const exportJob = queue.jobs.find((j) => j.id === exp.job.id);
         await handleExport(
-          { db, storage, goodnotesEnabled: true },
+          { db, storage, dataCrypto: testCrypto(db), goodnotesEnabled: true },
           exportJob?.data as { exportId: string; accountId: string },
         );
         const file = await call(A, "GET", `/exports/${exp.export.id}/file`);
@@ -216,7 +235,16 @@ for (const mode of ["memory", "minio"] as const)
         expect(file.headers.get("content-type")).toBe(
           st.format === "pdf" ? "application/pdf" : "application/octet-stream",
         );
-        expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(100);
+        const fileBytes = new Uint8Array(await file.arrayBuffer());
+        expect(fileBytes.byteLength).toBeGreaterThan(100);
+        // Im Speicher liegt das Chiffrat, der Download ist die entschlüsselte Datei (ZIP bzw. PDF)
+        const stored = await storage.get(
+          (await db.select().from(schema.exports).where(eq(schema.exports.id, exp.export.id)))[0]
+            ?.storageKey as string,
+        );
+        expect(stored[0]).toBe(1);
+        expect(fileBytes[0]).not.toBe(1);
+        expect(fileBytes.byteLength).toBeLessThan(stored.byteLength);
 
         // Mandantentrennung: Konto B sieht nichts von A.
         for (const path of [

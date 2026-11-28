@@ -1,15 +1,17 @@
+import { type DataCrypto, sealObject } from "@gng/api/crypto";
 import { type Db, schema } from "@gng/api/db";
 import { inAccount } from "@gng/api/scope";
 import { purgeAccount, removeKeys } from "@gng/api/services/account-purge";
 import { buildDataExportZip } from "@gng/api/services/data-export";
 import { purgeProfileSamples } from "@gng/api/services/profile-purge";
+import { cleanupExpiredTokens, type TokenCleanupCounts } from "@gng/api/services/retention";
 import type { Storage } from "@gng/api/storage";
 import { ACCOUNT_LIMITS } from "@gng/api-contract";
 import { and, eq, isNotNull, lt, lte } from "drizzle-orm";
 
 const { dataExports, tenantAccount, auditLog } = schema;
 
-type Deps = { db: Db; storage: Storage };
+type Deps = { db: Db; storage: Storage; dataCrypto: DataCrypto };
 const DAY = 24 * 3600 * 1000;
 
 export interface AccountExportData {
@@ -27,7 +29,12 @@ export async function handleAccountExport(deps: Deps, data: AccountExportData): 
     await db.update(dataExports).set({ status: "running" }).where(where);
     const zip = await buildDataExportZip(deps, data.accountId);
     const key = `data-exports/${data.accountId}/${data.dataExportId}/gng-datenexport.zip`;
-    await storage.put(key, zip, "application/zip");
+    // ZIP enthält die Handschrift im Klartext: verschlüsselt ablegen (AAD obj:<key>), Download entschlüsselt.
+    await storage.put(
+      key,
+      await sealObject(deps.dataCrypto, data.accountId, key, zip),
+      "application/octet-stream",
+    );
     const now = Date.now();
     await db
       .update(dataExports)
@@ -74,15 +81,24 @@ export async function handleProfilePurge(deps: Deps, data: ProfilePurgeData): Pr
   await purgeProfileSamples(deps, data.accountId, data.profileId);
 }
 
-/** Aufbewahrungsfristen: abgelaufene Datenexporte und Audit-Zeilen älter als 12 Monate. */
+export interface RetentionResult extends TokenCleanupCounts {
+  dataExports: number;
+  auditRows: number;
+}
+
+/**
+ * Aufbewahrungsfristen (ADR-0017 §4): abgelaufene Datenexporte, Audit-Zeilen älter als 12 Monate sowie
+ * abgelaufene Magic Links, Einmal-Codes, Sessions und alte Einladungen. Gibt die Zahl je Kategorie zurück.
+ */
 export async function handleRetention(
-  deps: Deps,
-): Promise<{ dataExports: number; auditRows: number }> {
+  deps: Pick<Deps, "db" | "storage">,
+  now: Date = new Date(),
+): Promise<RetentionResult> {
   const { db, storage } = deps;
   const expired = await db
     .select()
     .from(dataExports)
-    .where(and(isNotNull(dataExports.deleteAt), lt(dataExports.deleteAt, new Date())));
+    .where(and(isNotNull(dataExports.deleteAt), lt(dataExports.deleteAt, now)));
   let count = 0;
   for (const e of expired) {
     if (e.status === "expired" && !e.storageKey) continue;
@@ -93,11 +109,12 @@ export async function handleRetention(
       .where(eq(dataExports.id, e.id));
     count++;
   }
-  const since = new Date();
+  const since = new Date(now);
   since.setMonth(since.getMonth() - 12);
   const old = await db
     .delete(auditLog)
     .where(lt(auditLog.createdAt, since))
     .returning({ id: auditLog.id });
-  return { dataExports: count, auditRows: old.length };
+  const tokens = await cleanupExpiredTokens(db, now);
+  return { dataExports: count, auditRows: old.length, ...tokens };
 }

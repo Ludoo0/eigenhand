@@ -21,7 +21,32 @@
   - Tests: `bun run check` 905 Tests, `e2e`, `E2E_FLOW` (35 Tests auf Chromium und WebKit/iPad) und `e2e:ratelimit` grün.
   - Die 4 roten E2E-Tests aus dem nächtlichen Gate-Lauf ließen sich nicht reproduzieren. Wahrscheinlich lag es an der Last durch 8 parallele Worker und einem abgestürzten Dev-Server. [U]
 - **Backups sind verschlüsselt:** `BACKUP_PASSPHRASE` ist seit 2026-11-28 in der `.env` gesetzt. Der Inhaber muss sie zusätzlich sicher aufbewahren, ohne sie lässt sich kein Backup wiederherstellen. Das neue Backup `20261128-121513` hat den Restore-Test bestanden, das unverschlüsselte ist gelöscht.
-- **Nächstes (Auftrag 2026-11-28):**
+- **ADR-0017 umgesetzt und auf `gng` aktiv (2026-11-28):**
+  - **Crypto-Shredding:**
+    - `apps/api/src/crypto/`: AES-256-GCM, ein Datenschlüssel pro Konto in `account_keys`, gelöschte Konten in `shredded_accounts`.
+    - Proben und Glyphen liegen in `strokes_enc`, Exporte und Datenexporte verschlüsselt in MinIO.
+    - Bestandsdaten verschlüsselt `bun run crypto:migrate`. `/readyz` meldet `checks.plaintextRows`.
+  - **Inaktive Konten:** neuer Job `account.inactivity` (täglich 04:23), Regeln nach ADR-0017 §3.
+  - **Aufräumen:** `cleanup.retention` löscht abgelaufene Magic Links, Einmal-Codes und Sessions sowie alte Einladungen.
+  - **Backup:** `keys.json.enc` getrennt vom DB-Dump. Jeder Lauf entfernt die Schlüssel gelöschter Konten auch aus älteren Backups. Der Restore-Test prüft Schlüsselzahl und Stichprobe.
+  - **Gate auf `gng`:**
+    - Backup `20261128-124500`, danach Migration `0005` und `crypto:migrate`: 985 Zellen und 4714 Varianten verschlüsselt, 0 Klartext, 2 Kontoschlüssel.
+    - Alle 5699 Zeilen lassen sich wieder entschlüsseln.
+    - Neues Backup `20261128-124714` mit Schlüsselbund, Restore-Test bestanden (2 von 2 Schlüsseln, Stichprobe ok).
+    - `bun run check` gegen eine Wegwerf-DB: 946 Tests grün.
+  - **Offen:** 39 verwaiste Objekte im Bucket `gng` (`exports/`, `data-exports/`) gehören zu gelöschten Testkonten unter `@example.test`. Sie sind im Klartext, und `crypto:migrate` meldet sie als Fehler (Exit 1). Löschen nur nach Freigabe.
+  - **Vorfall:** DB-Tests aus `bun run check` laufen gegen die DB aus der `.env`. Ein Lauf vor der Migration hat in `gng` 48 Testkonten (`@example.test`) aus früheren E2E-Läufen entfernt. Die echten Konten waren nachweislich unverändert, geprüft am Backup `20261128-121513`.
+  - **Tests:**
+    - gegen eine frisch migrierte Wegwerf-DB: 946 Tests, typecheck und lint grün
+    - E2E (Smoke, Abläufe Phase 1 und 4, Admin, Layout, Rate Limit) grün auf Chromium und WebKit, gegen `gng_e2e17`
+    - Den WebKit-Test zur Einwilligung in `phase4-flow` hat Platform repariert: Der Test wartete nicht auf den POST, der Fehler lag am Test.
+  - **Ungetestet:** Erinnerungsmail über einen echten SMTP-Lauf im Worker-Container. Getestet ist der Versand nur mit einer Mail-Attrappe.
+  - **Abweichungen:**
+    - Verschlüsselte Downloads werden im Speicher entschlüsselt, nicht gestreamt.
+    - Der Cache für Datenschlüssel hält 10 min, ein laufender Prozess kann ein gelöschtes Konto so lange noch lesen.
+    - Arbeitsblatt-Objekte (`worksheets/`) sind nicht verschlüsselt.
+  - **Neu aufgefallen:** Die E2E-API nutzt den MinIO-Bucket aus der `.env`, also `gng`. Die E2E-Objekte landen damit im Dev-Bucket. Es fehlt ein `E2E_S3_BUCKET`.
+- **Auftrag 2026-11-28:**
   - inaktive Konten löschen: pro Person, Erinnerung nach 12 Monaten, Löschung nach weiteren 30 Tagen, Personen aus `ADMIN_EMAILS` ausgenommen,
   - abgelaufene Magic Links, Einmal-Codes, Sessions und alte Einladungen regelmäßig löschen,
   - Crypto-Shredding (REQ-ACC-063) mit einem getrennten Schlüsselbund, der nicht im DB-Dump liegt. Das Backup entfernt die Schlüssel gelöschter Konten auch aus älteren Backups.
@@ -78,6 +103,8 @@
 
 ## Verlauf
 - **2026-11-28:**
+  - ADR-0017 auf `gng` aktiviert (Backup, `0005`, `crypto:migrate`, Restore-Test).
+  - ADR-0017 durch die Backend- und Platform-Leads umgesetzt. Hypervisor-Review von Krypto-Modul und Inaktivitätslogik ohne Befund.
   - „Schrift & Layout“ fertiggestellt: Befund aus dem iPad-Test behoben, Commit `c83e964`, Merge nach `main`. Backup-Passphrase gesetzt.
   - Aufgeräumt: Worktrees und Branches von Phase 2 und 4 entfernt, Test-DB `gng_p4` gelöscht (der Bucket `gng-p4` besteht noch).
   - Den Abschnitt „Aktuell“ auf den Stand nach dem iPad-Test gebracht.

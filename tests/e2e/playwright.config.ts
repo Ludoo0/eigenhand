@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // Eigener Port, damit kein evtl. laufender Dev-Server (z. B. Pencil-Lab auf 5173) getroffen wird.
@@ -5,6 +6,20 @@ const PORT = 5180;
 // Eigener API-Port, damit eine evtl. laufende Dev-API (:3000, anderer APP_ORIGIN) nicht wiederverwendet wird.
 const API_PORT = 3100;
 const FLOW = process.env.E2E_FLOW === "1";
+
+// Master-Key (ADR-0017): E2E_DATA_MASTER_KEY > DATA_MASTER_KEY aus der Umgebung/.env (bestehende DEKs der
+// Entwicklungs-DB sind damit umhüllt) > fester Testwert (nur für Wegwerf-DBs sinnvoll, nie ein echter Schlüssel).
+function dataMasterKey(): string {
+  if (process.env.E2E_DATA_MASTER_KEY) return process.env.E2E_DATA_MASTER_KEY;
+  if (process.env.DATA_MASTER_KEY) return process.env.DATA_MASTER_KEY;
+  const envFile = new URL("../../.env", import.meta.url);
+  if (existsSync(envFile)) {
+    const m = readFileSync(envFile, "utf8").match(/^DATA_MASTER_KEY=(.+)$/m);
+    if (m?.[1]?.trim()) return m[1].trim();
+  }
+  return Buffer.from("gng-e2e-test-master-key-32bytes!").toString("base64");
+}
+const MASTER_KEY = dataMasterKey();
 
 // E2E läuft gegen den Vite-Dev-Server (HTTPS mit selbstsigniertem Zertifikat).
 export default defineConfig({
@@ -44,6 +59,7 @@ export default defineConfig({
             // Better Auth prüft den Origin: muss zum Web-Origin der E2E-Läufe passen
             env: {
               PORT: String(API_PORT),
+              DATA_MASTER_KEY: MASTER_KEY,
               APP_ORIGIN: `https://localhost:${PORT}`,
               API_ORIGIN: `https://localhost:${PORT}`,
               // Rate Limits würden wiederholte Flow-Läufe bremsen (20 Magic Links/h je IP); der gezielte
@@ -69,6 +85,12 @@ export default defineConfig({
             command: "bun --env-file=.env apps/worker/src/index.ts",
             env: {
               PORT: "0",
+              DATA_MASTER_KEY: MASTER_KEY,
+              // Erinnerungsmails (account.inactivity) an Mailpit auf dem Host
+              SMTP_HOST: "localhost",
+              SMTP_PORT: "1025",
+              APP_ORIGIN: `https://localhost:${PORT}`,
+              ADMIN_EMAILS: "e2e-admin@example.test",
               ...(process.env.E2E_DATABASE_URL
                 ? { DATABASE_URL: process.env.E2E_DATABASE_URL }
                 : {}),

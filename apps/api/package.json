@@ -35,6 +35,8 @@
     "./db": "./src/db/index.ts",
     "./schema": "./src/db/schema.ts",
     "./services/*": "./src/services/*.ts",
+    "./crypto": "./src/crypto/index.ts",
+    "./mailer": "./src/mailer.ts",
     "./storage": "./src/storage.ts",
     "./queue": "./src/queue.ts",
     "./scope": "./src/scope.ts"

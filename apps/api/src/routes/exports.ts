@@ -9,6 +9,7 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
+import { openObject } from "../crypto/index.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
 import type { ExportSnapshot } from "../db/schema.ts";
@@ -155,11 +156,18 @@ exportsRoutes.get("/exports/:id/file", async (c) => {
   const ext = e.format === "pdf" ? "pdf" : "goodnotes";
   const filename = e.storageKey.split("/").pop() ?? `export.${ext}`;
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
-  return new Response(deps.storage.stream(e.storageKey), {
+  // Ablage ist verschlüsselt (ADR-0017): im Speicher entschlüsseln, Altobjekte kommen unverändert.
+  const bytes = await openObject(
+    deps.dataCrypto,
+    e.accountId,
+    e.storageKey,
+    await deps.storage.get(e.storageKey),
+  );
+  return new Response(bytes as BodyInit, {
     headers: {
       "content-type": ext === "pdf" ? "application/pdf" : "application/octet-stream",
       "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
-      ...(e.sizeBytes ? { "content-length": String(e.sizeBytes) } : {}),
+      "content-length": String(bytes.length),
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "x-request-id": c.get("requestId"),

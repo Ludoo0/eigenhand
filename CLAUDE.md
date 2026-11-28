@@ -70,6 +70,8 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run db:generate` / `db:migrate` | Drizzle-Migrationen (apps/api, Ordner `apps/api/drizzle`) |
 | `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
 | `bun run infra:up` / `infra:down` / `stack:up` | Postgres+MinIO+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
+| `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
+| `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |
 | `bun run lab` | Pencil-Lab (HTTPS, LAN) |
 | `bun run gn:dump`, `bun run spike:goodnotes` | Phase-0-Werkzeuge |
 

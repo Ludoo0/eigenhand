@@ -97,8 +97,13 @@ test.describe("Phase-4-Ablauf", () => {
       const consent = mpage.getByTestId("consent-accept-all");
       await expect(consent.or(mpage.getByTestId("page-settings"))).toBeVisible({ timeout: 15_000 });
       if (await consent.isVisible()) {
-        await consent.click();
-        // erst die Weiterleitung abwarten, sonst bricht goto die zweite Bestätigung ab
+        // erst die Antwort des Speicherns und die Weiterleitung abwarten, sonst bricht goto die Bestätigung ab (WebKit)
+        await Promise.all([
+          mpage.waitForResponse(
+            (r) => r.url().includes("/account/consents") && r.request().method() === "POST",
+          ),
+          consent.click(),
+        ]);
         await mpage.waitForURL((u) => u.pathname !== "/consent");
         await mpage.goto("/settings");
       }

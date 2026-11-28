@@ -83,6 +83,8 @@ So wurde Phase 1 umgesetzt. Eine neue Sitzung, die weiterarbeiten soll, folgt di
 - **Unsignierte Commits bei Abwesenheit:** Mit `git -c commit.gpgsign=false commit` (global ist `commit.gpgsign=true`). Vor dem Merge neu signieren: die Basis mit `commit --amend -S`, danach `rebase -S --onto <neue Basis> <alte Basis>` in jedem Worktree. Anschließend prüfen, dass die Trees identisch sind.
 - **E2E gegen eine Wegwerf-DB:** `E2E_DATABASE_URL` auf eine eigene DB setzen (anlegen, mit explizitem `DATABASE_URL` migrieren, danach löschen). Ohne diese Variable legt E2E Testkonten in der DB aus der `.env` an, also in `gng`.
 - **Passkey-E2E:** Die Playwright-Config setzt `PASSKEY_RP_ID=localhost`. Eine `.env` mit Domain-rpID würde den Test sonst brechen.
+- **`bun test` nutzt die DB aus der `.env`, also `gng`.** Die DB-Tests legen dort Testkonten an und räumen sie wieder auf. Am 2026-11-28 hat ein Lauf so 48 alte Testkonten aus `gng` entfernt. `bun run check` deshalb nur mit explizitem `DATABASE_URL` auf eine frisch migrierte Wegwerf-DB laufen lassen, auch im Briefing jedes Leads.
+- **Krypto (ADR-0017):** API, Worker und `crypto:migrate` brauchen `DATA_MASTER_KEY`. E2E- und Test-DBs bekommen eigene Schlüssel (Playwright-Config und `helpers.ts`).
 - **Flaky Test:** `autosave.test.ts` („debounce …“) fällt unter Last etwa einmal in fünf vollen Läufen. Vor einem Gate-Urteil wiederholen.
 
 ## 6. iPad-Testumgebung (Inhaber)

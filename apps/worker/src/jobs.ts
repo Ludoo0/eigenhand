@@ -8,6 +8,7 @@ export const JOB = {
   accountDelete: "account.delete",
   accountPurgeExpired: "account.purge_expired",
   profilePurgeSamples: "profile.purge_samples",
+  accountInactivity: "account.inactivity",
   cleanupRetention: "cleanup.retention",
   cleanupExports: "cleanup.exports",
   cleanupLibraries: "cleanup.libraries",

@@ -12,6 +12,8 @@ const {
   exports: ex,
   dataExports,
   worksheets,
+  accountKeys,
+  shreddedAccounts,
 } = schema;
 
 /** Löscht Objekte best effort; Fehler brechen nicht ab. Gibt die Anzahl gelöschter Keys zurück. */
@@ -35,6 +37,13 @@ export async function purgeAccount(
   accountId: string,
 ): Promise<void> {
   const { db, storage } = deps;
+
+  // 0. Crypto-Shredding (ADR-0017): zuerst den Schlüssel vernichten und das Konto vermerken. Ab hier
+  // sind alle verschlüsselten Striche und Objekte (auch in Backups ohne Schlüsselbund) unlesbar.
+  await db.transaction(async (tx) => {
+    await tx.delete(accountKeys).where(eq(accountKeys.accountId, accountId));
+    await tx.insert(shreddedAccounts).values({ accountId }).onConflictDoNothing();
+  });
 
   // 1. Storage
   const keys = new Set<string>();
@@ -92,6 +101,11 @@ export async function purgeAccount(
     action: "account.purged",
     subjectType: "account",
     subjectId: accountId,
-    meta: { members: userIds.length, storageObjectsRemoved: removed, worksheets: ws.length },
+    meta: {
+      members: userIds.length,
+      storageObjectsRemoved: removed,
+      worksheets: ws.length,
+      shredded: true,
+    },
   });
 }

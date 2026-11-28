@@ -11,7 +11,7 @@ import { provisionAccount } from "../src/services/accounts.ts";
 import { buildEngineParams, renderInk } from "../src/services/export-pipeline.ts";
 import { loadLibrary, storeLibrary } from "../src/services/library.ts";
 import { createMemoryStorage } from "../src/storage.ts";
-import { grantLegal } from "./helpers.ts";
+import { grantLegal, testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 const EMPTY = { text: {}, spacing: {}, margins: {}, style: {} };
@@ -27,6 +27,7 @@ describe.skipIf(!url)("Schrift & Layout pro Dokument", () => {
   let libraryId = "";
   const app = createApp({
     db,
+    dataCrypto: testCrypto(db),
     queue,
     storage,
     sendMail: async () => {},
@@ -66,10 +67,13 @@ describe.skipIf(!url)("Schrift & Layout pro Dokument", () => {
       (await (await call("POST", "/profiles", { displayName: "Demo" })).json()) as { id: string }
     ).id;
     libraryId = newId();
-    await storeLibrary(db, {
-      accountId,
-      library: { ...createDemoLibrary(7), id: libraryId, profileId, version: 1 },
-    });
+    await storeLibrary(
+      { db, dataCrypto: testCrypto(db) },
+      {
+        accountId,
+        library: { ...createDemoLibrary(7), id: libraryId, profileId, version: 1 },
+      },
+    );
   });
   afterAll(async () => {
     await db.delete(schema.tenantAccount).where(inArray(schema.tenantAccount.id, [accountId]));
@@ -170,7 +174,7 @@ describe.skipIf(!url)("Schrift & Layout pro Dokument", () => {
     expect(row?.snapshot?.layout?.margins).toEqual({ leftMm: 40 });
     const job = queue.jobs.find((j) => j.id === exp.job.id);
     await handleExport(
-      { db, storage, goodnotesEnabled: false },
+      { db, storage, dataCrypto: testCrypto(db), goodnotesEnabled: false },
       job?.data as { exportId: string; accountId: string },
     );
     const [done] = await db
@@ -181,7 +185,7 @@ describe.skipIf(!url)("Schrift & Layout pro Dokument", () => {
   });
 
   test("Export-Pipeline: anderer linker Rand verschiebt die Striche", async () => {
-    const library = await loadLibrary(db, accountId, libraryId);
+    const library = await loadLibrary({ db, dataCrypto: testCrypto(db) }, accountId, libraryId);
     const base = {
       title: "t",
       source: SOURCE,

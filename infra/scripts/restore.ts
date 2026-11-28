@@ -12,6 +12,7 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { importKeyring, type Keyring, readKeyring } from "./keyring.ts";
 import {
   type Cfg,
   containerOf,
@@ -105,6 +106,33 @@ async function restoreBucket(
   }
 }
 
+/**
+ * Stichprobe (ADR-0017 §2): entschlüsselt bis zu 3 DEKs des Bundes mit dem Master-Key aus der .env über das
+ * Krypto-Modul der API. Ohne DATA_MASTER_KEY übersprungen (kein Fehler). Liefert false bei Fehlschlag.
+ */
+async function sampleUnwrap(ring: Keyring): Promise<boolean> {
+  if (ring.keys.length === 0) return true;
+  const mk = process.env.DATA_MASTER_KEY;
+  if (!mk) {
+    console.log("Stichprobe Entschlüsselung übersprungen: DATA_MASTER_KEY nicht gesetzt");
+    return true;
+  }
+  const { aad, openWithKey, parseMasterKey } = await import("../../apps/api/src/crypto/index.ts");
+  const master = parseMasterKey(mk);
+  let ok = 0;
+  for (const k of ring.keys.slice(0, 3)) {
+    try {
+      const dek = openWithKey(master, aad.dek(k.account_id), Buffer.from(k.wrapped_dek, "base64"));
+      if (dek.length === 32) ok++;
+    } catch {}
+  }
+  const n = Math.min(3, ring.keys.length);
+  console.log(
+    `Stichprobe Entschlüsselung: ${ok} von ${n} Datenschlüsseln mit DATA_MASTER_KEY lesbar ${ok === n ? "ok" : "DIFF"}`,
+  );
+  return ok === n;
+}
+
 async function main() {
   const cfg = loadCfg();
   const test = process.argv.includes("--test");
@@ -151,6 +179,24 @@ async function main() {
     }
     await restoreDb(cfg, pg, db, await plain("db.dump"));
     console.log(`Datenbank „${db}“ wiederhergestellt`);
+
+    // Schlüsselbund (ADR-0017): nach pg_restore in account_keys einspielen
+    const ring = await readKeyring(dir, manifest, cfg.passphrase);
+    if (ring) {
+      const { inserted, skipped } = await importKeyring(cfg, pg, db, ring);
+      console.log(
+        `Schlüsselbund: ${inserted} von ${ring.keys.length} Schlüsseln eingespielt${skipped ? `, ${skipped} übersprungen (Konto fehlt in der DB)` : ""}`,
+      );
+      if (test && (inserted !== ring.keys.length || inserted !== (manifest.keys ?? inserted))) {
+        console.log(
+          `  DIFF Schlüsselzahl: Manifest ${manifest.keys ?? "-"}, Bund ${ring.keys.length}, eingespielt ${inserted}`,
+        );
+        failed = true;
+      }
+      if (test && !(await sampleUnwrap(ring))) failed = true;
+    } else {
+      console.log("Backup ohne Schlüsselbund (Format vor ADR-0017), nichts einzuspielen");
+    }
 
     if (test) {
       const got = await rowCounts(cfg, pg, db);

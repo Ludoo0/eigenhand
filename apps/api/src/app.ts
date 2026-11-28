@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { CLIENT_IP_HEADER } from "./auth.ts";
+import { countPlaintextRows } from "./crypto/index.ts";
 import { newId } from "./db/ids.ts";
 import type { AuthCtx, Deps, SessionUser } from "./deps.ts";
 import { ProblemError, problemResponse } from "./errors.ts";
@@ -68,8 +69,15 @@ export function createApp(deps?: Deps) {
       storage = await d.storage.ping();
     }
     const ok = database && storage;
+    // Warnung, kein Fehler (ADR-0017): Zeilen mit Klartext-Strichen, solange `crypto:migrate` nicht gelaufen ist.
+    let plaintextRows = 0;
+    if (database && d)
+      plaintextRows = (await countPlaintextRows(d.db).catch(() => null))?.total ?? 0;
     return c.json(
-      { status: ok ? "ok" : "degraded", checks: { database, storage } },
+      {
+        status: ok ? "ok" : "degraded",
+        checks: { database, storage, plaintextRows },
+      },
       ok ? 200 : 503,
     );
   });

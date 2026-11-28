@@ -7,6 +7,7 @@ import { provisionAccount } from "../src/services/accounts.ts";
 import { buildDataExportZip } from "../src/services/data-export.ts";
 import { purgeProfileSamples } from "../src/services/profile-purge.ts";
 import { createMemoryStorage } from "../src/storage.ts";
+import { testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -145,7 +146,7 @@ describe.skipIf(!url)("Datenexport und Löschung (Postgres)", () => {
 
   test("Datenexport-ZIP enthält nur Daten des eigenen Kontos", async () => {
     const [a, b] = accounts as [string, string];
-    const zip = await buildDataExportZip({ db, storage }, a);
+    const zip = await buildDataExportZip({ db, storage, dataCrypto: testCrypto(db) }, a);
     const files = listZip(zip);
     const names = [...files.keys()];
     expect(names).toContain("account.json");

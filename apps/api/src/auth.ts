@@ -17,6 +17,7 @@ import {
   provisionAccountRestricted,
 } from "./services/accounts.ts";
 import { audit } from "./services/audit.ts";
+import { markActive } from "./services/inactivity.ts";
 
 /** Interner Header, mit dem die API die ermittelte Client-IP an better-auth reicht. */
 export const CLIENT_IP_HEADER = "x-gng-client-ip";
@@ -160,6 +161,8 @@ export function createAuth(
               throw new APIError("FORBIDDEN", { message: "Dieses Konto ist deaktiviert." });
           },
           after: async (session) => {
+            // Aktivität für die Inaktivitäts-Löschung (ADR-0017 §3): setzt auch die Erinnerung zurück.
+            await markActive(db, session.userId).catch(() => {});
             await audit(db, {
               actorUserId: session.userId,
               action: "auth.login",

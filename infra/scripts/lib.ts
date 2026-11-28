@@ -167,6 +167,29 @@ export async function decryptFile(src: string, dest: string, passphrase: string)
   }
 }
 
+/** Wie `encryptFile`, aber für kleine Daten im Speicher (Schlüsselbund). Gleiches Dateiformat. */
+export function encryptBytes(data: Uint8Array, passphrase: string): Buffer {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", scryptSync(passphrase, salt, 32), iv);
+  const body = Buffer.concat([cipher.update(data), cipher.final()]);
+  return Buffer.concat([MAGIC, salt, iv, body, cipher.getAuthTag()]);
+}
+
+export function decryptBytes(blob: Uint8Array, passphrase: string): Buffer {
+  const buf = Buffer.from(blob);
+  const head = MAGIC.length + 28;
+  if (buf.length < head + 16 || !buf.subarray(0, MAGIC.length).equals(MAGIC))
+    throw new Error("kein GNGENC1-Format");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    scryptSync(passphrase, buf.subarray(8, 24), 32),
+    buf.subarray(24, 36),
+  );
+  decipher.setAuthTag(buf.subarray(buf.length - 16));
+  return Buffer.concat([decipher.update(buf.subarray(head, buf.length - 16)), decipher.final()]);
+}
+
 export interface Manifest {
   version: 1;
   createdAt: string;
@@ -176,6 +199,8 @@ export interface Manifest {
   files: Record<string, { bytes: number; sha256: string }>;
   rows: Record<string, number>;
   objects: number;
+  /** Zahl der Schlüssel in keys.json[.enc] (ADR-0017); fehlt bei Backups vor ADR-0017. */
+  keys?: number;
 }
 
 export const STAMP_RE = /^\d{8}-\d{6}$/;

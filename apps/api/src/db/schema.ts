@@ -13,6 +13,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -36,6 +37,13 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
+/** Binärspalte (`bytea`) als `Uint8Array`; Chiffrate und umhüllte Schlüssel (ADR-0017). */
+export const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  toDriver: (v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength),
+  fromDriver: (v) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength),
+});
+
 // ---------------------------------------------------------------------------
 // better-auth (unverändert übernommen)
 // ---------------------------------------------------------------------------
@@ -50,6 +58,10 @@ export const user = pgTable("user", {
   theme: text("theme").$type<"system" | "light" | "dark">().notNull().default("system"),
   /** Vom Instanz-Admin gesperrt: keine Anmeldung, Sitzungen enden (Spec 09 REQ-ACC-007). */
   disabledAt: ts("disabled_at"),
+  /** Letzte Aktivität (neue Session, höchstens 1×/Tag bei Anfragen), Grundlage der Inaktivitäts-Löschung (ADR-0017 §3). */
+  lastActiveAt: ts("last_active_at").notNull().defaultNow(),
+  /** Zeitpunkt der Erinnerungsmail wegen Inaktivität; null = keine offen. */
+  inactivityNoticeAt: ts("inactivity_notice_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -156,6 +168,25 @@ export const tenantAccount = pgTable(
   },
   (t) => [index("accounts_owner_user_id_idx").on(t.ownerUserId)],
 );
+
+/**
+ * Datenschlüssel (DEK) je Konto, mit dem Master-Key umhüllt (ADR-0017 §1). Beim Löschen eines Kontos
+ * wird die Zeile zuerst gelöscht (Crypto-Shredding). Der Inhalt liegt zusätzlich getrennt im Backup-Schlüsselbund.
+ */
+export const accountKeys = pgTable("account_keys", {
+  accountId: uuid("account_id")
+    .primaryKey()
+    .references(() => tenantAccount.id, { onDelete: "cascade" }),
+  wrappedDek: bytea("wrapped_dek").notNull(),
+  kekId: text("kek_id").notNull().default("k1"),
+  createdAt: createdAt(),
+});
+
+/** Gelöschte (geshredderte) Konten, bewusst ohne FK; das Backup entfernt deren Schlüssel aus alten Backups. */
+export const shreddedAccounts = pgTable("shredded_accounts", {
+  accountId: uuid("account_id").primaryKey(),
+  shreddedAt: ts("shredded_at").notNull().defaultNow(),
+});
 
 export const accountMembers = pgTable(
   "account_members",
@@ -320,7 +351,10 @@ export const sampleCells = pgTable(
     cellKey: text("cell_key").notNull(),
     label: text("label").notNull(),
     guide: jsonb("guide").$type<CellGuide>().notNull(),
-    strokes: jsonb("strokes").$type<Stroke[]>().notNull(),
+    /** Altbestand im Klartext; neue Zeilen schreiben nur `strokesEnc` (ADR-0017), `strokes` bleibt null. */
+    strokes: jsonb("strokes").$type<Stroke[]>(),
+    /** Verschlüsselte Striche (JSON), AAD `sample_cells:<id>`. */
+    strokesEnc: bytea("strokes_enc"),
     quality: jsonb("quality").$type<CellQuality>(),
     updatedAt: updatedAt(),
   },
@@ -396,7 +430,10 @@ export const glyphVariants = pgTable(
       .notNull()
       .references(() => tenantAccount.id, { onDelete: "cascade" }),
     sourceCellId: uuid("source_cell_id").references(() => sampleCells.id, { onDelete: "set null" }),
-    strokes: jsonb("strokes").$type<Stroke[]>().notNull(),
+    /** Altbestand im Klartext (siehe `sampleCells.strokes`). */
+    strokes: jsonb("strokes").$type<Stroke[]>(),
+    /** Verschlüsselte Striche (JSON), AAD `glyph_variants:<id>`. */
+    strokesEnc: bytea("strokes_enc"),
     advance: doublePrecision("advance").notNull(),
     entry: jsonb("entry").$type<Anchor>(),
     exit: jsonb("exit").$type<Anchor>(),

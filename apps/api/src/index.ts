@@ -1,5 +1,6 @@
 import { createApp } from "./app.ts";
 import { createAuth, sessionFromAuth } from "./auth.ts";
+import { createDataCrypto, parseMasterKey } from "./crypto/index.ts";
 import { createDb } from "./db/index.ts";
 import { adminEmails, env } from "./env.ts";
 import { createMailer } from "./mailer.ts";
@@ -25,6 +26,7 @@ const app = createApp({
     bucket: env.S3_BUCKET,
   }),
   queue,
+  dataCrypto: createDataCrypto(db, parseMasterKey(env.DATA_MASTER_KEY)),
   getSession: (headers) => sessionFromAuth(auth, headers),
   authHandler: (req) => auth.handler(req),
   sendMail,

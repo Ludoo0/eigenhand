@@ -36,6 +36,39 @@ export function metric(text: string, name: string): number | undefined {
   return m?.[1] === undefined ? undefined : Number(m[1]);
 }
 
+/** Klartextzeilen aus der /readyz-Antwort (ADR-0017); tolerant gegenüber dem Feldnamen (plaintext-/klartext-Präfix). */
+export function plaintextRows(body: string): number {
+  try {
+    const j = JSON.parse(body) as Record<string, unknown>;
+    let sum = 0;
+    const walk = (o: unknown) => {
+      if (!o || typeof o !== "object") return;
+      for (const [k, v] of Object.entries(o)) {
+        if (/plaintext|klartext/i.test(k) && typeof v === "number") sum += v;
+        else walk(v);
+      }
+    };
+    walk(j);
+    return sum;
+  } catch {
+    return 0;
+  }
+}
+
+/** Fehlt DATA_MASTER_KEY in der .env, starten API/Worker nicht (ADR-0017). */
+function checkMasterKey() {
+  const k = process.env.DATA_MASTER_KEY ?? "";
+  if (!k)
+    return add(
+      "WARN",
+      "master-key",
+      "DATA_MASTER_KEY fehlt in der .env (API/Worker starten nicht)",
+    );
+  if (Buffer.from(k, "base64").length !== 32)
+    return add("WARN", "master-key", "DATA_MASTER_KEY ist kein 32-Byte-base64-Wert");
+  add("OK", "master-key", "DATA_MASTER_KEY gesetzt");
+}
+
 interface Snap {
   at: number;
   goodnotes: number;
@@ -46,8 +79,18 @@ async function checkHealth() {
   for (const path of ["/healthz", "/readyz"]) {
     try {
       const r = await get(path);
+      const body = await r.text();
       if (r.ok) add("OK", path, `HTTP ${r.status}`);
-      else add("ALERT", path, `HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+      else add("ALERT", path, `HTTP ${r.status} ${body.slice(0, 200)}`);
+      if (path === "/readyz") {
+        const n = plaintextRows(body);
+        if (n > 0)
+          add(
+            "WARN",
+            "klartext",
+            `${n} Zeile(n) Handschrift noch unverschlüsselt: bun run crypto:migrate`,
+          );
+      }
     } catch (e) {
       add("ALERT", path, `nicht erreichbar (${apiUrl}): ${e instanceof Error ? e.message : e}`);
     }
@@ -151,6 +194,7 @@ async function checkBackup() {
   }
 }
 
+checkMasterKey();
 await checkHealth();
 await checkMetrics();
 await checkDocker();

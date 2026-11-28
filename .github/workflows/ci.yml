@@ -31,6 +31,8 @@ jobs:
           --health-cmd "pg_isready -U gng" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       DATABASE_URL: postgres://gng:gng@localhost:5432/gng
+      # fester Testwert (32 Byte base64), kein echter Schlüssel
+      DATA_MASTER_KEY: Z25nLWUyZS10ZXN0LW1hc3Rlci1rZXktMzJieXRlcyE=
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

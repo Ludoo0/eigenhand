@@ -9,12 +9,15 @@ import {
   ProblemCode,
   Uuid,
 } from "@gng/api-contract";
+import type { Stroke } from "@gng/ink-core";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
+import { aad, readStrokes, sealStrokes } from "../crypto/index.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
+import type { Deps } from "../deps.ts";
 import { notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
@@ -56,7 +59,12 @@ samplesRoutes.get("/sample-templates", (c) =>
 type SessionRow = typeof sampleSessions.$inferSelect;
 type CellRow = typeof sampleCells.$inferSelect;
 
-const cellOut = (tc: engine.TemplateCell | undefined, row: CellRow | undefined, key: string) => ({
+const cellOut = (
+  tc: engine.TemplateCell | undefined,
+  row: CellRow | undefined,
+  key: string,
+  strokes: Stroke[],
+) => ({
   cellKey: key,
   label: row?.label ?? tc?.label ?? "",
   guide: (row?.guide as engine.TemplateCell["guide"] | undefined) ??
@@ -66,23 +74,30 @@ const cellOut = (tc: engine.TemplateCell | undefined, row: CellRow | undefined, 
       baselineMm: 17,
       xHeightMm: 6,
     },
-  strokes: row?.strokes ?? [],
+  strokes,
   minVariants: tc?.field.minVariants ?? 0,
   quality: (row?.quality as CellQuality | null | undefined) ?? null,
   updatedAt: row ? iso(row.updatedAt) : null,
 });
 
-async function sessionOut(db: AppEnv["Variables"]["deps"]["db"], accountId: string, s: SessionRow) {
+async function sessionOut(deps: Deps, accountId: string, s: SessionRow) {
+  const { db, dataCrypto } = deps;
   const rows = await db
     .select()
     .from(sampleCells)
     .where(inAccount(sampleCells, accountId, eq(sampleCells.sessionId, s.id)));
+  const strokesOf = new Map<string, Stroke[]>();
+  for (const r of rows)
+    strokesOf.set(r.cellKey, await readStrokes(dataCrypto, accountId, aad.sampleCell(r.id), r));
   const byKey = new Map(rows.map((r) => [r.cellKey, r]));
   const set = engine.getTemplate(s.templateKey);
   const tcells = set ? engine.templateCells(set) : [];
-  const cells = tcells.map((tc) => cellOut(tc, byKey.get(tc.cellKey), tc.cellKey));
+  const cells = tcells.map((tc) =>
+    cellOut(tc, byKey.get(tc.cellKey), tc.cellKey, strokesOf.get(tc.cellKey) ?? []),
+  );
   for (const r of rows)
-    if (!tcells.some((t) => t.cellKey === r.cellKey)) cells.push(cellOut(undefined, r, r.cellKey));
+    if (!tcells.some((t) => t.cellKey === r.cellKey))
+      cells.push(cellOut(undefined, r, r.cellKey, strokesOf.get(r.cellKey) ?? []));
   return {
     id: s.id,
     profileId: s.profileId,
@@ -111,7 +126,8 @@ async function getSessionOr404(
 samplesRoutes.post("/profiles/:id/sample-sessions", async (c) => {
   const { id } = params(c, IdParam);
   const body = await jsonBody(c, CreateSampleSessionBody);
-  const { db } = c.get("deps");
+  const deps = c.get("deps");
+  const { db, dataCrypto } = deps;
   const { accountId } = c.get("ctx");
   await getProfileOr404(db, accountId, id);
   // AK-ACC-1: ohne Einwilligung zur Probenspeicherung für dieses Profil keine Probensitzung.
@@ -150,29 +166,36 @@ samplesRoutes.post("/profiles/:id/sample-sessions", async (c) => {
       ),
     )
     .orderBy(sampleSessions.createdAt);
-  const latest = new Map<string, (typeof previous)[number]["cell"]>();
-  for (const r of previous) if (r.cell.strokes.length > 0) latest.set(r.cell.cellKey, r.cell);
-  if (latest.size > 0)
-    await db.insert(sampleCells).values(
-      [...latest.values()].map((cell) => ({
-        id: newId(),
+  const latest = new Map<string, { cell: (typeof previous)[number]["cell"]; strokes: Stroke[] }>();
+  for (const r of previous) {
+    const strokes = await readStrokes(dataCrypto, accountId, aad.sampleCell(r.cell.id), r.cell);
+    if (strokes.length > 0) latest.set(r.cell.cellKey, { cell: r.cell, strokes });
+  }
+  if (latest.size > 0) {
+    const values = [];
+    for (const { cell, strokes } of latest.values()) {
+      const id = newId();
+      values.push({
+        id,
         sessionId: row.id,
         accountId,
         cellKey: cell.cellKey,
         label: cell.label,
         guide: cell.guide,
-        strokes: cell.strokes,
+        strokesEnc: await sealStrokes(dataCrypto, accountId, aad.sampleCell(id), strokes),
         quality: cell.quality,
-      })),
-    );
-  return c.json(await sessionOut(db, accountId, row), 201);
+      });
+    }
+    await db.insert(sampleCells).values(values);
+  }
+  return c.json(await sessionOut(deps, accountId, row), 201);
 });
 
 samplesRoutes.get("/sample-sessions/:id", async (c) => {
   const { id } = params(c, IdParam);
-  const { db } = c.get("deps");
+  const deps = c.get("deps");
   const { accountId } = c.get("ctx");
-  return c.json(await sessionOut(db, accountId, await getSessionOr404(db, accountId, id)));
+  return c.json(await sessionOut(deps, accountId, await getSessionOr404(deps.db, accountId, id)));
 });
 
 /** REQ-SMP-021/022: Rohstriche unverändert speichern; Druck ist optional (Stift ohne Drucksensor). */
@@ -186,7 +209,7 @@ function pressureAvailable(strokes: { points: { p?: number }[] }[]): boolean {
 samplesRoutes.put("/sample-sessions/:id/cells/:cellKey", async (c) => {
   const { id, cellKey } = params(c, CellParams);
   const body = await jsonBody(c, CellStrokesBody, MAX_CELL_BYTES);
-  const { db } = c.get("deps");
+  const { db, dataCrypto } = c.get("deps");
   const { accountId } = c.get("ctx");
   const s = await getSessionOr404(db, accountId, id);
   const set = engine.getTemplate(s.templateKey);
@@ -218,24 +241,48 @@ samplesRoutes.put("/sample-sessions/:id/cells/:cellKey", async (c) => {
     quality = null;
   }
 
-  const [row] = await db
+  // Die AAD bindet die Zeilen-ID: bei einer bestehenden Zelle deren ID verwenden, sonst eine neue.
+  const [existing] = await db
+    .select({ id: sampleCells.id })
+    .from(sampleCells)
+    .where(
+      inAccount(
+        sampleCells,
+        accountId,
+        eq(sampleCells.sessionId, id),
+        eq(sampleCells.cellKey, cellKey),
+      ),
+    );
+  const cellId = existing?.id ?? newId();
+  let strokesEnc = await sealStrokes(dataCrypto, accountId, aad.sampleCell(cellId), body.strokes);
+  let [row] = await db
     .insert(sampleCells)
     .values({
-      id: newId(),
+      id: cellId,
       sessionId: id,
       accountId,
       cellKey,
       label: tc.label,
       guide: { ...tc.guide },
-      strokes: body.strokes,
+      strokes: null,
+      strokesEnc,
       quality,
     })
     .onConflictDoUpdate({
       target: [sampleCells.sessionId, sampleCells.cellKey],
-      set: { strokes: body.strokes, quality, updatedAt: new Date() },
+      set: { strokes: null, strokesEnc, quality, updatedAt: new Date() },
       setWhere: eq(sampleCells.accountId, accountId),
     })
     .returning();
+  // Paralleler Erstschreiber hat die Zeile mit anderer ID angelegt: mit deren ID neu versiegeln.
+  if (row && row.id !== cellId) {
+    strokesEnc = await sealStrokes(dataCrypto, accountId, aad.sampleCell(row.id), body.strokes);
+    [row] = await db
+      .update(sampleCells)
+      .set({ strokesEnc })
+      .where(inAccount(sampleCells, accountId, eq(sampleCells.id, row.id)))
+      .returning();
+  }
   await db
     .update(sampleSessions)
     .set({
@@ -250,7 +297,7 @@ samplesRoutes.put("/sample-sessions/:id/cells/:cellKey", async (c) => {
       },
     })
     .where(inAccount(sampleSessions, accountId, eq(sampleSessions.id, id)));
-  return c.json(cellOut(tc, row, cellKey));
+  return c.json(cellOut(tc, row, cellKey, body.strokes));
 });
 
 samplesRoutes.delete("/sample-sessions/:id/cells/:cellKey", async (c) => {
@@ -281,10 +328,22 @@ samplesRoutes.post("/sample-sessions/:id/complete", async (c) => {
   if (s.status === "abandoned")
     throw new ProblemError(409, ProblemCode.sessionNotOpen, "Die Sitzung wurde abgebrochen.");
   const cells = await deps.db
-    .select({ strokes: sampleCells.strokes })
+    .select({
+      id: sampleCells.id,
+      strokes: sampleCells.strokes,
+      strokesEnc: sampleCells.strokesEnc,
+    })
     .from(sampleCells)
     .where(inAccount(sampleCells, accountId, eq(sampleCells.sessionId, id)));
-  if (!cells.some((x) => x.strokes.length > 0))
+  let hasStrokes = false;
+  for (const x of cells) {
+    const st = await readStrokes(deps.dataCrypto, accountId, aad.sampleCell(x.id), x);
+    if (st.length > 0) {
+      hasStrokes = true;
+      break;
+    }
+  }
+  if (!hasStrokes)
     throw new ProblemError(
       422,
       ProblemCode.sessionEmpty,
@@ -309,11 +368,12 @@ samplesRoutes.post("/sample-sessions/:id/complete", async (c) => {
 
 samplesRoutes.get("/profiles/:id/glyph-library", async (c) => {
   const { id } = params(c, IdParam);
-  const { db } = c.get("deps");
+  const deps = c.get("deps");
+  const { db } = deps;
   const { accountId } = c.get("ctx");
   const p = await getProfileOr404(db, accountId, id);
   if (!p.activeLibraryId) throw notFound("Noch keine Glyphenbibliothek.");
-  const lib = await loadLibrary(db, accountId, p.activeLibraryId);
+  const lib = await loadLibrary(deps, accountId, p.activeLibraryId);
   const etag = `"${lib.contentHash}"`;
   if (c.req.header("if-none-match") === etag) {
     return c.body(null, 304, { ETag: etag });
@@ -409,10 +469,10 @@ samplesRoutes.patch("/glyph-variants/:id", async (c) => {
 
 samplesRoutes.get("/profiles/:id/coverage", async (c) => {
   const { id } = params(c, IdParam);
-  const { db } = c.get("deps");
+  const deps = c.get("deps");
   const { accountId } = c.get("ctx");
-  const p = await getProfileOr404(db, accountId, id);
-  return c.json(await computeCoverage(db, accountId, p.activeLibraryId));
+  const p = await getProfileOr404(deps.db, accountId, id);
+  return c.json(await computeCoverage(deps, accountId, p.activeLibraryId));
 });
 
 void desc;

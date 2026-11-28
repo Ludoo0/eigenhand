@@ -3,6 +3,7 @@ import { ACCOUNT_LIMITS, ConsentBody, DeletionBody, ProblemCode } from "@gng/api
 import { desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../app.ts";
+import { openObject } from "../crypto/index.ts";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
 import { forbidden, notFound, ProblemError } from "../errors.ts";
@@ -248,11 +249,17 @@ privacyRoutes.get("/account/data-export/file", requireMemberLoose, requireOwner,
     subjectId: r.id,
     ip: clientIp(c),
   });
-  return new Response(deps.storage.stream(r.storageKey), {
+  const bytes = await openObject(
+    deps.dataCrypto,
+    r.accountId,
+    r.storageKey,
+    await deps.storage.get(r.storageKey),
+  );
+  return new Response(bytes as BodyInit, {
     headers: {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="gng-datenexport.zip"',
-      ...(r.sizeBytes ? { "content-length": String(r.sizeBytes) } : {}),
+      "content-length": String(bytes.length),
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "x-request-id": c.get("requestId"),

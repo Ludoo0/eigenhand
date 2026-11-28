@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type Coverage, parseCellKey } from "@gng/api-contract";
 import type { Glyph, GlyphLibrary } from "@gng/ink-core";
 import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { aad, type DataCrypto, readStrokes, sealStrokes } from "../crypto/index.ts";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
 import { notFound, ProblemError } from "../errors.ts";
@@ -10,11 +11,15 @@ import * as engine from "./engine.ts";
 
 const { glyphLibraries, glyphs, glyphVariants, sampleCells, sampleSessions, profiles } = schema;
 
+/** DB plus Verschlüsselung: alles, was Striche lesen oder schreiben will (ADR-0017). */
+export type CryptoDeps = { db: Db; dataCrypto: DataCrypto };
+
 /** Bibliothek aus den abgeschlossenen Sitzungen eines Profils bauen und speichern (Job `glyphs.build`). */
 export async function buildAndStoreLibrary(
-  db: Db,
+  deps: CryptoDeps,
   args: { accountId: string; profileId: string },
 ): Promise<{ libraryId: string; version: number }> {
+  const { db, dataCrypto } = deps;
   const { accountId, profileId } = args;
   const sessions = await db
     .select()
@@ -64,7 +69,9 @@ export async function buildAndStoreLibrary(
     const set = s ? engine.getTemplate(s.templateKey) : undefined;
     const parsed = engine.parseCellKey(c.cellKey);
     const field = set?.fields.find((f) => f.key === parsed?.fieldKey);
-    if (!parsed || !field || c.strokes.length === 0) continue;
+    if (!parsed || !field) continue;
+    const strokes = await readStrokes(dataCrypto, accountId, aad.sampleCell(c.id), c);
+    if (strokes.length === 0) continue;
     const guide = c.guide as {
       widthMm: number;
       heightMm: number;
@@ -74,7 +81,7 @@ export async function buildAndStoreLibrary(
     const input: engine.SampleInput = {
       fieldKey: parsed.fieldKey,
       variant: parsed.variant,
-      strokes: c.strokes,
+      strokes,
       guide,
       id: newId(),
     };
@@ -104,7 +111,7 @@ export async function buildAndStoreLibrary(
     },
   };
 
-  await storeLibrary(db, {
+  await storeLibrary(deps, {
     accountId,
     library: stored,
     sourceSessionIds: sessions.map((s) => s.id),
@@ -115,7 +122,7 @@ export async function buildAndStoreLibrary(
 
 /** Speichert eine fertige Bibliothek (Glyphen, Varianten) und aktiviert sie für das Profil. */
 export async function storeLibrary(
-  db: Db,
+  deps: CryptoDeps,
   args: {
     accountId: string;
     library: GlyphLibrary;
@@ -123,7 +130,13 @@ export async function storeLibrary(
     cellOfVariant?: Map<string, string>;
   },
 ): Promise<void> {
+  const { db, dataCrypto } = deps;
   const { accountId, library } = args;
+  // Vor der Transaktion versiegeln (asynchron, DEK wird bei Bedarf angelegt).
+  const sealed = new Map<string, Uint8Array>();
+  for (const g of library.glyphs)
+    for (const v of g.variants)
+      sealed.set(v.id, await sealStrokes(dataCrypto, accountId, aad.glyphVariant(v.id), v.strokes));
   const libraryId = library.id;
   const profileId = library.profileId;
   const version = library.version;
@@ -149,7 +162,7 @@ export async function storeLibrary(
           glyphId,
           accountId,
           sourceCellId: args.cellOfVariant?.get(v2.id) ?? null,
-          strokes: v2.strokes,
+          strokesEnc: sealed.get(v2.id) as Uint8Array,
           advance: v2.advance,
           entry: v2.entry,
           exit: v2.exit,
@@ -174,10 +187,11 @@ export function effectiveHash(contentHash: string, disabledIds: string[]): strin
 
 /** Lädt eine Bibliothek als `GlyphLibrary` (nur aktivierte Varianten). */
 export async function loadLibrary(
-  db: Db,
+  deps: CryptoDeps,
   accountId: string,
   libraryId: string,
 ): Promise<GlyphLibrary> {
+  const { db, dataCrypto } = deps;
   const [lib] = await db
     .select()
     .from(glyphLibraries)
@@ -206,17 +220,19 @@ export async function loadLibrary(
   const disabled = vs.filter((v) => !v.enabled).map((v) => v.id);
   const outGlyphs: Glyph[] = [];
   for (const g of gs) {
-    const variants = vs
+    const variants: Glyph["variants"] = [];
+    const mine = vs
       .filter((v) => v.glyphId === g.id && v.enabled)
-      .sort((a, b) => (a.id < b.id ? -1 : 1))
-      .map((v) => ({
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const v of mine)
+      variants.push({
         id: v.id,
-        strokes: v.strokes,
+        strokes: await readStrokes(dataCrypto, accountId, aad.glyphVariant(v.id), v),
         advance: v.advance,
         entry: v.entry,
         exit: v.exit,
         bbox: v.bbox,
-      }));
+      });
     if (variants.length > 0) outGlyphs.push({ key: g.key, kind: g.kind, variants });
   }
   return {
@@ -235,10 +251,11 @@ export async function loadLibrary(
  * Variante zählt als gültige Probe ihres Felds (Feld über die Quellzelle).
  */
 export async function computeCoverage(
-  db: Db,
+  deps: CryptoDeps,
   accountId: string,
   libraryId: string | null,
 ): Promise<Coverage> {
+  const { db, dataCrypto } = deps;
   const samples: { fieldKey: string; valid: boolean }[] = [];
   if (libraryId) {
     const rows = await db
@@ -265,7 +282,12 @@ export async function computeCoverage(
       .where(and(eq(glyphLibraries.id, libraryId), eq(glyphLibraries.accountId, accountId)));
     if (lib && lib.sources.length > 0) {
       const sentenceCells = await db
-        .select({ cellKey: sampleCells.cellKey, strokes: sampleCells.strokes })
+        .select({
+          id: sampleCells.id,
+          cellKey: sampleCells.cellKey,
+          strokes: sampleCells.strokes,
+          strokesEnc: sampleCells.strokesEnc,
+        })
         .from(sampleCells)
         .innerJoin(sampleSessions, eq(sampleSessions.id, sampleCells.sessionId))
         .where(
@@ -278,7 +300,9 @@ export async function computeCoverage(
       const seen = new Set<string>();
       for (const r of sentenceCells) {
         const p = parseCellKey(r.cellKey);
-        if (!p || r.strokes.length === 0 || seen.has(r.cellKey)) continue;
+        if (!p || seen.has(r.cellKey)) continue;
+        const st = await readStrokes(dataCrypto, accountId, aad.sampleCell(r.id), r);
+        if (st.length === 0) continue;
         seen.add(r.cellKey);
         samples.push({ fieldKey: p.fieldKey, valid: true });
       }

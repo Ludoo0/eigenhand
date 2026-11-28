@@ -22,7 +22,7 @@ import {
   normalizeLoginCode,
 } from "../src/services/login-codes.ts";
 import { createMemoryStorage } from "../src/storage.ts";
-import { grantLegal } from "./helpers.ts";
+import { grantLegal, TEST_KEY_B64, testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -51,6 +51,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
   let accOth = "";
   const app = createApp({
     db,
+    dataCrypto: testCrypto(db),
     queue: createMemoryQueue(),
     storage: createMemoryStorage(),
     sendMail: async (to, _s, text) => {
@@ -149,7 +150,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     expect(info.status).toBe(200);
     expect(await json(info)).toMatchObject({ kind: "account", email: null });
     // Magic Link: ohne Token an unbekannte Adresse geht keine Mail raus, mit Token schon (bindet)
-    const env = parseEnv({});
+    const env = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64 });
     expect(await mayReceiveMagicLink(db, env, email("newu"))).toBe(false);
     expect(await mayReceiveMagicLink(db, env, email("newu"), token)).toBe(true);
     expect(await mayReceiveMagicLink(db, env, email("newu"))).toBe(true);
@@ -181,7 +182,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     expect(await json(await call(null, "GET", `/invitations/${token}`))).toMatchObject({
       email: email("guest"),
     });
-    const env = parseEnv({});
+    const env = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64 });
     expect(await mayReceiveMagicLink(db, env, email("other-x"), token)).toBe(false);
     expect((await call(OTH, "POST", `/invitations/${token}/accept`)).status).toBe(404);
     // widerrufen
@@ -226,7 +227,12 @@ describe.skipIf(!url)("Admin-Bereich", () => {
       .where(eq(schema.invitations.id, inv.id));
     expect((await call(null, "GET", `/invitations/${tokenOf(inv.link)}`)).status).toBe(404);
     expect(
-      await mayReceiveMagicLink(db, parseEnv({}), "nobody@test.local", tokenOf(inv.link)),
+      await mayReceiveMagicLink(
+        db,
+        parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64 }),
+        "nobody@test.local",
+        tokenOf(inv.link),
+      ),
     ).toBe(false);
   });
 
@@ -407,7 +413,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
   });
 
   test("Code-Login über better-auth: Sitzung nicht frisch, Audit, gesperrt scheitert", async () => {
-    const e = parseEnv({ RATE_LIMIT_ENABLED: "false" });
+    const e = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64, RATE_LIMIT_ENABLED: "false" });
     const auth = createAuth(db, e, async () => {});
     const redeem = (code: string) =>
       auth.handler(
@@ -448,7 +454,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
   });
 
   test("Geschlossene Registrierung: unbekannte Adresse bekommt keine Mail, Admin-Bootstrap schon", async () => {
-    const e = parseEnv({ ADMIN_EMAILS: "boot@test.local" });
+    const e = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64, ADMIN_EMAILS: "boot@test.local" });
     expect(e.OPEN_SIGNUP).toBe(false);
     expect(await mayReceiveMagicLink(db, e, "unknown@test.local")).toBe(false);
     expect(await mayReceiveMagicLink(db, e, "boot@test.local")).toBe(true);

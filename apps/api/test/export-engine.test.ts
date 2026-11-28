@@ -10,7 +10,7 @@ import { createMemoryQueue } from "../src/queue.ts";
 import { provisionAccount } from "../src/services/accounts.ts";
 import { storeLibrary } from "../src/services/library.ts";
 import { createMemoryStorage } from "../src/storage.ts";
-import { grantLegal } from "./helpers.ts";
+import { grantLegal, testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -22,6 +22,7 @@ describe.skipIf(!url)("Export mit echter Engine und Demo-Bibliothek", () => {
   let accountId = "";
   const app = createApp({
     db,
+    dataCrypto: testCrypto(db),
     queue,
     storage,
     sendMail: async () => {},
@@ -55,10 +56,13 @@ describe.skipIf(!url)("Export mit echter Engine und Demo-Bibliothek", () => {
       id: string;
     };
     const lib = createDemoLibrary(7);
-    await storeLibrary(db, {
-      accountId,
-      library: { ...lib, id: newId(), profileId: profile.id, version: 1 },
-    });
+    await storeLibrary(
+      { db, dataCrypto: testCrypto(db) },
+      {
+        accountId,
+        library: { ...lib, id: newId(), profileId: profile.id, version: 1 },
+      },
+    );
 
     const doc = (await (
       await call("POST", "/documents", {
@@ -78,7 +82,7 @@ describe.skipIf(!url)("Export mit echter Engine und Demo-Bibliothek", () => {
     const exp = (await res.json()) as { export: { id: string }; job: { id: string } };
     const job = queue.jobs.find((j) => j.id === exp.job.id);
     const out = await handleExport(
-      { db, storage, goodnotesEnabled: true },
+      { db, storage, dataCrypto: testCrypto(db), goodnotesEnabled: true },
       job?.data as { exportId: string; accountId: string },
     );
     expect(out.exportId).toBe(exp.export.id);

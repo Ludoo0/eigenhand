@@ -3,11 +3,24 @@
  * optional AES-256-GCM-verschlüsselt (BACKUP_PASSPHRASE), mit Manifest (Hashes, Zeilenzahlen) und
  * Aufbewahrung (BACKUP_RETENTION_DAYS). Aufruf: bun run backup
  *
- * Ergebnis: <BACKUP_DIR>/<YYYYMMDD-HHMMSS>/{db.dump[.enc], minio.tar[.enc], manifest.json}
+ * Ergebnis: <BACKUP_DIR>/<YYYYMMDD-HHMMSS>/{db.dump[.enc], minio.tar[.enc], keys.json[.enc], manifest.json}
+ * keys.json = Inhalt von account_keys (ADR-0017), getrennt vom Dump; geshredderte Konten werden bei jedem
+ * Lauf aus allen Backups entfernt. Ohne BACKUP_PASSPHRASE: Warnung, Bund im Klartext (nur DEKs, mit dem
+ * Master-Key umhüllt, der nie im Backup liegt); BACKUP_REQUIRE_PASSPHRASE=1 verweigert das Backup stattdessen.
  * Status für das Monitoring: <BACKUP_DIR>/last-backup.json (ok/fehler + Zeitpunkt).
  */
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import {
+  fetchKeyring,
+  fetchShredded,
+  filterKeyring,
+  formatShred,
+  keyringFileName,
+  serializeKeyring,
+  sha256Bytes,
+  shredBackups,
+} from "./keyring.ts";
 import {
   type Cfg,
   containerOf,
@@ -37,6 +50,8 @@ async function dumpPostgres(cfg: Cfg, pg: string, dest: string) {
       cfg.pgUser,
       "-Fc",
       "--no-owner",
+      // ADR-0017: Schlüsselbund getrennt als keys.json[.enc] sichern, nie im Dump
+      "--exclude-table-data=account_keys",
       cfg.dbName,
     ],
     { stdoutFile: dest },
@@ -103,7 +118,34 @@ async function main() {
     await dumpPostgres(cfg, pg, join(tmp, "db.dump"));
     const objects = await mirrorMinio(cfg, minio, join(tmp, "minio.tar"));
 
+    // Schlüsselbund NACH dem Dump lesen: ein zwischenzeitlich angelegter Schlüssel fehlt sonst im Bund
+    // (Handschrift nicht lesbar); ein Schlüssel ohne Konto im Dump wird beim Restore übersprungen.
+    const shredded = await fetchShredded(cfg, pg, cfg.dbName);
+    const fetched = await fetchKeyring(cfg, pg, cfg.dbName);
+    const ring = fetched ? filterKeyring(fetched, shredded).ring : undefined;
+    if (ring) rows["public.account_keys"] = ring.keys.length;
+    if (
+      ring &&
+      ring.keys.length > 0 &&
+      !cfg.passphrase &&
+      process.env.BACKUP_REQUIRE_PASSPHRASE === "1"
+    ) {
+      throw new Error(
+        "BACKUP_REQUIRE_PASSPHRASE=1, aber BACKUP_PASSPHRASE fehlt: Backup mit Schlüsselbund verweigert",
+      );
+    }
+
     const files: Manifest["files"] = {};
+    if (ring) {
+      const kf = keyringFileName(Boolean(cfg.passphrase));
+      const blob = serializeKeyring(ring, cfg.passphrase);
+      await writeFile(join(tmp, kf), blob);
+      files[kf] = { bytes: blob.length, sha256: sha256Bytes(blob) };
+    } else {
+      console.warn(
+        "WARNUNG: Tabelle account_keys fehlt (Migration 0005 nicht angewendet), kein Schlüsselbund im Backup.",
+      );
+    }
     for (const f of ["db.dump", "minio.tar"]) {
       let path = join(tmp, f);
       if (cfg.passphrase) {
@@ -130,10 +172,20 @@ async function main() {
       files,
       rows,
       objects,
+      ...(ring ? { keys: ring.keys.length } : {}),
     };
     await writeFile(join(tmp, "manifest.json"), JSON.stringify(manifest, null, 2));
     await rename(tmp, join(root, name));
     const removed = await applyRetention(cfg);
+    // Crypto-Shredding in allen vorhandenen Backups (inkl. des neuen)
+    const shred = await shredBackups(root, shredded, cfg.passphrase);
+    console.log(formatShred(shred));
+    for (const f of shred.failed) console.warn(`WARNUNG Shredding ${f.backup}: ${f.reason}`);
+    if (shred.failed.length > 0) {
+      throw new Error(
+        `Shredding fehlgeschlagen in ${shred.failed.length} Backup(s): ${shred.failed.map((f) => f.backup).join(", ")}`,
+      );
+    }
     const tables = Object.keys(rows).length;
     const total = Object.values(rows).reduce((a, b) => a + b, 0);
     const detail = `${name}: ${tables} Tabellen, ${total} Zeilen, ${objects} Objekte${cfg.passphrase ? ", verschlüsselt" : ""}; entfernt (Aufbewahrung): ${removed.length}`;

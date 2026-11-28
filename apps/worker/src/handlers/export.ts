@@ -1,3 +1,4 @@
+import { type DataCrypto, sealObject } from "@gng/api/crypto";
 import { type Db, schema } from "@gng/api/db";
 import { inAccount } from "@gng/api/scope";
 import { runExport } from "@gng/api/services/export-pipeline";
@@ -41,7 +42,7 @@ export interface ExportJobData {
  * nach MinIO, Export-Datensatz aktualisieren. Bei Fehlern `failed` und Fehler weiterwerfen.
  */
 export async function handleExport(
-  deps: { db: Db; storage: Storage; goodnotesEnabled: boolean },
+  deps: { db: Db; storage: Storage; dataCrypto: DataCrypto; goodnotesEnabled: boolean },
   data: ExportJobData,
 ): Promise<{
   exportId: string;
@@ -84,7 +85,7 @@ export async function handleExport(
         pages: ps.map((p) => ({ format: p.format, background: p.background })),
       };
     }
-    const library = await loadLibrary(db, accountId, e.libraryId);
+    const library = await loadLibrary(deps, accountId, e.libraryId);
 
     const out = await runExport({
       exportId,
@@ -101,7 +102,12 @@ export async function handleExport(
     });
 
     const key = `exports/${accountId}/${exportId}/${out.filename}`;
-    await storage.put(key, out.bytes, out.contentType);
+    // Die Datei wurde in runExport bereits geprüft (ADR-0006); abgelegt wird nur das Chiffrat (ADR-0017).
+    await storage.put(
+      key,
+      await sealObject(deps.dataCrypto, accountId, key, out.bytes),
+      "application/octet-stream",
+    );
     await db
       .update(ex)
       .set({

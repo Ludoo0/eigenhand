@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidMasterKey } from "./crypto/index.ts";
 
 const bool = (def: boolean) =>
   z
@@ -22,6 +23,13 @@ const EnvSchema = z.object({
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_FROM: z.string().default("gng@localhost"),
+  /** Master-Key für die Verschlüsselung der Handschrift (ADR-0017): 32 Byte, base64. Pflicht, kein Default. */
+  DATA_MASTER_KEY: z
+    .string()
+    .refine(
+      isValidMasterKey,
+      "DATA_MASTER_KEY muss 32 Byte in base64 sein (z. B. `openssl rand -base64 32`).",
+    ),
   /** Kommagetrennte Instanz-Admins (Spec 09, REQ-ACC-007). */
   ADMIN_EMAILS: z.string().default(""),
   /** Standard false: Konten entstehen nur per Einladungslink (ADR-0009); Admins aus ADMIN_EMAILS dürfen sich immer anmelden. */

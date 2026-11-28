@@ -82,7 +82,8 @@ profilesRoutes.post("/profiles", async (c) => {
 
 profilesRoutes.get("/profiles/:id", async (c) => {
   const { id } = params(c, IdParam);
-  const { db } = c.get("deps");
+  const deps = c.get("deps");
+  const { db } = deps;
   const { accountId } = c.get("ctx");
   const p = await getProfileOr404(db, accountId, id);
   let version: number | null = null;
@@ -95,7 +96,7 @@ profilesRoutes.get("/profiles/:id", async (c) => {
   }
   return c.json({
     ...profileOut(p),
-    coverage: await computeCoverage(db, accountId, p.activeLibraryId),
+    coverage: await computeCoverage(deps, accountId, p.activeLibraryId),
     activeLibraryVersion: version,
   });
 });

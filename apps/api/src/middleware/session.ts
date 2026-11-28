@@ -6,6 +6,7 @@ import { schema } from "../db/index.ts";
 import type { SessionUser } from "../deps.ts";
 import { forbidden, ProblemError, reauthRequired, unauthenticated } from "../errors.ts";
 import { missingRequiredConsents } from "../services/consents.ts";
+import { touchActivity } from "../services/inactivity.ts";
 import { appConfig } from "./rate-limit.ts";
 
 const { accountMembers, tenantAccount } = schema;
@@ -15,6 +16,7 @@ async function loadCtx(c: Context<AppEnv>): Promise<void> {
   const deps = c.get("deps");
   const user = await deps.getSession(c.req.raw.headers);
   if (!user) throw unauthenticated();
+  await touchActivity(deps.db, user.userId);
   const [m] = await deps.db
     .select({
       accountId: accountMembers.accountId,
@@ -59,6 +61,7 @@ export const requireMemberLoose: MiddlewareHandler<AppEnv> = async (c, next) => 
 export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = await c.get("deps").getSession(c.req.raw.headers);
   if (!user) throw unauthenticated();
+  await touchActivity(c.get("deps").db, user.userId);
   c.set("user", user);
   await next();
 };
@@ -96,6 +99,7 @@ export const isAdminEmail = (c: Context<AppEnv>, email: string): boolean =>
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = await c.get("deps").getSession(c.req.raw.headers);
   if (!user) throw unauthenticated();
+  await touchActivity(c.get("deps").db, user.userId);
   if (!isAdminEmail(c, user.email)) throw forbidden("Nur für Instanz-Admins.");
   c.set("user", user);
   await next();

@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 (Schrift & Layout) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (Verschlüsselung der Striche, Inaktivität) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -413,3 +413,9 @@ Geplant: `documents.layout` (jsonb, not null, Default `'{}'`) hält `DocumentLay
 ### Umsetzung Backend (Schrift & Layout)
 
 Migration `apps/api/drizzle/0004_lean_la_nuit.sql` (rein additiv): `documents.layout jsonb not null default '{}'`. Gespeichert wird `{}` (leer) oder das validierte `DocumentLayout`; die Ausgabe füllt fehlende Gruppen per Zod-Default. `ExportSnapshot.layout?` (optional) trägt das Layout zum Export-Zeitpunkt; Alt-Snapshots ohne Feld gelten als leeres Layout.
+
+## Umsetzungsstand Verschlüsselung und Inaktivität (Migration 0005, 2026-11-28)
+Siehe [ADR-0017](../architecture/decisions/ADR-0017-crypto-shredding-aufbewahrung.md).
+- **Neue Tabellen:** `account_keys` (`account_id` uuid PK, FK auf `accounts` ON DELETE CASCADE, `wrapped_dek` bytea, `kek_id` text Standard `k1`, `created_at`) und `shredded_accounts` (`account_id` uuid PK ohne FK, `shredded_at`).
+- **`sample_cells`, `glyph_variants`:** neue Spalte `strokes_enc` bytea (Chiffrat, Format `0x01‖IV‖CT‖Tag`). `strokes` ist nullable und bei neuen Zeilen null; Zeilen mit Klartext werden von `crypto:migrate` umgestellt. Die Zeilen oben in §2 (`strokes jsonb`) gelten nur noch für Altbestand.
+- **`user`:** `last_active_at` timestamptz (Standard now(), Backfill aus der jüngsten Session), `inactivity_notice_at` timestamptz null.

@@ -100,6 +100,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
       S3_ENDPOINT: http://minio:9000
       SMTP_HOST: mailpit
+      DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
     # Nur lokal gebunden: für Monitoring (bun run monitor) und /metrics; Caddy blockt /metrics nach außen
     ports:
       - "127.0.0.1:${API_HOST_PORT:-3001}:3000"
@@ -134,6 +135,13 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
       S3_ENDPOINT: http://minio:9000
+      DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
+      # Erinnerungsmail inaktiver Konten (Job account.inactivity): Mailpit im Compose-Netz
+      SMTP_HOST: mailpit
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-gng@localhost}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
     # Der Worker hat keinen HTTP-Port: Prüfung = Datenbank erreichbar (pg-boss braucht sie dauerhaft)
     healthcheck:
       test:

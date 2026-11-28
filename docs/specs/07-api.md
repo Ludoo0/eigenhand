@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 (Schrift & Layout) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (`/readyz`: plaintextRows) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -121,7 +121,7 @@ Der Text pro Feld gehört zum Dokument (`documents.source.fields[fieldId]`) und 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
 | GET | `/healthz` | Liveness | – |
-| GET | `/readyz` | Readiness (Datenbank und MinIO erreichbar) | – (nur intern über Caddy) |
+| GET | `/readyz` | Readiness (Datenbank und MinIO erreichbar; `checks.plaintextRows` = Zeilen mit unverschlüsselten Strichen, nur Warnung) | – (nur intern über Caddy) |
 | GET | `/metrics` | Prometheus-Metriken | intern |
 
 ## 4. Schema-Beispiele (zod)

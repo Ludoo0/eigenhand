@@ -1,3 +1,4 @@
+import type { DataCrypto } from "./crypto/index.ts";
 import type { Db } from "./db/index.ts";
 import type { JobQueue } from "./queue.ts";
 import type { Storage } from "./storage.ts";
@@ -32,6 +33,8 @@ export const DEFAULT_CONFIG: AppConfig = {
 export interface Deps {
   db: Db;
   storage: Storage;
+  /** Verschlüsselung der Handschrift (ADR-0017). */
+  dataCrypto: DataCrypto;
   queue: JobQueue;
   /** Liefert den angemeldeten Nutzer zu den Request-Headern (Cookie) oder null. */
   getSession(headers: Headers): Promise<SessionUser | null>;

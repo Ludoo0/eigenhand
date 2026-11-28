@@ -14,7 +14,7 @@ import { createRateLimiter } from "../src/ratelimit.ts";
 import { applyInvitation, provisionAccount, sha256Hex } from "../src/services/accounts.ts";
 import { storeLibrary } from "../src/services/library.ts";
 import { createMemoryStorage } from "../src/storage.ts";
-import { grantLegal } from "./helpers.ts";
+import { grantLegal, testCrypto } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
 
@@ -48,6 +48,7 @@ describe("Header und Metriken ohne DB", () => {
     const mk = (trustProxy: boolean) =>
       createApp({
         db: undefined as never,
+        dataCrypto: undefined as never,
         storage: undefined as never,
         queue: undefined as never,
         sendMail: async () => {},
@@ -99,6 +100,7 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
 
   const app = createApp({
     db,
+    dataCrypto: testCrypto(db),
     queue,
     storage,
     sendMail: async (to, _s, text) => {
@@ -501,7 +503,10 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     expect(dup.status).toBe(409);
     expect(await code(dup)).toBe("data_export.in_progress");
     expect((await call(O, "GET", "/account/data-export/file")).status).toBe(409);
-    await handleAccountExport({ db, storage }, { accountId: accO, dataExportId: dataExport.id });
+    await handleAccountExport(
+      { db, storage, dataCrypto: testCrypto(db) },
+      { accountId: accO, dataExportId: dataExport.id },
+    );
     const st = (await (await call(O, "GET", "/account/data-export")).json()) as { status: string };
     expect(st.status).toBe("ready");
     const file = await call(O, "GET", "/account/data-export/file");
@@ -549,10 +554,13 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     const p = (await (await call(O, "POST", "/profiles", { displayName: "Snap" })).json()) as {
       id: string;
     };
-    await storeLibrary(db, {
-      accountId: accO,
-      library: { ...createDemoLibrary(3), id: newId(), profileId: p.id, version: 1 },
-    });
+    await storeLibrary(
+      { db, dataCrypto: testCrypto(db) },
+      {
+        accountId: accO,
+        library: { ...createDemoLibrary(3), id: newId(), profileId: p.id, version: 1 },
+      },
+    );
     const d = (await (
       await call(O, "POST", "/documents", {
         profileId: p.id,
@@ -607,12 +615,14 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     ).toBeNull();
     // Nach Ablauf wird gelöscht; vor Ablauf nicht
     await call(S, "POST", "/account/deletion", { confirmName: acc?.name ?? "" }, true);
-    expect(await handlePurgeExpiredAccounts({ db, storage })).toBe(0);
+    expect(await handlePurgeExpiredAccounts({ db, storage, dataCrypto: testCrypto(db) })).toBe(0);
     await db
       .update(schema.tenantAccount)
       .set({ deletionRequestedAt: new Date(Date.now() - 8 * 86_400_000) })
       .where(eq(schema.tenantAccount.id, accS));
-    expect(await handlePurgeExpiredAccounts({ db, storage })).toBeGreaterThanOrEqual(1);
+    expect(
+      await handlePurgeExpiredAccounts({ db, storage, dataCrypto: testCrypto(db) }),
+    ).toBeGreaterThanOrEqual(1);
     expect(
       (await db.select().from(schema.tenantAccount).where(eq(schema.tenantAccount.id, accS)))
         .length,

@@ -1,4 +1,7 @@
+import { createDataCrypto, parseMasterKey } from "@gng/api/crypto";
 import { createDb } from "@gng/api/db";
+import { createMailer } from "@gng/api/mailer";
+import { runInactivityJob } from "@gng/api/services/inactivity";
 import { createS3Storage } from "@gng/api/storage";
 import { startBoss } from "./boss.ts";
 import { parseEnv } from "./env.ts";
@@ -25,6 +28,12 @@ async function main(): Promise<void> {
     secretAccessKey: env.S3_SECRET_KEY,
     bucket: env.S3_BUCKET,
   });
+  const dataCrypto = createDataCrypto(db, parseMasterKey(env.DATA_MASTER_KEY));
+  const sendMail = createMailer(env);
+  const adminEmails = env.ADMIN_EMAILS.split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const appOrigin = env.APP_ORIGIN.split(",")[0]?.trim() || "http://localhost:5173";
   const log = (msg: string, extra: object = {}) =>
     console.log(JSON.stringify({ level: "info", msg, ...extra }));
 
@@ -32,12 +41,15 @@ async function main(): Promise<void> {
   await boss.work<ExportJobData>(JOB.export, async ([job]) => {
     if (!job) return;
     log("export start", { jobId: job.id });
-    return handleExport({ db, storage, goodnotesEnabled: env.GOODNOTES_EXPORT_ENABLED }, job.data);
+    return handleExport(
+      { db, storage, dataCrypto, goodnotesEnabled: env.GOODNOTES_EXPORT_ENABLED },
+      job.data,
+    );
   });
   await boss.work<GlyphsBuildData>(JOB.glyphsBuild, async ([job]) => {
     if (!job) return;
     log("glyphs.build start", { jobId: job.id });
-    return handleGlyphsBuild({ db }, job.data);
+    return handleGlyphsBuild({ db, dataCrypto }, job.data);
   });
   await boss.work(JOB.cleanupExports, async () => {
     log("cleanup.exports", { removed: await cleanupExports({ db, storage }) });
@@ -47,21 +59,30 @@ async function main(): Promise<void> {
   await boss.work<AccountExportData>(JOB.accountExport, async ([job]) => {
     if (!job) return;
     log("account.export start", { jobId: job.id });
-    return handleAccountExport({ db, storage }, job.data);
+    return handleAccountExport({ db, storage, dataCrypto }, job.data);
   });
   await boss.work<ProfilePurgeData>(JOB.profilePurgeSamples, async ([job]) => {
     if (!job) return;
     log("profile.purge_samples start", { jobId: job.id });
-    return handleProfilePurge({ db, storage }, job.data);
+    return handleProfilePurge({ db, storage, dataCrypto }, job.data);
   });
   await boss.work(JOB.accountPurgeExpired, async () => {
-    log("account.purge_expired", { purged: await handlePurgeExpiredAccounts({ db, storage }) });
+    log("account.purge_expired", {
+      purged: await handlePurgeExpiredAccounts({ db, storage, dataCrypto }),
+    });
   });
   await boss.schedule(JOB.accountPurgeExpired, "7 * * * *");
   await boss.work(JOB.cleanupRetention, async () => {
     log("cleanup.retention", { ...(await handleRetention({ db, storage })) });
   });
   await boss.schedule(JOB.cleanupRetention, "41 3 * * *");
+  // Inaktive Konten (ADR-0017 §3): eigener Job, weil er Mail und Kontolöschung braucht.
+  await boss.work(JOB.accountInactivity, async () => {
+    log("account.inactivity", {
+      ...(await runInactivityJob({ db, storage, sendMail, adminEmails, appOrigin })),
+    });
+  });
+  await boss.schedule(JOB.accountInactivity, "23 4 * * *");
 
   log("worker started", { queues: ALL_JOBS });
   const stop = async () => {

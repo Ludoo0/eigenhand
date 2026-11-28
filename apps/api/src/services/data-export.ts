@@ -1,5 +1,6 @@
 /** Datenexport (Spec 09 REQ-ACC-040): ZIP mit allen Daten eines Kontos. Alles strikt über `inAccount`. */
 import { and, asc, eq, gte } from "drizzle-orm";
+import { aad, type DataCrypto, readStrokes } from "../crypto/index.ts";
 import { type Db, schema } from "../db/index.ts";
 import { inAccount } from "../scope.ts";
 import type { Storage } from "../storage.ts";
@@ -59,10 +60,10 @@ function ext(name: string, mime: string): string {
 }
 
 export async function buildDataExportZip(
-  deps: { db: Db; storage: Storage },
+  deps: { db: Db; storage: Storage; dataCrypto: DataCrypto },
   accountId: string,
 ): Promise<Uint8Array> {
-  const { db, storage } = deps;
+  const { db, storage, dataCrypto } = deps;
   const files: ZipEntry[] = [];
   const add = (name: string, data: Uint8Array) => files.push({ name, data });
 
@@ -111,11 +112,21 @@ export async function buildDataExportZip(
       .from(sampleSessions)
       .where(inAccount(sampleSessions, accountId, eq(sampleSessions.profileId, p.id)));
     for (const s of sessions) {
-      const cells = await db
+      const cellRows = await db
         .select()
         .from(sampleCells)
         .where(inAccount(sampleCells, accountId, eq(sampleCells.sessionId, s.id)))
         .orderBy(asc(sampleCells.cellKey));
+      // Der Export enthält die Striche im Klartext (Art. 20); das ZIP selbst wird beim Ablegen verschlüsselt.
+      const cells = [];
+      for (const { strokesEnc: _enc, ...row } of cellRows)
+        cells.push({
+          ...row,
+          strokes: await readStrokes(dataCrypto, accountId, aad.sampleCell(row.id), {
+            strokes: row.strokes,
+            strokesEnc: _enc,
+          }),
+        });
       add(`profiles/${p.id}/samples/${s.id}.json`, json({ session: s, cells }));
       add(
         `profiles/${p.id}/samples/${s.id}.inkml`,
@@ -136,7 +147,7 @@ export async function buildDataExportZip(
       try {
         add(
           `profiles/${p.id}/libraries/${l.id}.json`,
-          json(await loadLibrary(db, accountId, l.id)),
+          json(await loadLibrary(deps, accountId, l.id)),
         );
       } catch (err) {
         add(

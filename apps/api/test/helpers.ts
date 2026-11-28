@@ -1,3 +1,4 @@
+import { createDataCrypto } from "../src/crypto/index.ts";
 import { newId } from "../src/db/ids.ts";
 import type { Db } from "../src/db/index.ts";
 import { schema } from "../src/db/index.ts";
@@ -32,3 +33,10 @@ export async function grantHandwriting(
     grantedByUserId: userId,
   });
 }
+
+/** Fester Testschlüssel (nur Tests, 32 Byte). */
+export const TEST_MASTER_KEY = Buffer.alloc(32, 7);
+export const TEST_KEY_B64 = TEST_MASTER_KEY.toString("base64");
+
+/** Krypto-Modul mit Testschlüssel auf der Test-DB. */
+export const testCrypto = (db: Db) => createDataCrypto(db, TEST_MASTER_KEY);
