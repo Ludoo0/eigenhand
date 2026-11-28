@@ -39,6 +39,8 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      # DB-Tests brauchen das Schema (lokal laufen sie gegen eine migrierte Wegwerf-DB)
+      - run: bun run db:migrate
       - run: bun run check
       # Compose-Datei und Caddyfile müssen gültig sein (kein Start, nur Validierung)
       - name: Validate compose and Caddyfile
