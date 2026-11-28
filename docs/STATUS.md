@@ -34,7 +34,7 @@
     - Alle 5699 Zeilen lassen sich wieder entschlüsseln.
     - Neues Backup `20261128-124714` mit Schlüsselbund, Restore-Test bestanden (2 von 2 Schlüsseln, Stichprobe ok).
     - `bun run check` gegen eine Wegwerf-DB: 946 Tests grün.
-  - **Offen:** 39 verwaiste Objekte im Bucket `gng` (`exports/`, `data-exports/`) gehören zu gelöschten Testkonten unter `@example.test`. Sie sind im Klartext, und `crypto:migrate` meldet sie als Fehler (Exit 1). Löschen nur nach Freigabe.
+  - **Erledigt (2026-11-28):** 39 verwaiste Klartext-Objekte gelöschter Testkonten im Bucket `gng` nach Freigabe gelöscht. `crypto:migrate` läuft jetzt ohne Fehler (0 Klartextzeilen, 0 Fehler).
   - **Vorfall:** DB-Tests aus `bun run check` laufen gegen die DB aus der `.env`. Ein Lauf vor der Migration hat in `gng` 48 Testkonten (`@example.test`) aus früheren E2E-Läufen entfernt. Die echten Konten waren nachweislich unverändert, geprüft am Backup `20261128-121513`.
   - **Tests:**
     - gegen eine frisch migrierte Wegwerf-DB: 946 Tests, typecheck und lint grün
@@ -46,7 +46,7 @@
     - Der Cache für Datenschlüssel hält 10 min, ein laufender Prozess kann ein gelöschtes Konto so lange noch lesen.
     - Arbeitsblatt-Objekte (`worksheets/`) sind nicht verschlüsselt.
   - **Neu aufgefallen:** Die E2E-API nutzt den MinIO-Bucket aus der `.env`, also `gng`. Die E2E-Objekte landen damit im Dev-Bucket. Es fehlt ein `E2E_S3_BUCKET`.
-- **Phase 3 (Arbeitsblätter): umgesetzt, wartet auf den iPad-Test** (2026-11-28, Branch `phase-3/worksheets`, unsignierte Zwischenstände `3b15fc0`, `edd8771`, `1524f56`; der Inhaber war abwesend). Vor dem Merge werden sie signiert neu geschrieben.
+- **Phase 3 (Arbeitsblätter): abgeschlossen** (2026-11-28). iPad-Test bestanden, signierter Commit `2e38647` (fasst die unsignierten Zwischenstände und die UX-Überarbeitung zusammen, gleicher Tree), Merge `60e7974` in `main`. Noch kein Remote, nichts gepusht.
   - **Entscheidungen:**
     - [ADR-0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md): Analyse im Worker, Sandbox-Container `worksheet-worker`, HEIC wandelt der Browser um, alle Arbeitsblatt-Objekte sind verschlüsselt.
     - `distributeFieldTexts` ist kanonisch in `@gng/markup`.
@@ -60,7 +60,7 @@
     - Export auf das Original (Anhang einmal, `pageRange`), PDF-Fallback
     - Engine 0.3.0 (Grundlinie auf der Feldunterkante, x-Höhe je Feld, strukturierter Overflow, kleiner schreiben, Feld vergrößern, Text verteilen)
     - UI: Import mit Kamera, 4-Punkt-Entzerrung mit Lupe, Feld-Editor mit Undo/Redo und Snap, Text-Sheet mit Live-Vorschau und Überlauf rot, Verteilen
-    - **UX-Überarbeitung nach Rückmeldung des Inhabers** (nicht committet): Modi „Ausfüllen“ (Tipp öffnet Text, Vorheriges/Nächstes, Enter springt weiter, Fortschritt) und „Felder anpassen“; „Bestätigen“ entfernt (Bearbeiten setzt intern `confirmed`, damit „Felder neu erkennen“ es nicht verwirft); Kopfzeile mit „⋯“-Menü; Erstbesuch-Hinweis; Entzerren mit Format „Automatisch“ und „Weitere Optionen“; Upload startet bei einer Datei sofort. Specs 01 §5.5 und 05 §6 nachgezogen. Typecheck, Lint, 172 Web-Tests, E2E `worksheet.spec` 24/24 und `worksheet-flow`/Phase 1/Layout/Smoke 14/14 grün; iPad ungetestet.
+    - **UX-Überarbeitung nach Rückmeldung des Inhabers:** Modi „Ausfüllen“ (Tipp öffnet Text, Vorheriges/Nächstes, Enter springt weiter, Fortschritt) und „Felder anpassen“; „Bestätigen“ entfernt (Bearbeiten setzt intern `confirmed`, damit „Felder neu erkennen“ es nicht verwirft); Kopfzeile mit „⋯“-Menü; Erstbesuch-Hinweis; Entzerren mit Format „Automatisch“ und „Weitere Optionen“; Upload startet bei einer Datei sofort. Specs 01 §5.5 und 05 §6 nachgezogen. Typecheck, Lint, 172 Web-Tests, E2E `worksheet.spec` 24/24 und `worksheet-flow`/Phase 1/Layout/Smoke 14/14 grün; iPad-Test bestanden.
     - Haupt-Chunk 665 kB (vorher 749 kB)
     - Migration `0006` (additiv), auf `gng` nach Backup `20261128-133309`
   - **Tests:**
@@ -145,7 +145,8 @@
 
 ## Verlauf
 - **2026-11-28:**
-  - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“. Wartet auf den iPad-Test.
+  - Phase 3 abgeschlossen: iPad-Test bestanden, signiert (`2e38647`) und nach `main` gemergt (`60e7974`). Branch `phase-3/worksheets` gelöscht. 39 verwaiste Testobjekte in MinIO gelöscht.
+  - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“.
   - Phase 3 umgesetzt (Platform, Documents, Engine, Backend, Frontend). Gate-Check und E2E grün, Migration 0006 auf `gng`. Der iPad-Test steht aus.
   - ADR-0017 auf `gng` aktiviert (Backup, `0005`, `crypto:migrate`, Restore-Test).
   - ADR-0017 durch die Backend- und Platform-Leads umgesetzt. Hypervisor-Review von Krypto-Modul und Inaktivitätslogik ohne Befund.
