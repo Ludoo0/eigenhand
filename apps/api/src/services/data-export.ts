@@ -27,7 +27,7 @@ const {
 const enc = new TextEncoder();
 const json = (v: unknown) => enc.encode(JSON.stringify(v, null, 2));
 
-const README = `Datenexport - Handschrift -> GoodNotes
+const README = `Datenexport - Eigenhand
 ======================================
 
 Dieses Archiv enthaelt alle Daten deines Kontos.

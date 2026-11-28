@@ -161,7 +161,7 @@ class Sheet {
   }
 
   async finish(slug: string): Promise<SyntheticSheet> {
-    this.doc.setProducer("goodnotes-generator-test");
+    this.doc.setProducer("eigenhand-test");
     const pdf = await this.doc.save({ useObjectStreams: false });
     return { slug, pdf, truth: this.truth, pageSizeMm: { widthMm: A4_W, heightMm: A4_H } };
   }

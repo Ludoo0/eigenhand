@@ -85,10 +85,10 @@ describe("renderInkPdf mit Arbeitsblatt (REQ-EXP-060/064)", async () => {
     await expect(renderInkPdf(mkDoc([ws(3)]), { backgrounds: [bg(4)] })).rejects.toThrow();
   });
 
-  test("Metadaten: Producer goodnotes-generator, kein Autor/Profilname", async () => {
+  test("Metadaten: Producer eigenhand, kein Autor/Profilname", async () => {
     const out = await renderInkPdf(mkDoc([ws(0)], "Mathe"), { backgrounds: [bg(1)] });
     const pdf = await PDFDocument.load(out, { updateMetadata: false });
-    expect(pdf.getProducer()).toBe("goodnotes-generator");
+    expect(pdf.getProducer()).toBe("eigenhand");
     expect(pdf.getTitle()).toBe("Mathe");
     expect(pdf.getAuthor()).toBeUndefined();
   });

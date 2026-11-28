@@ -114,7 +114,7 @@ describe("normalizePdf", () => {
   test("Producer gesetzt, sonst keine Info-Felder", async () => {
     const { pdf } = await normalizePdf(await evilPdf());
     const doc = await PDFDocument.load(pdf, { updateMetadata: false });
-    expect(doc.getProducer()).toBe("goodnotes-generator");
+    expect(doc.getProducer()).toBe("eigenhand");
     expect(doc.getTitle()).toBeUndefined();
     expect(doc.getAuthor()).toBeUndefined();
   });
@@ -315,7 +315,7 @@ describe("imagesToPdf", () => {
     const { width, height } = doc.getPage(0).getSize();
     expect(width).toBeCloseTo((210 * 72) / 25.4, 6);
     expect(height).toBeCloseTo((297 * 72) / 25.4, 6);
-    expect(doc.getProducer()).toBe("goodnotes-generator");
+    expect(doc.getProducer()).toBe("eigenhand");
     expect(doc.getCreationDate()).toBeUndefined();
     expect(doc.getTitle()).toBeUndefined();
   });

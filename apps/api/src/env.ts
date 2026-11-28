@@ -39,7 +39,7 @@ const EnvSchema = z.object({
   EXPORT_TTL_DAYS: z.coerce.number().int().positive().default(7),
   /** WebAuthn Relying Party: Domain ohne Schema/Port (Passkeys sind daran gebunden). */
   PASSKEY_RP_ID: z.string().default("localhost"),
-  PASSKEY_RP_NAME: z.string().default("Handschrift → GoodNotes"),
+  PASSKEY_RP_NAME: z.string().default("Eigenhand"),
   /** Bearer-Token für /metrics; leer = Endpunkt deaktiviert (404). */
   METRICS_TOKEN: z.string().default(""),
   /** `__Host-`-Session-Cookie mit Secure (REQ-ACC-012). Leer = automatisch, wenn API_ORIGIN mit https beginnt. */

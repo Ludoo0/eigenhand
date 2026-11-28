@@ -65,8 +65,8 @@ export async function renderInkPdf(
   // updateMetadata:false → pdf-lib setzt kein "jetzt" als Datum (Determinismus)
   const out = await PDFDocument.create({ updateMetadata: false });
   out.setTitle(doc.title);
-  out.setProducer("goodnotes-generator");
-  out.setCreator("goodnotes-generator");
+  out.setProducer("eigenhand");
+  out.setCreator("eigenhand");
   out.setCreationDate(date);
   out.setModificationDate(date);
 

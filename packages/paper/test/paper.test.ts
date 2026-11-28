@@ -131,18 +131,19 @@ describe("paper geometry", () => {
     expect(text).toMatch(/MediaBox \[\s*0 0 595\.27\d* 841\.88\d*\s*\]/);
   });
 
-  // Hashes mit dem Code VOR der Aufteilung berechnet (Phase-0-Standard, eingefrorene Uhr).
+  // Hashes mit dem Code VOR der Aufteilung berechnet (Phase-0-Standard, eingefrorene Uhr). Neu berechnet nach der
+  // Umbenennung des Producers in `eigenhand` (je 80 Byte kürzer: Producer + Creator als UTF-16-Hex), Inhalt unverändert.
   test("default PDF bytes are unchanged (hash of the pre-split output)", async () => {
     const a5 = await withFrozenClock(() =>
       renderPaperPdf({ kind: "ruled", lineatur: "L1", marginMm: 15 }, PAGE_SIZES.A5),
     );
-    expect(a5.length).toBe(1657);
-    expect(sha256(a5)).toBe("98a1a8fc56c35622a86a5b3164e498f6645e4e16ea1869e6e9f0ba246c3a3ba6");
+    expect(a5.length).toBe(1577);
+    expect(sha256(a5)).toBe("ba0290c1b2bf5da44b068d9bf7a02f332b0c72c93c3e2df86fc77ba35380d213");
     const a4 = await withFrozenClock(() =>
       renderPaperPdf({ kind: "squared", cellMm: 5, marginMm: 0 }, PAGE_SIZES.A4),
     );
-    expect(a4.length).toBe(2226);
-    expect(sha256(a4)).toBe("b1c6a49a61ebac4342dc1b5fb325484935133f6aa052bf89a2a956fe70b86670");
+    expect(a4.length).toBe(2146);
+    expect(sha256(a4)).toBe("af445f5dc40c5a4afcd6f31966e06455732abd0263f1394d39b7a7ea0fe8c491");
   });
 
   test("explicit PAPER_COLORS_PHASE0 equals the default output", async () => {

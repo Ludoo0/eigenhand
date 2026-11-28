@@ -74,8 +74,8 @@ describe("renderInkPdf", () => {
   test("Metadaten", async () => {
     const back = await PDFDocument.load(await renderInkPdf(doc), { updateMetadata: false });
     expect(back.getTitle()).toBe("Testtitel");
-    expect(back.getProducer()).toBe("goodnotes-generator");
-    expect(back.getCreator()).toBe("goodnotes-generator");
+    expect(back.getProducer()).toBe("eigenhand");
+    expect(back.getCreator()).toBe("eigenhand");
     expect(back.getAuthor()).toBeUndefined();
     expect(back.getSubject()).toBeUndefined();
     expect(back.getKeywords()).toBeUndefined();

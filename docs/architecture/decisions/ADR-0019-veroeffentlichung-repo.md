@@ -45,6 +45,10 @@ ADR-0009 verlangt, vor einer Veröffentlichung das Risiko eines öffentlichen `.
   4. Das Format wird nur aus eigenen Exporten und veröffentlichter Community-Doku erschlossen. Keine Dekompilierung von App oder WASM.
   5. Kein kommerzielles Angebot. Bei einer Beschwerde von Goodnotes wird das Repo auf privat gestellt und neu bewertet.
 
+- **Umgesetzt am 2026-11-28 (Punkt 2):**
+  - Das Projekt heißt jetzt **Eigenhand**. Repo `eigenhand`, App-Titel, Passkey-Name, Mails, Datenexport und der PDF-Producer `eigenhand` sind umgestellt.
+  - Das interne Kürzel `@gng/*` für Pakete, DB und Container bleibt, es ist nach außen nicht sichtbar.
+
 ## Folgen
-- + Die Bedingungen sind schon heute fast vollständig erfüllt, offen ist nur Punkt 2.
+- + Alle Bedingungen sind erfüllt.
 - − Ein Restrisiko (AGB-Auslegung, Markenbeschwerde) bleibt. Das ist keine Rechtsberatung. Für ein kommerzielles Angebot bräuchte es eine anwaltliche Prüfung.

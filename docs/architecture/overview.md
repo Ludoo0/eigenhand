@@ -36,7 +36,7 @@ Alles läuft per **Docker Compose** auf einem EU-Server ([ADR-0003](decisions/AD
 ## 4. Monorepo (Bun Workspaces)
 
 ```
-goodnotes-generator/
+eigenhand/
 ├─ apps/
 │  ├─ web/        React 19 + Vite + TS · Tailwind CSS v4 + shadcn/ui · TanStack Router + Query · Zustand (Editor-State)
 │  ├─ api/        Bun + Hono · Drizzle ORM · better-auth (Passkey, Magic Link) · zod · OpenAPI aus zod

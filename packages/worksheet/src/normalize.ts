@@ -22,7 +22,7 @@ import {
 const DEFAULT_MAX_PAGES = 20;
 const DEFAULT_MAX_PIXELS = 40_000_000;
 const MAX_IMAGES = 20;
-const PRODUCER = "goodnotes-generator";
+const PRODUCER = "eigenhand";
 
 /** Annotationstypen, die immer entfernt werden (aktive Inhalte, Formulare, Medien, Anhänge). */
 const DROP_SUBTYPES = new Set([

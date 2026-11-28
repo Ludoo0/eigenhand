@@ -1,6 +1,8 @@
-# Handschrift → GoodNotes
+# Eigenhand
 
-Eine Web-App, die **getippten oder eingefügten Text in die eigene Handschrift** umsetzt und als **`.goodnotes`-Datei mit nativen, editierbaren Kugelschreiber-Strichen** exportiert – auf leere, linierte oder karierte Seiten oder direkt auf ein importiertes Arbeitsblatt (PDF oder Foto).
+**Text in deiner eigenen Handschrift – mit Export für Goodnotes.**
+
+Eigenhand ist eine Web-App, die **getippten oder eingefügten Text in die eigene Handschrift** umsetzt und als **`.goodnotes`-Datei mit nativen, editierbaren Kugelschreiber-Strichen** exportiert – auf leere, linierte oder karierte Seiten oder direkt auf ein importiertes Arbeitsblatt (PDF oder Foto).
 
 *A self-hosted web app that turns typed text into your own handwriting and exports it as a `.goodnotes` file with real, editable pen strokes. Documentation is in German.*
 

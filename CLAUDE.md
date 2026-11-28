@@ -1,4 +1,4 @@
-# CLAUDE.md – Handschrift → GoodNotes
+# CLAUDE.md – Eigenhand
 
 Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STATUS.md` (wo wir stehen, was als Nächstes kommt), dann `docs/process/hypervisor-runbook.md` (wie die Umsetzung per Agenten-Hierarchie läuft: Rollen, Modelle, Regeln, Fallstricke), dann `docs/README.md` (Index).
 

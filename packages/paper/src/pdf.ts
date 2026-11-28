@@ -33,8 +33,8 @@ export async function renderPaperPdf(
   const colors = options?.colors ?? DEFAULT_PAPER_COLORS;
   const geo: PaperGeometry = paperGeometry(spec, size);
   const pdf = await PDFDocument.create();
-  pdf.setProducer("goodnotes-generator");
-  pdf.setCreator("goodnotes-generator");
+  pdf.setProducer("eigenhand");
+  pdf.setCreator("eigenhand");
   const page: PDFPage = pdf.addPage([mmToPt(size.widthMm), mmToPt(size.heightMm)]);
   const { widthMm: w, heightMm: h } = size;
   const LINE = lineColor(colors);

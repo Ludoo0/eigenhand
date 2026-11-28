@@ -76,7 +76,7 @@ export function noticeMail(args: { appOrigin: string; deleteOn: Date; hasAccount
     text: [
       "Hallo,",
       "",
-      "du hast dich seit über einem Jahr nicht mehr bei Handschrift → GoodNotes angemeldet.",
+      "du hast dich seit über einem Jahr nicht mehr bei Eigenhand angemeldet.",
       "",
       `Anmelden genügt, dann bleibt alles, wie es ist: ${args.appOrigin}`,
       "",

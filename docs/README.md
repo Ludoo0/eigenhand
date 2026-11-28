@@ -1,4 +1,4 @@
-# Handschrift → GoodNotes – Projektdokumentation
+# Eigenhand – Projektdokumentation
 
 > **Stand:** 2026-11-28
 

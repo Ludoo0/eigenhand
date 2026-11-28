@@ -1,6 +1,6 @@
 # Spec 06 – Export (`.goodnotes` und PDF-Fallback)
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (Phase 3 Wave 1: Arbeitsblatt-Export EXP-032/033/060) · **Verwandt:** [Recherche 01 – Dateiformat](../research/01-goodnotes-dateiformat.md) · [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [04 Render-Engine](04-render-engine.md) · [05 Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (Projektname Eigenhand: Producer `eigenhand`; davor Phase 3 Wave 1: Arbeitsblatt-Export EXP-032/033/060) · **Verwandt:** [Recherche 01 – Dateiformat](../research/01-goodnotes-dateiformat.md) · [ADR-0006](../architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [04 Render-Engine](04-render-engine.md) · [05 Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Zweck und Abgrenzung
 
@@ -44,7 +44,7 @@ InkDocument (mm, Seed fix)
 **Umsetzungsstand Phase 3, Wave 1 (2026-11-28, ungetestet auf dem iPad):**
 - REQ-EXP-032: Der Writer bettet ein Arbeitsblatt-PDF genau einmal ein (ein Anhang-Event mit `pageRange {first: 1, count: pageCount}`). Jede Seite zeigt per Layer-`pdfPage` (= `pageIndex + 1`) auf ihre PDF-Seite. `pageCount` kommt vom Aufrufer (`loadWorksheet`) und wird nicht gegen das PDF geprüft, das Backend muss es aus dem normalisierten PDF setzen. [U] Die Semantik `pageRange` pro Anhang ist gegen einen echten GoodNotes-Export mit mehrseitigem Import-PDF nicht geprüft.
 - REQ-EXP-033: Dedupe über `backgroundKey` (`worksheet:<id>` bzw. Papierparameter), das Arbeitsblatt wird einmal geladen.
-- REQ-EXP-060: `renderInkPdf` bettet jede (Quell-PDF, Seite) nur einmal ein, auch gemischt mit Papier-Zusatzseiten. Producer/Creator `goodnotes-generator`, kein Autor (REQ-EXP-064).
+- REQ-EXP-060: `renderInkPdf` bettet jede (Quell-PDF, Seite) nur einmal ein, auch gemischt mit Papier-Zusatzseiten. Producer/Creator `eigenhand`, kein Autor (REQ-EXP-064).
 - Tests: `packages/goodnotes/test/worksheet-export.test.ts` (AK-EXP-7 mit echtem 3-seitigem PDF; gemischt [ruled, ws1, squared, ws0, ws2, ruled] → 3 Anhänge, `pdfPage` [1,2,1,1,3,1]), `packages/pdf-export/test/worksheet-pdf.test.ts`.
 
 ## 3. `.goodnotes`-Writer
@@ -114,7 +114,7 @@ InkDocument (mm, Seed fix)
 | REQ-EXP-061 | Optisch sind PDF und `.goodnotes` gleichwertig: gleiche Positionen, gleiche Farbe, Breite höchstens ±10 %. | SOLL | 1 |
 | REQ-EXP-062 | Der Nutzer kann PDF auch **bewusst** wählen (Export-Dialog: „GoodNotes (editierbar)“ / „PDF (überall lesbar)“). | MUSS | 1 |
 | REQ-EXP-063 | Beim automatischen Fallback zeigt die UI einen **sichtbaren Hinweis**: „Die Datei wurde als PDF erstellt, weil der GoodNotes-Export gerade nicht verfügbar ist. Die Schrift ist darin nicht als Stiftstrich bearbeitbar.“ In `exports.fallback_reason` steht der Grund. | MUSS | 1 |
-| REQ-EXP-064 | Als Metadaten bekommt das PDF Titel und Producer `goodnotes-generator`. Persönliche Daten wie Profilname landen nicht in den Metadaten. | MUSS | 1 |
+| REQ-EXP-064 | Als Metadaten bekommt das PDF Titel und Producer `eigenhand`. Persönliche Daten wie Profilname landen nicht in den Metadaten. | MUSS | 1 |
 
 ## 5. Golden Files und Regression
 
