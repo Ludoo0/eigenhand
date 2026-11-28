@@ -15,6 +15,8 @@ const queue = await createPgBossQueue(env.DATABASE_URL, [
   "glyphs.build",
   "account.export",
   "profile.purge_samples",
+  "worksheet.analyze",
+  "worksheet.rectify",
 ]);
 
 const app = createApp({

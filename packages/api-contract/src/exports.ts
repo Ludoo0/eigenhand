@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common.ts";
+import { FieldOverflow } from "./worksheets.ts";
 
 export const JobKind = z.enum([
   "export",
@@ -56,6 +57,8 @@ export const ExportWarningCode = z.enum([
   "math_unsupported",
   "fallback_font",
   "field_overflow",
+  /** Text für ein Feld, das es nicht mehr gibt oder abgelehnt wurde (`fieldId` gesetzt) */
+  "unknown_field",
 ]);
 export type ExportWarningCode = z.infer<typeof ExportWarningCode>;
 
@@ -64,6 +67,8 @@ export const ExportWarning = z.object({
   message: z.string().max(300),
   /** 0-basierte Seite, falls zuordenbar */
   pageIndex: z.number().int().nonnegative().nullable().default(null),
+  /** Arbeitsblatt-Feld, auf das sich die Warnung bezieht (z. B. field_overflow, missing_glyph im Feldtext) */
+  fieldId: Uuid.nullable().optional(),
 });
 export type ExportWarning = z.infer<typeof ExportWarning>;
 
@@ -77,6 +82,8 @@ export const Export = z.object({
   fallbackReason: z.string().nullable(),
   /** Nicht-fatale Hinweise (Textüberlauf, fehlende Glyphen, Mathe nicht darstellbar). */
   warnings: z.array(ExportWarning).default([]),
+  /** Überlauf je Arbeitsblatt-Feld (fehlt/leer bei Papier-Dokumenten); zu jedem Eintrag gibt es eine Warnung `field_overflow` */
+  fieldOverflows: z.array(FieldOverflow).optional(),
   /** true, wenn Text über die letzte Seite bzw. ein Feld hinausragte und gekürzt/umbrochen wurde. */
   overflow: z.boolean().default(false),
   /** Dokument-Revision zum Zeitpunkt des Exports (Reproduzierbarkeit zusammen mit libraryId und seed). */

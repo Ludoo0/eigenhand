@@ -15,6 +15,22 @@ export const ProblemCode = {
   invitationAlreadyMember: "invitation.already_member",
   payloadTooLarge: "upload.too_large",
   unsupportedMediaType: "upload.unsupported_type",
+  /** HEIC/HEIF (ftypheic, ftypheix, ftypmif1, ftyphevc): Server lehnt ab (415), der Browser wandelt vorher in JPEG um */
+  uploadHeicUnsupported: "upload.heic_unsupported",
+  /** PDF mit mehr als UPLOAD_LIMITS.pdf.maxPages Seiten (422) */
+  uploadTooManyPages: "upload.too_many_pages",
+  /** Mehr als UPLOAD_LIMITS.maxImagesPerUpload Fotos oder PDF und Bilder gemischt (422) */
+  uploadTooManyFiles: "upload.too_many_files",
+  /** Bild über UPLOAD_LIMITS.image.maxPixels (422) */
+  uploadTooManyPixels: "upload.too_many_pixels",
+  /** Datei lässt sich nicht lesen (beschädigt, verschlüsseltes PDF) (422) */
+  uploadUnreadable: "upload.unreadable",
+  /** Entzerren nur für Foto-Arbeitsblätter, nicht für PDF (422) */
+  worksheetNotPhoto: "worksheet.not_photo",
+  /** Arbeitsblatt wird noch von einem Dokument verwendet (409) */
+  worksheetInUse: "worksheet.in_use",
+  /** Rectify/Analyze während einer laufenden Analyse (409) */
+  worksheetBusy: "worksheet.busy",
   exportNoGlyphs: "export.no_glyphs",
   exportDisabled: "export.disabled",
   quotaExceeded: "quota.exceeded",
@@ -84,6 +100,14 @@ export const problemStatus: Record<ProblemCode, number> = {
   [ProblemCode.invitationAlreadyMember]: 409,
   [ProblemCode.payloadTooLarge]: 413,
   [ProblemCode.unsupportedMediaType]: 415,
+  [ProblemCode.uploadHeicUnsupported]: 415,
+  [ProblemCode.uploadTooManyPages]: 422,
+  [ProblemCode.uploadTooManyFiles]: 422,
+  [ProblemCode.uploadTooManyPixels]: 422,
+  [ProblemCode.uploadUnreadable]: 422,
+  [ProblemCode.worksheetNotPhoto]: 422,
+  [ProblemCode.worksheetInUse]: 409,
+  [ProblemCode.worksheetBusy]: 409,
   [ProblemCode.exportNoGlyphs]: 422,
   [ProblemCode.exportDisabled]: 503,
   [ProblemCode.quotaExceeded]: 422,

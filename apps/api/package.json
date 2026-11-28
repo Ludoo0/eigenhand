@@ -34,6 +34,7 @@
   "exports": {
     "./db": "./src/db/index.ts",
     "./schema": "./src/db/schema.ts",
+    "./db/ids": "./src/db/ids.ts",
     "./services/*": "./src/services/*.ts",
     "./crypto": "./src/crypto/index.ts",
     "./mailer": "./src/mailer.ts",

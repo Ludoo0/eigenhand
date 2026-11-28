@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (`/readyz`: plaintextRows) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -94,6 +94,7 @@ Legende in der Spalte „Auth“:
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
+| GET | `/api/v1/worksheets` | Eigene Arbeitsblätter (Cursor-Liste, Auswahl beim Anlegen eines Dokuments) | M |
 | POST | `/api/v1/worksheets` | Upload (multipart: PDF oder Bild), Ergebnis ist ein Analyse-Job | M |
 | GET | `/api/v1/worksheets/:id` | Metadaten, Seiten, Analyse-Status | M |
 | GET | `/api/v1/worksheets/:id/pages/:n/image?w=` | Gerasterte Seitenvorschau (WebP) | M |
@@ -214,7 +215,7 @@ Standard-Statuscodes:
 | ID | Anforderung | Prio | Phase |
 |---|---|---|---|
 | REQ-API-040 | Rate Limits gelten pro Konto und zusätzlich pro IP für nicht angemeldete Endpunkte (Speicher: Postgres oder In-Memory pro Instanz). Bei Überschreitung kommt `429` mit `Retry-After`. Startwerte:<br>– Magic Link anfordern: 5 pro Stunde je E-Mail, 20 pro Stunde je IP<br>– Exporte: 60 pro Stunde je Konto<br>– Arbeitsblatt-Uploads: 30 pro Stunde je Konto<br>– allgemeine API: 600 pro Minute je Session | MUSS | 4 |
-| REQ-API-041 | Uploads für Arbeitsblätter:<br>– PDF ≤ **25 MB**, höchstens **20 Seiten**<br>– Bilder (JPEG, PNG, HEIC, WebP) ≤ **15 MB**, höchstens 40 Megapixel<br>Der Typ wird über Magic Bytes geprüft, nicht über die Endung. | MUSS | 3 |
+| REQ-API-041 | Uploads für Arbeitsblätter:<br>– PDF ≤ **25 MB**, höchstens **20 Seiten**<br>– Bilder (JPEG, PNG, HEIC, WebP) ≤ **15 MB**, höchstens 40 Megapixel<br>Der Typ wird über Magic Bytes geprüft, nicht über die Endung.<br>Konstanten: `UPLOAD_LIMITS` (`limits.ts`); Fotos: bis zu 20 je Upload (Formularfeld `file` mehrfach), Body gesamt ≤ 100 MB.<br>Fehler: `413 upload.too_large`, `415 upload.unsupported_type`, `415 upload.heic_unsupported` (HEIC/HEIF per Magic Bytes `ftypheic/heix/mif1/hevc`: der Browser wandelt vorher in JPEG um), `422 upload.too_many_pages` / `upload.too_many_files` (mehr als 20 Fotos oder PDF und Bild gemischt) / `upload.too_many_pixels` / `upload.unreadable`. Entzerren eines PDFs: `422 worksheet.not_photo`. Löschen eines verwendeten Arbeitsblatts: `409 worksheet.in_use`. | MUSS | 3 |
 | REQ-API-042 | Request-Body für JSON höchstens 2 MB, Strich-PUT pro Feld höchstens 512 KB. | MUSS | 1 |
 | REQ-API-043 | Kontingente pro Konto (konfigurierbar): Profile ≤ 10, Dokumente ≤ 2000, Speicher ≤ 2 GB. Werden sie überschritten, kommt `422` mit Code `quota.exceeded`. | SOLL | 4 |
 
@@ -237,7 +238,7 @@ Standard-Statuscodes:
 
 ## 10. Umsetzungsstand Phase 1 (Backend, 2026-11-27)
 
-- Umgesetzt unter `/api/v1`: `/me`, `/account`, Einwilligungen, Einladungen (Kern), Profile, Vorlagen, Probensitzungen/Zellen, Glyphenbibliothek (ETag, Versionen, Aktivieren, Varianten), Abdeckung, Dokumente (Revision/409, Seiten, Duplizieren), Exporte (Job + Download-Stream), Jobs (Status, SSE per Polling), `/healthz`, `/readyz` (DB + MinIO, 503 bei Ausfall). Nicht umgesetzt: Arbeitsblätter (Phase 2), `/metrics`, Rate-Limits.
+- Umgesetzt unter `/api/v1`: `/me`, `/account`, Einwilligungen, Einladungen (Kern), Profile, Vorlagen, Probensitzungen/Zellen, Glyphenbibliothek (ETag, Versionen, Aktivieren, Varianten), Abdeckung, Dokumente (Revision/409, Seiten, Duplizieren), Exporte (Job + Download-Stream), Jobs (Status, SSE per Polling), `/healthz`, `/readyz` (DB + MinIO, 503 bei Ausfall). Arbeitsblätter, `/metrics` und Rate Limits folgten in Phase 3/4 (siehe unten).
 - Fehler als Problem+JSON mit `X-Request-Id`. Zusätzliche Codes (nicht im Vertrag): `session.not_open` (409), `session.empty` (422), `export.not_ready` (409), `export.expired` (410), `document.last_page` (422), `invitation.already_member` (409).
 - Download: Stream über die API (kein Presigned-Redirect), `Content-Disposition: attachment`, `application/octet-stream` bzw. `application/pdf`.
 - Zellschlüssel: `<fieldKey>:<n>` (z. B. `basis.a:0`).
@@ -260,7 +261,7 @@ Vertrag in `packages/api-contract` (Schemas, `endpoints`-Tabelle, `paths`, Tests
 ## 12. Umsetzungsstand und Abweichungen Phase 4 (Backend, 2026-11-27)
 
 - **Umgesetzt:** alle Wave-0-Endpunkte (Sessions, Mitglieder, Einladungen, Consents/current, Datenexport, Löschung, Admin), Passkeys über `@better-auth/passkey` (`/api/auth/passkey/*`: `generate-register-options`, `verify-registration`, `generate-authenticate-options`, `verify-authentication`, `list-user-passkeys`, `update-passkey`, `delete-passkey`), `/healthz`, `/readyz`, `/metrics` (Prometheus-Text, `Authorization: Bearer METRICS_TOKEN`, ohne Token 404; Kennzahl `gng_export_fallback_ratio`).
-- **Rate Limits:** In-Memory je Instanz (`apps/api/src/ratelimit.ts`): Magic Link 5/h je E-Mail und 20/h je IP (Route `/api/auth/sign-in/magic-link`), Exporte 60/h je Konto, allgemein 600/min je Session-Cookie. 429 `rate_limited` mit `Retry-After` und `retryAfterSeconds`. better-auth begrenzt die übrigen Auth-Routen selbst. Die Regel `uploadsPerAccount` ist als `rateLimitPerAccount(RATE_LIMITS.uploadsPerAccount)` bereit, wird aber erst mit den Arbeitsblatt-Uploads (Phase 3) angewendet.
+- **Rate Limits:** In-Memory je Instanz (`apps/api/src/ratelimit.ts`): Magic Link 5/h je E-Mail und 20/h je IP (Route `/api/auth/sign-in/magic-link`), Exporte 60/h je Konto, allgemein 600/min je Session-Cookie. 429 `rate_limited` mit `Retry-After` und `retryAfterSeconds`. better-auth begrenzt die übrigen Auth-Routen selbst. Die Regel `uploadsPerAccount` (30 pro Stunde je Konto) gilt seit Phase 3 für `POST /worksheets`.
 - **Kontingente:** Profile (Spalte `quota_profiles`), Dokumente (`QUOTA_DEFAULTS.documents` = 2000, vorher 500), Speicher (Exporte + Datenexporte, geprüft beim Export), Mitglieder (inkl. offener Einladungen, max. 4). `quota.exceeded` trägt `quota { resource, used, limit }`.
 - **Body-Limit:** JSON ≤ 2 MB (hono `bodyLimit` für `application/json`); andere Medientypen prüfen die Routen selbst.
 - **Security-Header:** Hono `secure-headers` mit API-CSP (`default-src 'none'`); `WEB_CSP` (apps/api/src/security.ts) ist die Vorlage für Caddy.
@@ -304,3 +305,37 @@ Vertrag `DocumentLayout` (`packages/api-contract/src/layout.ts`, Tests `test/lay
 - `GET /documents/:id` liefert immer `layout` (Altdokumente mit `{}` in der DB werden mit den leeren Gruppen ausgegeben). `POST /documents` übernimmt `layout`; `POST /documents/:id/duplicate` kopiert es.
 - `PATCH /documents/:id` mit `layout` ersetzt das Layout als Ganzes (kein Merge); `null` oder ein leeres Layout speichern `{}` (Reset); Weglassen lässt es unverändert. Jeder PATCH erhöht `revision`; veraltete Revision gibt 409 `document.revision_conflict`, ungültige Werte gibt 4xx durch die Zod-Validierung (Vertrag), das Dokument bleibt unverändert.
 - `POST /documents/:id/exports` legt das Layout in `exports.snapshot.layout` ab; der Worker rendert diesen Stand.
+
+## 11. Umsetzungsstand Phase 3 (Backend, 2026-11-28)
+Grundlage: [ADR-0018](../architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md). Migration `0006_young_wilson_fisk` (additiv).
+
+- **REQ-API-005/041 (Upload):** `POST /worksheets` (multipart, Feld `file`, bei Fotos mehrfach in Lesereihenfolge) prüft selbst, weil das JSON-Body-Limit für multipart nicht gilt:
+  - Gesamtgröße (`Content-Length` und Summe, 413),
+  - je Datei Magic Bytes (PDF/JPEG/PNG/WebP). HEIC/HEIF erkennt die `ftyp`-Marke (415 `upload.heic_unsupported`), alles andere ergibt 415 `upload.unsupported_type`,
+  - Größe je Typ (413),
+  - PDF und Bilder gemischt oder mehr als 20 Fotos (422 `upload.too_many_files`),
+  - Speicher-Kontingent (422 `quota.exceeded`; die Originalgrößen zählen zum Speicher).
+  Die API parst nichts. Seitenzahl, Pixelzahl und Lesbarkeit prüft der Worker. Fehler dort landen als `analysis_status = failed` mit `analysis_error` (kurzer deutscher Text) und nicht als HTTP-Fehler, die Antwort des Uploads ist immer 202.
+- **Ablage:** alles verschlüsselt (`sealObject`, AAD `obj:<key>`) unter `worksheets/<accountId>/<worksheetId>/`: `quarantine/<n>.<ext>` (Originale), `normalized.pdf`, `pages/<n>-<512|1024|2048>.webp`, bei Fotos `photos/<n>.jpg` (gedrehtes Original) und `rectified/<n>.jpg`. Antwort 202 `{ worksheet, jobId }`, Job `worksheet.analyze`.
+- **Rate Limit:** 30 Uploads pro Stunde je Konto (`RATE_LIMITS.uploadsPerAccount`, Middleware vor dem Parsen).
+- **Lesen:**
+  - `GET /worksheets` (Cursor, `usedByDocuments`),
+  - `GET /worksheets/:id` (inklusive `pages[].snap/isPhoto/suggestedCorners` und `analysisError`),
+  - `GET /worksheets/:id/pages/:n/image?w=`: entschlüsselt, WebP, vorberechnet in 512/1024/2048 px. `w` wählt die kleinste Breite >= `w`, sonst 2048. Dazu `ETag` und `Cache-Control: private, no-cache`, 304 bei `If-None-Match`.
+- **Felder:** `GET/POST /worksheets/:id/fields`, `PATCH/DELETE .../fields/:fieldId`. Manuell angelegte Felder haben `source=manual`, `status=confirmed` und `orderIndex` am Ende. Ein `PATCH` mit Geometrie (kind/rect/linePitchMm) ohne ausdrücklichen `status` setzt `confirmed`.
+- **Entzerren:** `POST /worksheets/:id/rectify` (422 `worksheet.not_photo` bei PDF, 409 `worksheet.busy` während Analyse oder Entzerren; `analysisStatus` springt auf `pending`), Job `worksheet.rectify`. Der Worker ersetzt nur erkannte, unbestätigte Vorschläge der betroffenen Seite. Manuelle und bestätigte Felder bleiben, neue Vorschläge mit IoU > 0,5 zu einem bleibenden Feld entfallen. Schlägt das Entzerren fehl, bleibt ein schon analysiertes Blatt `done` (mit `analysisError`).
+- **Löschen:** `DELETE /worksheets/:id` (409 `worksheet.in_use`, solange eine Dokumentseite das Blatt verwendet; sonst fallen Objekte und Zeilen weg).
+- **Dokumente:**
+  - Die 422-Sperre ist entfernt. `POST /documents` mit `background.kind = worksheet` legt genau die Quellseiten an (alle oder die eine `pageIndex`), das Seitenformat kommt aus den Blattmaßen. Dazu kommen `extraPages` (`count` Seiten mit Papier im Format der letzten Blattseite).
+  - Das Blatt muss `analysisStatus = done` haben (sonst 422, bei fremdem Blatt 404).
+  - `PATCH`: `fieldTexts` und `fieldOptions` ersetzen die Map als Ganzes, `format` wirkt nur auf Papierseiten.
+  - `POST /documents/:id/pages` akzeptiert Blattseiten (`pageIndex` Pflicht).
+  - `documents.field_options` wird mit dem Dokument dupliziert und exportiert.
+- **Export:**
+  - Der Snapshot enthält `fieldTexts`, `fieldOptions` und die Feld-Boxen (nicht abgelehnt, Lesereihenfolge über alle Blattseiten).
+  - Die Pipeline lädt `normalized.pdf` entschlüsselt und setzt die Blattseiten per `layout({kind:"fields"})`. Der freie Text (`source`) läuft über die Zusatzseiten mit Papier.
+  - Pro überlaufendem Feld gibt es genau eine Warnung `field_overflow` mit `fieldId` und `pageIndex`, zusätzlich `exports.field_overflows` (API: `fieldOverflows`).
+  - Text für ein unbekanntes oder abgelehntes Feld ergibt `unknown_field`.
+  - Der PDF-Fallback rendert das Blatt als Hintergrund.
+- **Worker:** Queues `worksheet.analyze` und `worksheet.rectify`. Env `WORKER_QUEUES` (Allow-List, Gruppen wie `worksheet` erlaubt), `WORKER_QUEUES_EXCLUDE`, `WORKSHEET_CONCURRENCY` (1–2, Standard 1). opencv wird beim Start einmal initialisiert. Zeitlimit 60 s je Seite, Job-Ablauf 30 min (`expireInSeconds`). Der Mailer entsteht nur im Prozess, der `account.inactivity` bearbeitet.
+- **Nicht umgesetzt oder ungeprüft:** Das Zeitlimit bricht die Rechenarbeit nicht ab, es beendet nur den Job. Ein Lauf mit echtem MinIO und echten Fotos ist nicht geprüft (Tests nutzen Memory-Storage).

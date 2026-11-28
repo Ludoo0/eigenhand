@@ -21,6 +21,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gng}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gng}
       POSTGRES_DB: ${POSTGRES_DB:-gng}
+    networks: [default, sandbox]
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -39,6 +40,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-gng}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-gng-dev-secret}
+    networks: [default, sandbox]
     ports:
       - "127.0.0.1:${MINIO_PORT:-9000}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
@@ -142,7 +144,53 @@ services:
       SMTP_FROM: ${SMTP_FROM:-gng@localhost}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      # Arbeitsblatt-Jobs bearbeitet nur der Sandbox-Container `worksheet-worker` (ADR-0018)
+      WORKER_QUEUES_EXCLUDE: worksheet
     # Der Worker hat keinen HTTP-Port: Prüfung = Datenbank erreichbar (pg-boss braucht sie dauerhaft)
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const s = new Bun.SQL(process.env.DATABASE_URL); s`select 1`.then(() => process.exit(0), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    <<: *hardened
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  # Sandbox für fremde Dateien (ADR-0018, REQ-NFR-022): parst Arbeitsblätter (pdfjs, opencv, sharp).
+  # Nur im Netz `sandbox` (internal: kein Internet, kein Mailpit, kein Zugriff auf andere Dienste außer
+  # postgres und minio), ohne Root, read-only, ohne Capabilities, mit Speicher- und CPU-Grenze.
+  worksheet-worker:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.worker
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
+      S3_ENDPOINT: http://minio:9000
+      DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
+      # Nur diese Queues; Backend wertet WORKER_QUEUES im Worker aus (Allow-List, Komma-getrennt)
+      WORKER_QUEUES: worksheet
+      # Kein Mailversand in der Sandbox
+      SMTP_HOST: ""
+      WORKSHEET_CONCURRENCY: ${WORKSHEET_CONCURRENCY:-1}
+    user: "bun"
+    mem_limit: ${WORKSHEET_WORKER_MEM:-2g}
+    memswap_limit: ${WORKSHEET_WORKER_MEM:-2g}
+    cpus: ${WORKSHEET_WORKER_CPUS:-1.5}
+    pids_limit: 256
+    networks: [sandbox]
     healthcheck:
       test:
         [
@@ -199,6 +247,12 @@ services:
         condition: service_healthy
       web:
         condition: service_healthy
+
+networks:
+  default: {}
+  # Intern: Container in diesem Netz haben keinen Zugang zum Internet oder zum Host
+  sandbox:
+    internal: true
 
 volumes:
   pgdata:

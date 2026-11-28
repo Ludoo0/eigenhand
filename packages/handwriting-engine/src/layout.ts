@@ -9,32 +9,30 @@
  * - `warnings` enthält NUR Warnungen der Engine (missing_glyph, word_too_long, overflow,
  *   unsupported_tex, unknown). `ast.warnings` des Parsers werden nicht kopiert – die UI hat sie schon.
  * - `provenance.generatedAt` ist fest "1970-01-01T00:00:00.000Z"; der Aufrufer überschreibt.
- * - Feld-Targets: `ast` wird ignoriert, jedes Feld mit `text` wird eigenständig geparst; Spans in
- *   Warnungen und `overflow` beziehen sich dann auf den Feldtext (Warntext nennt die Feld-ID).
+ * - Feld-Targets (Spec 04 §7.1): `ast` wird ignoriert, jedes Feld mit `text` wird eigenständig
+ *   geparst (Seed `deriveSeed(seed, "f" + id)`); Spans in Warnungen und `overflow` beziehen sich auf
+ *   den Feldtext. Warnungen tragen `fieldId`/`pageIndex`, `fieldOverflows` fasst den Überlauf je Feld.
+ *   Seitenhintergründe kommen aus `target.pages` (Arbeitsblatt oder Papier), sonst leeres Papier.
  */
 import {
-  createRng,
-  deriveSeed,
   type GlyphLibrary,
   type InkDocument,
   type Page,
+  type PageSize,
   roundMm,
   type Stroke,
 } from "@gng/ink-core";
-import { type Block, type Document, parse } from "@gng/markup";
-import { BlockState, LayoutContext, layoutBlock, type OutStroke } from "./layout/engine.ts";
+import type { Document } from "@gng/markup";
+import { LayoutContext, type OutStroke } from "./layout/engine.ts";
+import { dryRunField, layoutBlocks, overflowChars, runField } from "./layout/fields.ts";
 import { getLookup } from "./layout/glyphs.ts";
 import { deterministicUuid } from "./layout/ids.ts";
-import {
-  type Cursor,
-  fieldRows,
-  listCursor,
-  MAX_PAGES,
-  paperCursor,
-  paperRows,
-} from "./layout/rows.ts";
+import { MAX_PAGES, MIN_FIELD_X_HEIGHT_MM, paperCursor, paperRows } from "./layout/rows.ts";
 import {
   type EngineParams,
+  type FieldLayoutInfo,
+  type FieldLayoutOverflow,
+  type FieldsTarget,
   type LayoutOptions,
   type LayoutResult,
   type LayoutTarget,
@@ -43,21 +41,6 @@ import {
 import { ENGINE_VERSION } from "./version.ts";
 
 const MAX_POINTS = 5000;
-
-function layoutBlocks(ctx: LayoutContext, cursor: Cursor, blocks: Block[], seed: number): void {
-  for (let i = 0; i < blocks.length; i++) {
-    if (ctx.stopped) {
-      return;
-    }
-    const block = blocks[i] as Block;
-    if (i > 0) {
-      if (ctx.paragraphMm > 0) cursor.gap(ctx.paragraphMm);
-      else cursor.gap();
-    }
-    const st = new BlockState(ctx, cursor, createRng(deriveSeed(seed, `b${i}`)));
-    layoutBlock(st, block, 0, null);
-  }
-}
 
 /** OutStroke → Stroke(s): gerundet, t ab 0, max. 5000 Punkte je Strich. */
 function emit(s: OutStroke, pen: EngineParams["pen"], out: Stroke[]): void {
@@ -82,6 +65,49 @@ function emit(s: OutStroke, pen: EngineParams["pen"], out: Stroke[]): void {
   }
 }
 
+/** Feld-Target: setzt alle Felder in Lesereihenfolge, liefert Überlauf und Feld-Infos. */
+function layoutFields(
+  ctx: LayoutContext,
+  target: FieldsTarget,
+  library: GlyphLibrary,
+  p: EngineParams,
+  seed: number,
+): { pageCount: number; fieldOverflows: FieldLayoutOverflow[]; fields: FieldLayoutInfo[] } {
+  const sorted = [...target.fields].sort(
+    (a, b) =>
+      a.order - b.order || a.pageIndex - b.pageIndex || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  let pageCount = Math.max(1, target.pages?.length ?? 0);
+  for (const f of sorted) pageCount = Math.max(pageCount, f.pageIndex + 1);
+  pageCount = Math.min(pageCount, MAX_PAGES);
+  const fieldOverflows: FieldLayoutOverflow[] = [];
+  const fields: FieldLayoutInfo[] = [];
+  for (const f of sorted) {
+    if (!f.text || f.pageIndex >= MAX_PAGES) continue;
+    const run = runField(ctx, f, library, p, seed);
+    const xh = run.rows?.[0]?.xHeight ?? null;
+    fields.push({
+      fieldId: f.id,
+      pageIndex: f.pageIndex,
+      xHeightMm: xh,
+      rows: run.rows?.length ?? 0,
+    });
+    if (run.spans.length === 0) continue;
+    // „kleiner schreiben“ möglich? Probelauf mit 2,2 mm (nur für überlaufende Felder)
+    const canShrink =
+      (xh === null || xh > MIN_FIELD_X_HEIGHT_MM + 1e-9) &&
+      dryRunField({ ...f, xHeightMm: MIN_FIELD_X_HEIGHT_MM }, library, p, seed).spans.length === 0;
+    fieldOverflows.push({
+      fieldId: f.id,
+      pageIndex: f.pageIndex,
+      spans: run.spans,
+      overflowChars: overflowChars(ctx.source, run.spans),
+      canShrink,
+    });
+  }
+  return { pageCount, fieldOverflows, fields };
+}
+
 /**
  * Setzt `ast` auf `target` mit den Glyphen aus `library`.
  * @param options.trace optionaler Debug-Hook pro gesetzter Glyphe (Tests, Benchmarks)
@@ -97,14 +123,11 @@ export function layout(
   const p = resolveParams(params);
   const ctx = new LayoutContext(p, getLookup(library), seed, options.trace);
   let pageCount = 1;
-  let size = target.kind === "paper" ? target.size : target.pageSize;
-  let background: Page["background"] =
-    target.kind === "paper"
-      ? { kind: "paper", paper: target.paper }
-      : { kind: "paper", paper: { kind: "blank" } };
+  let fieldOverflows: FieldLayoutOverflow[] = [];
+  let fields: FieldLayoutInfo[] = [];
+  let pageOf: (i: number) => { size: PageSize; background: Page["background"] };
 
   if (target.kind === "paper") {
-    size = target.size;
     const { rows, snapMm } = paperRows(
       target.paper,
       target.size,
@@ -121,36 +144,24 @@ export function layout(
     ctx.sourceLen = ast.source.length;
     layoutBlocks(ctx, cursor, ast.blocks, seed);
     pageCount = Math.max(1, cursor.maxPage() + 1);
+    const background: Page["background"] = { kind: "paper", paper: target.paper };
+    pageOf = () => ({ size: target.size, background });
   } else {
-    background = { kind: "paper", paper: { kind: "blank" } };
-    const fields = [...target.fields].sort(
-      (a, b) =>
-        a.order - b.order || a.pageIndex - b.pageIndex || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
-    for (const f of fields) pageCount = Math.max(pageCount, f.pageIndex + 1);
-    pageCount = Math.min(pageCount, MAX_PAGES);
-    for (const f of fields) {
-      if (!f.text || f.pageIndex >= MAX_PAGES) continue;
-      const doc = parse(f.text);
-      ctx.source = doc.source;
-      ctx.sourceLen = doc.source.length;
-      ctx.stopped = false;
-      ctx.warnPrefix = `Feld ${f.id}: `;
-      const rows = fieldRows(f, library, p);
-      if (!rows) {
-        ctx.overflowFrom(0);
-        continue;
-      }
-      ctx.nominalXh = rows[0]?.xHeight ?? 3;
-      layoutBlocks(ctx, listCursor(rows), doc.blocks, deriveSeed(seed, `f${f.id}`));
-    }
-    ctx.warnPrefix = "";
+    ({ pageCount, fieldOverflows, fields } = layoutFields(ctx, target, library, p, seed));
+    pageOf = (i) => {
+      const pg = target.pages?.[i];
+      return {
+        size: pg?.size ?? target.pageSize,
+        background: pg?.background ?? { kind: "paper", paper: { kind: "blank" } },
+      };
+    };
   }
 
   const pages: Page[] = [];
   for (let i = 0; i < pageCount; i++) {
     const strokes: Stroke[] = [];
     for (const s of ctx.pages[i] ?? []) emit(s, p.pen, strokes);
+    const { size, background } = pageOf(i);
     pages.push({
       id: deterministicUuid(seed, `page:${i}`),
       widthMm: size.widthMm,
@@ -173,5 +184,5 @@ export function layout(
       generatedAt: "1970-01-01T00:00:00.000Z",
     },
   };
-  return { doc, warnings: ctx.warnings, overflow: ctx.overflow };
+  return { doc, warnings: ctx.warnings, overflow: ctx.overflow, fieldOverflows, fields };
 }

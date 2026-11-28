@@ -1,6 +1,6 @@
 # 03 – Texteingabe & Markup
 
-> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2, Markdown-Aufräumer §3.1) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
+> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-28 (Phase 3: Text auf Felder verteilen §7) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
 
 ## 1. Ziel
 Nutzer:innen tippen Text oder fügen ihn ein, etwa aus einer Mail, einem Dokument oder einer Webseite. Ein **leichtgewichtiges Markup** steuert Struktur, Mathe und schriftliches Rechnen. Ohne jedes Markup ergibt sich trotzdem ein sinnvolles Ergebnis aus Fließtext mit Absätzen.
@@ -203,6 +203,23 @@ Neue Exporte von `@gng/markup`: `parse(text, options?: ParseOptions)` (`timesSig
   1. Bekannte Abbildung, z. B. `Ä` als `A` plus Trema aus den Strichen von `ä`, oder `ẞ` als `SS`, oder `×` als gedrehtes `+`
   2. Groß- bzw. Kleinbuchstabe, skaliert (Warnung)
   3. Platzhalter: grauer Kringel in der Vorschau. **Im Export** wird er weggelassen, und der Export-Dialog warnt.
+
+## 7. Text auf Felder verteilen (Arbeitsblatt, Phase 3)
+Gehört zu [05 REQ-PAP-032](05-seiten-und-arbeitsblaetter.md#6-feldeditor) (SOLL). Umsetzung: reine Funktion `distributeFieldTexts(text, orderedFieldIds)` in `@gng/markup` (`src/distribute.ts`, Stand 2026-11-28). Sie läuft live im Client, das Ergebnis geht per `PATCH /documents/:id` in `fieldTexts`.
+- **Nummern-Zeilen:** `1: Text` und `1) Text` gelten gleich („colon“), `1. Text` ist die zweite Schreibweise („dot“). Nummer n gehört zum n-ten Feld in Lesereihenfolge (1-basiert, ohne abgelehnte Felder), höchstens dreistellig.
+- **Folgezeilen** ohne Nummer gehören zur vorherigen Nummer. Absätze und Markup bleiben erhalten, Leerzeilen am Rand fallen weg. Text vor der ersten Nummer wird verworfen und als `ignoredPrefix` angezeigt.
+- **Kein Nummern-Fehlalarm:**
+  - Direkt nach `:` oder `)` darf keine Ziffer folgen. `12:30 Uhr` und `1:2` sind also Inhalt, `1: 2 Äpfel` zählt als Nummer.
+  - Nach `.` muss Leerraum oder das Zeilenende folgen, `1.5 kg` ist Inhalt.
+- **Listen in Antworten:** Die erste Nummern-Zeile legt die Schreibweise fest.
+  - Bei „colon“ sind `1.`-Zeilen Inhalt, die Nummern dürfen in beliebiger Reihenfolge kommen.
+  - Bei „dot“ zählt eine Zeile nur als neue Nummer, wenn sie größer als die vorige ist. Eine Liste `1. … 2. …` innerhalb von Antwort 3 bleibt so Inhalt.
+- **Grenzfälle:**
+  - Nummern ohne Feld (auch 0) landen in `unmatchedNumbers`.
+  - Doppelte Nummern werden mit Zeilenumbruch angehängt (`duplicateNumbers`).
+  - `3:` ohne Text ergibt `""` und leert das Feld.
+  - Felder ohne Zuordnung stehen in `unassignedFieldIds`.
+- Das Ergebnis ist eine Obermenge von `distributeFieldTexts` aus `@gng/api-contract` (`texts`, `unmatchedNumbers`, `ignoredPrefix`). Die Fassung in `@gng/api-contract` ist entfernt, `@gng/markup` ist kanonisch.
 
 ## Akzeptanzkriterien
 - [x] `3/4 + 1/4 = 1` ergibt einen Inline-Mathe-Knoten mit zwei gestapelten Brüchen. `und/oder` bleibt Text. (Phase 2, `packages/markup/test/math.test.ts`)

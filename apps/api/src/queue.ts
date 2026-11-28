@@ -55,7 +55,12 @@ export async function createPgBossQueue(
   for (const name of queueNames) await boss.createQueue(name);
   return {
     async send(name, data) {
-      const id = await boss.send(name, data, { retryLimit: 0 });
+      // Arbeitsblatt-Jobs: bis zu 20 Seiten à 60 s, daher länger als der pg-boss-Standard (15 min).
+      const expireInSeconds = name.startsWith("worksheet.") ? 30 * 60 : undefined;
+      const id = await boss.send(name, data, {
+        retryLimit: 0,
+        ...(expireInSeconds && { expireInSeconds }),
+      });
       if (!id) throw new Error(`job ${name} nicht angelegt`);
       return id;
     },

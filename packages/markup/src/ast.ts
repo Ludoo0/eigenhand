@@ -72,6 +72,10 @@ export interface Warning {
   code: WarningCode;
   message: string;
   span?: SourceSpan;
+  /** Arbeitsblatt-Feld, auf dessen Text sich `span` bezieht (nur Feld-Layout, Spec 04 §7.1) */
+  fieldId?: string;
+  /** 0-basierte Seite des Feldes (nur Feld-Layout) */
+  pageIndex?: number;
 }
 
 /** Optionen für `parse()`. */

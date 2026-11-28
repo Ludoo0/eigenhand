@@ -1,4 +1,4 @@
-import { ProblemCode, type ProblemDetails } from "@gng/api-contract";
+import { ProblemCode, type ProblemDetails, UPLOAD_LIMITS } from "@gng/api-contract";
 
 const RESOURCE_LABEL: Record<string, string> = {
   profiles: "Profile",
@@ -55,6 +55,26 @@ export function problemMessage(p: ProblemDetails | null): string | null {
       return "Für dieses Konto läuft bereits ein Löschantrag.";
     case ProblemCode.exportExpired:
       return "Der Download ist abgelaufen. Starte einen neuen Export.";
+    case ProblemCode.payloadTooLarge:
+      return `Die Datei ist zu groß. Erlaubt sind ${Math.round(UPLOAD_LIMITS.pdf.maxBytes / 1024 ** 2)} MB für ein PDF und ${Math.round(UPLOAD_LIMITS.image.maxBytes / 1024 ** 2)} MB pro Foto.`;
+    case ProblemCode.unsupportedMediaType:
+      return "Dieser Dateityp wird nicht unterstützt. Nimm ein PDF oder ein Foto (JPEG, PNG, WebP).";
+    case ProblemCode.uploadHeicUnsupported:
+      return "Dieses Foto liegt im HEIC-Format vor und konnte nicht umgewandelt werden. Wähle ein JPEG oder stelle die Kamera auf „Maximale Kompatibilität“.";
+    case ProblemCode.uploadTooManyPages:
+      return `Das PDF hat zu viele Seiten. Erlaubt sind ${UPLOAD_LIMITS.pdf.maxPages} Seiten.`;
+    case ProblemCode.uploadTooManyFiles:
+      return `Zu viele Dateien. Erlaubt sind höchstens ${UPLOAD_LIMITS.maxImagesPerUpload} Fotos oder ein PDF, nicht gemischt.`;
+    case ProblemCode.uploadTooManyPixels:
+      return `Das Foto hat zu viele Pixel (mehr als ${UPLOAD_LIMITS.image.maxPixels / 1_000_000} Megapixel). Verkleinere es oder fotografiere mit geringerer Auflösung.`;
+    case ProblemCode.uploadUnreadable:
+      return "Die Datei lässt sich nicht lesen. Ist sie beschädigt oder mit Passwort geschützt?";
+    case ProblemCode.worksheetNotPhoto:
+      return "Entzerren geht nur bei Fotos, nicht bei PDF-Dateien.";
+    case ProblemCode.worksheetInUse:
+      return "Dieses Arbeitsblatt wird noch von Dokumenten verwendet. Lösche zuerst diese Dokumente.";
+    case ProblemCode.worksheetBusy:
+      return "Das Arbeitsblatt wird gerade analysiert. Warte einen Moment und versuche es dann noch einmal.";
     default:
       return null;
   }

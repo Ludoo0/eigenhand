@@ -34,6 +34,7 @@
     "e2e:flow": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts phase1-flow",
     "e2e:phase4": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts phase4-flow",
     "e2e:admin": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts admin-flow",
+    "e2e:worksheet": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts worksheet-flow",
     "e2e:ratelimit": "E2E_FLOW=1 E2E_RATE_LIMIT=1 playwright test -c tests/e2e/playwright.config.ts phase4-flow -g Rate-Limit"
   },
   "devDependencies": {
@@ -42,6 +43,7 @@
     "@playwright/test": "^1.65.1",
     "@types/bun": "^1.3.0",
     "concurrently": "^10.0.7",
+    "pdf-lib": "1.17.1",
     "typescript": "^5.9.0"
   }
 }

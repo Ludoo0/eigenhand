@@ -465,6 +465,11 @@ export const documents = pgTable(
     title: text("title").notNull(),
     source: text("source").notNull().default(""),
     fieldTexts: jsonb("field_texts").$type<Record<string, string>>().notNull().default({}),
+    /** Optionen je Arbeitsblatt-Feld (Schlüssel = Feld-ID), z. B. kleinere x-Höhe (REQ-PAP-034) */
+    fieldOptions: jsonb("field_options")
+      .$type<Record<string, { xHeightMm?: number }>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     /** Schrift & Layout pro Dokument (überschreibt Profilwerte); `{}` = alles aus dem Profil */
     layout: jsonb("layout").$type<DocumentLayout>().notNull().default(sql`'{}'::jsonb`),
     seed: integer("seed").notNull(),
@@ -504,14 +509,27 @@ export const pages = pgTable(
     // Spec: deferrable (siehe Kopfkommentar)
     unique("pages_document_position_uq").on(t.documentId, t.position),
     index("pages_account_id_idx").on(t.accountId),
+    // „Welche Dokumente verwenden dieses Arbeitsblatt?“ (Löschsperre, usedByDocuments)
+    index("pages_worksheet_idx").on(sql`(${t.background}->>'worksheetId')`),
   ],
 );
 
 export type PageMeta = {
   widthMm: number;
   heightMm: number;
+  /** Schlüssel des 1024-px-Seitenbilds (WebP, verschlüsselt); weitere Breiten siehe `services/worksheets.ts` */
   rasterKey: string;
   hasVectorLines: boolean;
+  /** Einrastkandidaten (REQ-PAP-033), mm */
+  snap?: { lines: { y: number; x1: number; x2: number }[]; boxes: Rect[] };
+  /** Foto-Arbeitsblatt: verschlüsseltes entzerrtes/rotiertes Original dieser Seite (für `rectify`) */
+  photoKey?: string;
+  /** Foto-Seite (true): Frontend zeigt den Entzerr-Editor */
+  isPhoto?: boolean;
+  /** Eckenvorschlag (normiert 0–1: oben links, oben rechts, unten rechts, unten links) und Konfidenz */
+  suggestedCorners?: { corners: { x: number; y: number }[]; confidence: number };
+  /** Seite wurde entzerrt (Ecken des letzten Laufs) */
+  rectified?: boolean;
 };
 
 export const worksheets = pgTable(
@@ -533,6 +551,8 @@ export const worksheets = pgTable(
       .$type<"pending" | "running" | "done" | "failed">()
       .notNull()
       .default("pending"),
+    /** Meldung der letzten fehlgeschlagenen Analyse (analysis_status = failed), sonst null */
+    analysisError: text("analysis_error"),
     createdAt: createdAt(),
   },
   (t) => [index("worksheets_account_id_idx").on(t.accountId)],
@@ -569,7 +589,12 @@ export const worksheetFields = pgTable(
 // 2.4 Exporte, Jobs, Audit
 // ---------------------------------------------------------------------------
 
-export type ExportWarningRow = { code: string; message: string; pageIndex: number | null };
+export type ExportWarningRow = {
+  code: string;
+  message: string;
+  pageIndex: number | null;
+  fieldId?: string | null;
+};
 
 export type ExportSnapshot = {
   title: string;
@@ -579,6 +604,19 @@ export type ExportSnapshot = {
   /** Layout des Dokuments zum Zeitpunkt des Exports (fehlt bei Alt-Snapshots = leer) */
   layout?: DocumentLayout;
   pages: { format: PageFormat; background: PageBackground }[];
+  /** Arbeitsblatt-Modus: Text und Optionen je Feld sowie die Felder (nicht abgelehnt) zum Zeitpunkt des Exports */
+  fieldTexts?: Record<string, string>;
+  fieldOptions?: Record<string, { xHeightMm?: number }>;
+  fields?: {
+    id: string;
+    pageIndex: number;
+    kind: "line" | "box" | "gap" | "grid_area" | "free";
+    rect: Rect;
+    linePitchMm: number | null;
+    order: number;
+  }[];
+  /** Arbeitsblatt-Seiten (Zahl der Quellseiten, Rest = Zusatzseiten) – nur zur Diagnose */
+  worksheetPageCount?: number;
 };
 
 export const exports = pgTable(
@@ -609,6 +647,11 @@ export const exports = pgTable(
     /** Nicht fatale Hinweise der Engine (Spec 06), als ExportWarning[]. */
     warnings: jsonb("warnings").$type<ExportWarningRow[]>().notNull().default([]),
     overflow: boolean("overflow").notNull().default(false),
+    /** Überlauf je Arbeitsblatt-Feld (REQ-PAP-034) */
+    fieldOverflows: jsonb("field_overflows")
+      .$type<{ fieldId: string; pageIndex: number; overflowChars: number; canShrink: boolean }[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** Dokument-Revision zum Zeitpunkt der Anforderung. */
     documentRevision: integer("document_revision"),
     /** Fester Stand des Dokuments (Quelltext, Stift, Seiten, Render-Parameter); der Worker rendert diesen Stand. */

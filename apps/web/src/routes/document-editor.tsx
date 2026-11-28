@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { Navigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Editor } from "@/features/editor/Editor";
@@ -24,6 +24,9 @@ export function DocumentEditorPage() {
       </div>
     );
   }
+  // Arbeitsblatt-Dokumente öffnen im Arbeitsblatt-Modus
+  if (q.data.pages[0]?.background.kind === "worksheet")
+    return <Navigate to="/documents/$id/worksheet" params={{ id: q.data.id }} replace />;
   return (
     <Editor
       // Nach „Neu laden“ mit frischen Daten neu aufbauen; bei jedem anderen Speichern bleibt der Zustand.

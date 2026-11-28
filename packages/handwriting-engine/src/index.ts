@@ -1,4 +1,13 @@
 export { createDemoLibrary, type DemoLibraryOptions } from "./demo.ts";
+export {
+  estimateFieldSize,
+  type FieldSizeEstimate,
+  fieldFits,
+  fieldXHeightMm,
+  fitFieldXHeight,
+  MIN_FIELD_X_HEIGHT_MM,
+} from "./fields.ts";
+export { fieldBaselineLiftMm } from "./layout/rows.ts";
 export { layout } from "./layout.ts";
 export { buildLibrary, computeCoverage } from "./library.ts";
 export { isMathSupportLoaded, loadMathSupport } from "./math/support.ts";

@@ -12,7 +12,7 @@ export type MathRegionKind = MathRegion["kind"];
 export interface HighlightRegion {
   start: number;
   end: number;
-  kind: MathRegionKind | "markdown";
+  kind: MathRegionKind | "markdown" | "overflow";
   colons: number[];
 }
 
@@ -29,10 +29,35 @@ export function withMarkdownRegions(
   return out.sort((a, b) => a.start - b.start);
 }
 
+/**
+ * Überlauf (Arbeitsblatt-Feld): nicht untergebrachte Textbereiche rot. Sie haben Vorrang; überlappende Mathe-/
+ * Markdown-Bereiche entfallen, damit die Schicht eindeutig bleibt.
+ */
+export function withOverflowRegions(
+  regions: readonly HighlightRegion[],
+  spans: readonly { start: number; end: number }[],
+): HighlightRegion[] {
+  if (spans.length === 0) return [...regions];
+  const kept = regions.filter((r) => !spans.some((s) => r.start < s.end && r.end > s.start));
+  const merged = [...spans]
+    .filter((s) => s.end > s.start)
+    .sort((a, b) => a.start - b.start)
+    .reduce<{ start: number; end: number }[]>((acc, s) => {
+      const last = acc[acc.length - 1];
+      if (last && s.start <= last.end) last.end = Math.max(last.end, s.end);
+      else acc.push({ start: s.start, end: s.end });
+      return acc;
+    }, []);
+  return [
+    ...kept,
+    ...merged.map((s) => ({ start: s.start, end: s.end, kind: "overflow" as const, colons: [] })),
+  ].sort((a, b) => a.start - b.start);
+}
+
 export interface HighlightSegment {
   text: string;
   /** null = normaler Text */
-  kind: MathRegionKind | "markdown" | "colon" | null;
+  kind: MathRegionKind | "markdown" | "overflow" | "colon" | null;
 }
 
 /** Zerlegt den Text in Segmente (Text, Mathe, Doppelpunkt-als-geteilt) für die Hervorhebungsschicht. */

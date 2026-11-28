@@ -46,6 +46,48 @@
     - Der Cache für Datenschlüssel hält 10 min, ein laufender Prozess kann ein gelöschtes Konto so lange noch lesen.
     - Arbeitsblatt-Objekte (`worksheets/`) sind nicht verschlüsselt.
   - **Neu aufgefallen:** Die E2E-API nutzt den MinIO-Bucket aus der `.env`, also `gng`. Die E2E-Objekte landen damit im Dev-Bucket. Es fehlt ein `E2E_S3_BUCKET`.
+- **Phase 3 (Arbeitsblätter): umgesetzt, wartet auf den iPad-Test** (2026-11-28, Branch `phase-3/worksheets`, unsignierte Zwischenstände `3b15fc0`, `edd8771`, `1524f56`; der Inhaber war abwesend). Vor dem Merge werden sie signiert neu geschrieben.
+  - **Entscheidungen:**
+    - [ADR-0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md): Analyse im Worker, Sandbox-Container `worksheet-worker`, HEIC wandelt der Browser um, alle Arbeitsblatt-Objekte sind verschlüsselt.
+    - `distributeFieldTexts` ist kanonisch in `@gng/markup`.
+  - **Umfang:**
+    - Upload (PDF und Fotos, 413/415/HEIC, 30 pro Stunde, Kontingent), Quarantäne, Normalisierung
+    - Jobs `worksheet.analyze`/`rectify` mit abbrechbaren Threads (60 s je Seite)
+    - Feldvorschläge: Vektor- und Rasterpfad, `free` auch digital
+    - Seitenbilder als WebP 512/1024/2048
+    - Felder-CRUD, Neu-Analyse, Löschen eines genutzten Blatts ergibt 409
+    - Arbeitsblatt-Dokumente mit Zusatzseiten, `fieldTexts`/`fieldOptions`
+    - Export auf das Original (Anhang einmal, `pageRange`), PDF-Fallback
+    - Engine 0.3.0 (Grundlinie auf der Feldunterkante, x-Höhe je Feld, strukturierter Overflow, kleiner schreiben, Feld vergrößern, Text verteilen)
+    - UI: Import mit Kamera, 4-Punkt-Entzerrung mit Lupe, Feld-Editor mit Undo/Redo und Snap, Text-Sheet mit Live-Vorschau und Überlauf rot, Verteilen
+    - **UX-Überarbeitung nach Rückmeldung des Inhabers** (nicht committet): Modi „Ausfüllen“ (Tipp öffnet Text, Vorheriges/Nächstes, Enter springt weiter, Fortschritt) und „Felder anpassen“; „Bestätigen“ entfernt (Bearbeiten setzt intern `confirmed`, damit „Felder neu erkennen“ es nicht verwirft); Kopfzeile mit „⋯“-Menü; Erstbesuch-Hinweis; Entzerren mit Format „Automatisch“ und „Weitere Optionen“; Upload startet bei einer Datei sofort. Specs 01 §5.5 und 05 §6 nachgezogen. Typecheck, Lint, 172 Web-Tests, E2E `worksheet.spec` 24/24 und `worksheet-flow`/Phase 1/Layout/Smoke 14/14 grün; iPad ungetestet.
+    - Haupt-Chunk 665 kB (vorher 749 kB)
+    - Migration `0006` (additiv), auf `gng` nach Backup `20261128-133309`
+  - **Tests:**
+    - `bun run check` gegen eine Wegwerf-DB: 1148 Tests grün
+    - E2E gemockt: `worksheet.spec` 6/6
+    - E2E echt (`worksheet-flow`): grün auf Chromium und WebKit/iPad, ebenso Regression Phase 1/4, Admin, Layout und Rate Limit
+    - `phase4-flow` auf WebKit einmal rot, beim Wiederholen grün (bekannter Flake bei der Einladungsannahme)
+  - **Messung** (Treffer = Typ gleich und IoU ≥ 0,5):
+
+    | Gruppe | Treffer | p95 je Seite unter Linux |
+    |---|---|---|
+    | echte Blätter (9, CC BY-SA) | 106/107 | 0,38 s |
+    | synthetisch digital | 72/72 | |
+    | synthetisch Scan | 72/72 | 0,9 s |
+    | synthetisch Foto | 72/72 | 1,85 s |
+
+    - FP 0,21 je Seite. RSS etwa 1 GB, `worksheet-worker` ist auf 2 GB begrenzt.
+    - Die Werte sind optimistisch: Die Ground-Truth stammt vom selben Team, echte Scans und Fotos fehlen.
+  - **Ungetestet:**
+    - echte Fotos, Kamera und HEIC in Safari
+    - Pencil und Gesten im Feld-Editor
+    - Docker-Stack mit `worksheet-worker`
+    - `pageRange` gegen einen echten GoodNotes-Export [U]
+  - **Bekannte Lücken:**
+    - Zeichenrahmen ohne Aufzählung als `free` werden nicht erkannt.
+    - Ein Sudoku-Gitter wird `grid_area` statt einzelner Zellen.
+    - Die Reihenfolge der Felder lässt sich nur über Knöpfe ändern, nicht per Drag.
 - **Auftrag 2026-11-28:**
   - inaktive Konten löschen: pro Person, Erinnerung nach 12 Monaten, Löschung nach weiteren 30 Tagen, Personen aus `ADMIN_EMAILS` ausgenommen,
   - abgelaufene Magic Links, Einmal-Codes, Sessions und alte Einladungen regelmäßig löschen,
@@ -103,6 +145,8 @@
 
 ## Verlauf
 - **2026-11-28:**
+  - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“. Wartet auf den iPad-Test.
+  - Phase 3 umgesetzt (Platform, Documents, Engine, Backend, Frontend). Gate-Check und E2E grün, Migration 0006 auf `gng`. Der iPad-Test steht aus.
   - ADR-0017 auf `gng` aktiviert (Backup, `0005`, `crypto:migrate`, Restore-Test).
   - ADR-0017 durch die Backend- und Platform-Leads umgesetzt. Hypervisor-Review von Krypto-Modul und Inaktivitätslogik ohne Befund.
   - „Schrift & Layout“ fertiggestellt: Befund aus dem iPad-Test behoben, Commit `c83e964`, Merge nach `main`. Backup-Passphrase gesetzt.

@@ -1,12 +1,18 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FilePlus2, Trash2 } from "lucide-react";
-import { useEffect } from "react";
+import { FilePlus2, FileText, Trash2 } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CardSkeletons, EmptyState, ErrorState, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { WorksheetList } from "@/features/worksheet/WorksheetList";
 import { errorMessage } from "@/lib/api";
 import { useCreateDocument, useDeleteDocument, useDocuments, useProfiles } from "@/lib/hooks";
+
+// Import-Ablauf (Entzerr-Editor, HEIC) erst bei Bedarf laden
+const NewWorksheetFlow = lazy(() =>
+  import("@/features/worksheet/NewWorksheetFlow").then((m) => ({ default: m.NewWorksheetFlow })),
+);
 
 const dateFmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
 
@@ -16,6 +22,7 @@ export function HomePage() {
   const documents = useDocuments();
   const create = useCreateDocument();
   const remove = useDeleteDocument();
+  const [flowOpen, setFlowOpen] = useState(false);
 
   // Erster Start: ohne Profil führt der Weg ins Onboarding.
   useEffect(() => {
@@ -47,14 +54,25 @@ export function HomePage() {
       <PageHeader
         title="Dokumente"
         actions={
-          <Button
-            onClick={() => void newDocument()}
-            disabled={!firstProfile || create.isPending}
-            data-testid="new-document"
-          >
-            <FilePlus2 aria-hidden="true" />
-            Neues Dokument
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setFlowOpen(true)}
+              disabled={!firstProfile}
+              data-testid="new-worksheet"
+            >
+              <FileText aria-hidden="true" />
+              Neues Arbeitsblatt
+            </Button>
+            <Button
+              onClick={() => void newDocument()}
+              disabled={!firstProfile || create.isPending}
+              data-testid="new-document"
+            >
+              <FilePlus2 aria-hidden="true" />
+              Neues Dokument
+            </Button>
+          </div>
         }
       />
 
@@ -88,6 +106,14 @@ export function HomePage() {
                     {d.title || "Ohne Titel"}
                   </Link>
                   <p className="text-small text-muted">
+                    {d.worksheetId && (
+                      <span
+                        data-testid={`document-worksheet-badge-${d.id}`}
+                        className="mr-1 rounded bg-accent/15 px-1.5 py-0.5 text-accent"
+                      >
+                        Arbeitsblatt
+                      </span>
+                    )}
                     {d.pageCount} {d.pageCount === 1 ? "Seite" : "Seiten"} ·{" "}
                     {dateFmt.format(new Date(d.updatedAt))}
                   </p>
@@ -109,6 +135,12 @@ export function HomePage() {
             </li>
           ))}
         </ul>
+      )}
+      <WorksheetList />
+      {flowOpen && firstProfile && (
+        <Suspense fallback={null}>
+          <NewWorksheetFlow profileId={firstProfile.id} onClose={() => setFlowOpen(false)} />
+        </Suspense>
       )}
     </section>
   );

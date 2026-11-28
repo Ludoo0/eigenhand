@@ -1,6 +1,6 @@
 # 04 – Render-Engine (Text → Striche)
 
-> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2 + Dokument-Layout §4.1, ENGINE_VERSION 0.2.0) · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
+> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-28 (Phase 3: Feldlayout §7.1, ENGINE_VERSION 0.3.0) · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
 
 ## 1. Ziel und Schnittstelle
 Paket `packages/handwriting-engine`, **isomorph**: Es läuft im Browser für die Vorschau und im Worker für den Export, mit identischem Ergebnis. Es nutzt keine DOM- oder Node-APIs. MathJax wird im `liteAdaptor`-Modus verwendet.
@@ -24,7 +24,7 @@ function render(input: RenderInput): RenderOutput;
 > - Der Jitter ist gleichverteilt im Bereich ±Parameter, nur der Wortabstand ist normalverteilt.
 > - Bekannte Ersatzabbildungen (z. B. `…` → `...`, `ẞ` → `SS`, `Ä` = A + Trema) erzeugen keine Warnung; Groß-/Kleinbuchstaben-Ersatz und Platzhalter warnen mit `missing_glyph`.
 > - Mathe (inline/display) wird in Phase 1 als TeX-Text gesetzt, mit Warnung `unsupported_tex`.
-> - Feld-Targets sind nur minimal umgesetzt: Jedes Feld parst seinen eigenen `text`, die Spans beziehen sich auf den Feldtext. Für Phase 3 fehlt eine Feld-ID am `overflow`-Eintrag.
+> - Feld-Targets sind nur minimal umgesetzt: Jedes Feld parst seinen eigenen `text`, die Spans beziehen sich auf den Feldtext. Für Phase 3 fehlt eine Feld-ID am `overflow`-Eintrag. *(Erledigt in Phase 3, siehe §7.1.)*
 >
 > **Gemessen** (Bun, Windows-Desktop, nicht iPad): 1.500 Zeichen auf 1 Seite A4 7–18 ms, 10 Seiten 64–139 ms. Getestet mit der synthetischen Demo-Bibliothek (`createDemoLibrary`), **noch nicht mit echten Proben**. Im Browser (WebKit) ist das noch nicht geprüft.
 
@@ -118,8 +118,70 @@ Umsetzung:
 - **Liniert:** Die Grundlinie ist die Schreiblinie der Lineatur. Die x-Höhe ergibt sich aus dem Mittelband (bei Lineaturen mit Hilfslinien) bzw. ca. 40 % des Zeilenabstands (einfach liniert). Die Ober- und Unterlängen werden **nicht** beschnitten.
 - **Kariert (5 mm):** Die Schreibzeile belegt **2 Kästchen Höhe**, die Grundlinie liegt auf einer Kästchenlinie, die x-Höhe beträgt ca. 3 mm. Zwischen zwei Textzeilen bleibt standardmäßig 1 Kästchen frei (einstellbar 0–2). Der Text beginnt mit 1 Kästchen Abstand zum Rand.
 - **Leer / gepunktet:** Ein virtuelles Zeilenraster mit dem Zeilenabstand aus den Profil-Metriken (Default 9 mm) erhöht die Drift ×1,5.
-- **Arbeitsblatt-Felder:** Typ `line` nutzt die Feldunterkante als Grundlinie. Typ `box` und `area` arbeiten mit einem internen Zeilenraster, dessen x-Höhe auf die Feldhöhe skaliert wird (min. 2,2 mm, sonst Überlauf-Warnung). Details siehe [05](05-seiten-und-arbeitsblaetter.md).
+- **Arbeitsblatt-Felder:** Typ `line` nutzt die Feldunterkante als Grundlinie. Typ `box` und `area` arbeiten mit einem internen Zeilenraster, dessen x-Höhe auf die Feldhöhe skaliert wird (min. 2,2 mm, sonst Überlauf-Warnung). Details siehe [05](05-seiten-und-arbeitsblaetter.md) und §7.1.
 - **REQ-ENG-012 (MUSS, 1):** Die Papier-Geometrie kommt ausschließlich aus `packages/paper`. Die Engine kennt keine Papiertypen, sondern nur Zeilen und Raster in mm.
+
+### 7.1 Feldlayout – Umsetzungsstand Phase 3 (2026-11-28, ENGINE_VERSION 0.3.0)
+Gehört zu [05 REQ-PAP-031/032/034/041](05-seiten-und-arbeitsblaetter.md#6-feldeditor). Code: `src/layout/rows.ts` (`fieldRows`), `src/layout/fields.ts` (Feld-Lauf), `src/fields.ts` (Hilfen).
+
+**Ziel `fields`:** `FieldsTarget { kind: "fields"; fields: FieldBox[]; pageSize; pages?: FieldPage[] }`.
+- `FieldPage { background?: PageBackground; size?: PageSize }` gibt den Hintergrund je Seite vor: Arbeitsblattseite (`kind: "worksheet"`) oder Zusatzpapier, gemischt.
+- Seitenanzahl = max(`pages.length`, höchster Feld-`pageIndex` + 1), höchstens 200.
+- Ohne `pages` bleibt alles leeres Papier wie bisher.
+- `ast` wird ignoriert. Jedes Feld mit `text` wird einzeln geparst, Seed `deriveSeed(seed, "f" + id)`.
+- Die Felder werden nach `order`, `pageIndex` und `id` sortiert. Die Reihenfolge im Array spielt keine Rolle.
+
+**Grundlinie:**
+- `line`/`gap`: eine Schreibzeile, Grundlinie = Feldunterkante − halbe Stiftbreite (0,1–0,4 mm, `fieldBaselineLiftMm`). Bisher lag sie bei y + 0,9 h.
+  - Begründung: Die Strichmitte liegt auf der Grundlinie. So sitzt die Unterkante der Tinte auf der gedruckten Linie, statt sie zu überdecken.
+  - Unterlängen kreuzen die Linie wie bei echter Schrift.
+  - Die Abweichung bleibt immer im AK ±0,5 mm. Jitter und Drift (×0,5) kommen wie auf liniertem Papier dazu.
+- Mit `linePitchMm` (v. a. `grid_area`, auch `box`/`free`): Die Grundlinien liegen auf den Rasterlinien ab der Feldoberkante.
+  - Raster ≥ 6 mm: jede Linie, x-Höhe ≤ 0,38 · Raster.
+  - Karo < 6 mm: jede zweite Linie wie auf Papier, x-Höhe ≤ 0,6 Kästchen, `Row.grid` gesetzt für schriftliches Rechnen.
+  - Die letzte Grundlinie darf auf der Unterkante liegen (Unterlängen ragen dann heraus wie bei `line`).
+- `box`/`free` ohne Raster: Zeilenabstand = x-Höhe / 0,38 (9 mm bei 3,42 mm wie bisher), erste Grundlinie bei max(Oberlänge, 0,7 · Abstand).
+  - Passt nur eine Zeile (Tabellenzelle, Ankreuzkästchen), wird sie vertikal zentriert und die x-Höhe auf ≤ 0,4 · Höhe begrenzt.
+  - Kästchen unter 8 mm Breite brauchen dafür keine Sonderregel.
+
+**x-Höhe** (`fieldTargetXHeight`, danach durch die Feldhöhe begrenzt):
+1. Feld-Override `FieldBox.xHeightMm` („kleiner schreiben“, = `fieldOptions[id].xHeightMm`), geklemmt auf 2,2–12 mm.
+2. Sonst `EngineParams.xHeightMm` (Dokument-Layout bzw. Profil über `resolveLayoutOptions` mit `paper: blank`).
+3. Sonst die x-Höhe der Bibliothek (2–8 mm), wie auf leerem Papier.
+
+Die Begrenzung: `line`/`gap`/einzeilig ≤ 0,4 · Höhe, Raster wie oben. Liegt das Ergebnis unter **2,2 mm** (`MIN_FIELD_X_HEIGHT_MM`), ist das Feld zu klein: Der ganze Text läuft über, und `fields[i].xHeightMm` ist `null`. Ein großer Override wird ebenfalls durch die Feldhöhe begrenzt.
+
+**Überlauf strukturiert:**
+- `LayoutResult.fieldOverflows: FieldLayoutOverflow[]` mit `{ fieldId, pageIndex, spans, overflowChars, canShrink }`. Das passt zu `FieldOverflow` im API-Contract, dazu kommen `spans`.
+  - `overflowChars` zählt Zeichen ohne Leerraum, mindestens 1.
+  - `canShrink` heißt: Ein Probelauf mit 2,2 mm passt. Er läuft nur für überlaufende Felder.
+- `LayoutResult.fields: FieldLayoutInfo[]` mit `{ fieldId, pageIndex, xHeightMm, rows }` je Feld mit Text.
+- Warnungen (`Warning` in `@gng/markup`) tragen bei Feldern `fieldId` und `pageIndex`. Die Text-Präfixe `Feld <id>: ` entfallen, die Überlauf-Meldung heißt „Text passt nicht ins Feld“.
+- Der Code bleibt `overflow`. Der Export bildet ihn mit `fieldId` auf `field_overflow` ab.
+- Das flache `overflow: SourceSpan[]` bleibt erhalten. Papier-Ziele liefern `fieldOverflows`/`fields` leer, ihre Warnungen bleiben ohne `fieldId`.
+
+**Hilfen** (rein, deterministisch, gleiche Regeln und gleicher Seed wie `layout()`):
+- `fieldXHeightMm(field, library, params)` liefert die tatsächliche x-Höhe oder `null`.
+- `fieldFits(field, library, params, seed)`.
+- `fitFieldXHeight(field, library, params, seed)` liefert für „kleiner schreiben“ die größte x-Höhe im 0,1-mm-Raster zwischen 2,2 mm und der jetzigen, bei der alles passt (Binärsuche). Passt der Text schon, kommt die jetzige x-Höhe zurück, sonst `null`.
+- `estimateFieldSize(field, library, params, seed)` liefert für „Feld vergrößern“ `{ widthMm, heightMm, xHeightMm, fits }`.
+  - `line`/`gap` wachsen in die Breite (eine Zeile, die Höhe mindestens 5,5 mm).
+  - Alle anderen Arten wachsen in die Höhe, bei gleicher Breite und auf ganze Rasterzeilen.
+  - Jede Schätzung wird nachgeprüft und notfalls erhöht. `fits: false` heißt, es passt auch dann nicht (z. B. Absätze in `line`, mehr als 1 m Text).
+- Text auf Felder verteilen: `distributeFieldTexts` in `@gng/markup` ([03 §7](03-texteingabe-und-markup.md#7-text-auf-felder-verteilen-arbeitsblatt-phase-3)).
+
+**Determinismus:**
+- Die Papier-Ausgabe ist strichgleich zu 0.2.0. Geprüft wurde ein Hash über die Seiten von 5 Papierarten × Mathe-Korpus × 2 Bibliotheken, mit Warnungen und Überlauf.
+- Die Hashes in `layout.test.ts`/`math.test.ts` ändern sich nur durch `provenance.engineVersion`.
+- Das Feldlayout ändert sich (Grundlinie, x-Höhe, Raster), deshalb ENGINE_VERSION 0.3.0. Ein neuer Regressions-Hash steht in `test/fields.test.ts`.
+
+**Gemessen** (Bun, Windows-Desktop): 20 Felder auf 1 Seite, 7 davon mit Überlauf und `canShrink`-Probelauf, ~3–5 ms.
+
+**Nicht geprüft:**
+- Echte Proben und echte Arbeitsblätter (nur Demo-Bibliothek).
+- WebKit/iPad.
+- Einzelzeichen-Kästchen werden nicht horizontal zentriert.
+- Ein Überlauf auf Zusatzseiten (Text fließt weiter) gibt es nicht. Zusatzseiten sind leer oder haben eigene Felder.
 
 ## 8. Einfache Skizzen (Ausblick)
 - **REQ-ENG-020 (KANN, 5):** Linie, Pfeil, Kreis, Rechteck, Dreieck und Koordinatenkreuz werden als parametrische Formen mit Hand-Jitter erzeugt (Stil ähnlich rough.js, aber als Strokes). Beschriftungen kommen aus der Glyphen-Bibliothek.

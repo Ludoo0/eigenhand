@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { suggestFields } from "../src/index.ts";
+import { analyzePage, normalizePdf, sniffType } from "../src/index.ts";
 
-test("worksheet: Platzhalter ist exportiert", () => {
-  expect(typeof suggestFields).toBe("function");
+test("worksheet: öffentliche API ist exportiert", () => {
+  expect(typeof analyzePage).toBe("function");
+  expect(typeof normalizePdf).toBe("function");
+  expect(typeof sniffType).toBe("function");
 });

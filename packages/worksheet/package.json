@@ -9,8 +9,10 @@
   "dependencies": {
     "@gng/ink-core": "workspace:*",
     "@gng/paper": "workspace:*",
-    "@techstark/opencv-js": "^5.0.0-release.1",
-    "pdfjs-dist": "^6.5.438",
+    "@napi-rs/canvas": "1.2.1",
+    "@techstark/opencv-js": "5.0.0-release.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "sharp": "^0.35.5"
   }
 }

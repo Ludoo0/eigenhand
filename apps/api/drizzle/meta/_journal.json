@@ -43,6 +43,13 @@
       "when": 1795864977386,
       "tag": "0005_crypto_shredding",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795867539750,
+      "tag": "0006_young_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { type Db, schema } from "@gng/api/db";
 import { inAccount } from "@gng/api/scope";
 import { runExport } from "@gng/api/services/export-pipeline";
 import { loadLibrary } from "@gng/api/services/library";
+import { loadWorksheetPdf } from "@gng/api/services/worksheets";
 import type { Storage } from "@gng/api/storage";
 import { DocumentLayout } from "@gng/api-contract";
 import { and, asc, eq, lt } from "drizzle-orm";
@@ -96,6 +97,18 @@ export async function handleExport(
       renderParams: snap.renderParams,
       layout: DocumentLayout.parse(snap.layout ?? {}),
       pages: snap.pages,
+      fieldTexts: snap.fieldTexts,
+      fieldOptions: snap.fieldOptions,
+      fields: snap.fields?.map((f) => ({
+        id: f.id,
+        pageIndex: f.pageIndex,
+        kind: f.kind,
+        rect: f.rect,
+        linePitchMm: f.linePitchMm,
+        order: f.order,
+      })),
+      loadWorksheet: (worksheetId) =>
+        loadWorksheetPdf({ db, storage, dataCrypto: deps.dataCrypto }, accountId, worksheetId),
       library,
       requestedFormat: e.requestedFormat,
       goodnotesEnabled: deps.goodnotesEnabled,
@@ -117,8 +130,9 @@ export async function handleExport(
         writerProfile: out.writerProfile,
         storageKey: key,
         sizeBytes: out.bytes.length,
-        warnings: toExportWarnings(out.warnings),
-        overflow: out.overflow.length > 0,
+        warnings: out.exportWarnings,
+        fieldOverflows: out.fieldOverflows,
+        overflow: out.overflow.length > 0 || out.fieldOverflows.length > 0,
       })
       .where(where);
     return {

@@ -20,6 +20,7 @@ import { rateLimitPerAccount } from "../middleware/rate-limit.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
 import { enqueueJob } from "../services/jobs.ts";
+import { snapshotFields } from "../services/worksheets.ts";
 import { getDocumentOr404 } from "./documents.ts";
 import { storageUsed } from "./me.ts";
 import { getProfileOr404 } from "./profiles.ts";
@@ -40,7 +41,9 @@ export const exportOut = (e: typeof exportsTable.$inferSelect) => ({
     code: w.code as ExportWarning["code"],
     message: w.message,
     pageIndex: w.pageIndex,
+    ...(w.fieldId && { fieldId: w.fieldId }),
   })),
+  ...(e.fieldOverflows.length > 0 && { fieldOverflows: e.fieldOverflows }),
   overflow: e.overflow,
   documentRevision: e.documentRevision,
   libraryId: e.libraryId,
@@ -93,6 +96,15 @@ exportsRoutes.post(
       layout: DocumentLayout.parse(doc.layout ?? {}),
       pages: pageRows.map((p) => ({ format: p.format, background: p.background })),
     };
+    if (pageRows.some((p) => p.background.kind === "worksheet")) {
+      snapshot.fieldTexts = doc.fieldTexts;
+      snapshot.fieldOptions = doc.fieldOptions;
+      snapshot.fields = await snapshotFields(
+        deps.db,
+        accountId,
+        pageRows.map((p) => ({ position: p.position, background: p.background })),
+      );
+    }
 
     const exportId = newId();
     const [row] = await deps.db
