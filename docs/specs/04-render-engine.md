@@ -1,6 +1,6 @@
 # 04 – Render-Engine (Text → Striche)
 
-> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2, ENGINE_VERSION 0.2.0) · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
+> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2 + Dokument-Layout §4.1, ENGINE_VERSION 0.2.0) · **Verwandt:** [Handschriftproben](02-handschriftproben.md) · [Markup](03-texteingabe-und-markup.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [Recherche 02](../research/02-handschrift-synthese.md) · [ADR-0005](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [ADR-0007 InkDocument](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008 Isomorph + Seed](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md)
 
 ## 1. Ziel und Schnittstelle
 Paket `packages/handwriting-engine`, **isomorph**: Es läuft im Browser für die Vorschau und im Worker für den Export, mit identischem Ergebnis. Es nutzt keine DOM- oder Node-APIs. MathJax wird im `liteAdaptor`-Modus verwendet.
@@ -51,7 +51,7 @@ Alle Koordinaten sind in **mm**, Ursprung oben links. `InkDocument` ist in `pack
 | Parameter | Wirkung | Default | Bereich |
 |---|---|---|---|
 | `xHeightMm` | Zielgröße, alle Glyphen werden darauf skaliert | aus Papier (§7), sonst Profil-Median | 2–8 mm |
-| `slantDeg` | zusätzliche Scherung zur Profil-Neigung | 0 | −10…+10° |
+| `slantDeg` | zusätzliche Scherung zur Profil-Neigung | 0 | −45…+45° (Profil-Regler ±10°, §4.1) |
 | `scaleJitter` | Skalierung je Glyphe | ±4 % | 0–10 % |
 | `rotJitterDeg` | Rotation je Glyphe | ±1,5° | 0–4° |
 | `shearJitterDeg` | Scherung je Glyphe | ±2° | 0–5° |
@@ -67,6 +67,18 @@ Alle Koordinaten sind in **mm**, Ursprung oben links. `InkDocument` ist in `pack
 - **REQ-ENG-003 (MUSS, 1):** Alle Parameter sind in `StyleParams` typisiert, mit zod validiert und in den Profilen persistiert.
 - **REQ-ENG-004 (MUSS, 1):** Die Variation verändert **nie** die Strichreihenfolge und die Strichanzahl einer Glyphe.
 - **REQ-ENG-005 (SOLL, 1):** Der Druckverlauf der Probe bleibt erhalten. Mit `pressureJitter` (±5 %) wird er leicht moduliert. (Der Ballpoint-Export nutzt eine konstante Breite pro Strich, siehe [06](06-export.md). Der Druck bleibt im InkDocument für PDF und künftige Stifttypen erhalten.)
+
+### 4.1 Parameter-Mischung und Dokument-Layout (2026-11-27, Branch `feature/document-layout`)
+- **REQ-ENG-013 (MUSS, 2):** Vorschau und Export bilden die Engine-Parameter mit **derselben** reinen Funktion `resolveLayoutOptions()` (`@gng/handwriting-engine`, `src/resolve.ts`), in fester Reihenfolge **Engine-Default → Profil-Metriken → Profil-Stil → Dokument-Layout**. Ohne Dokument-Layout ist das Ergebnis identisch zur früheren App-Abbildung (`toEngineParams`/`buildEngineParams`), die Ausgabe bleibt bitgleich (Hash-Tests).
+- **REQ-ENG-014 (MUSS, 2):** Das Dokument-Layout (`DocumentLayout` in `@gng/api-contract`) überschreibt pro Dokument: x-Höhe und Zeilenabstand (leer/gepunktet), Karo-Kästchen und Zeilenschritt ([05 §3a](05-seiten-und-arbeitsblaetter.md#3a-zeilenraster-pro-dokument)), Wort-, Buchstaben- und Absatzabstand, Ränder, Erstzeilen-Einzug, Ordentlichkeit, Neigung, verbundene Schrift. Felder, die für den Papiertyp nicht gelten, werden ignoriert und als `ignored` zurückgegeben (UI graut sie aus).
+
+Umsetzung:
+- Neue `EngineParams`: `wordSpacingScale` (0,5–2,5; wirkt in `measure()` auf `wordSpacingMm` bzw. 1,1 · Zeilen-x-Höhe, damit folgt der Wortabstand der tatsächlichen Schriftgröße – offener Punkt aus Phase 2) und `letterSpacingExtraMm` (−1…3 mm, additiv zu `letterSpacingMm` bzw. 0,1 · x-Höhe). `slantDeg` ist jetzt auf ±45° geklemmt (war ±10°); den **Profil**-Regler klemmt `resolveLayoutOptions` weiter auf ±10°, damit bestehende Profile unverändert rendern.
+- Profil-Wortabstand `spacingScale`: bisherige Abbildung (`wordSpacingMm` aus Profil-x-Höhe), solange das Dokument weder x-Höhe noch Wortabstand setzt; sonst als `wordSpacingScale` (Dokument-Wert hat Vorrang).
+- `PaperTarget` (bisher anonym in `LayoutTarget`) hat neu `rows` (`PaperRowOptions`), `paragraphMm` und `firstLineIndentMm`. Absatzabstand wirkt zwischen Blöcken der obersten Ebene (zusätzlich zur Leerzeile), Erstzeilen-Einzug nur auf Absätze der obersten Ebene (nicht Listen, Überschriften, Aufgaben/Hängeeinzug). Ränder: fehlende Seiten aus `defaultMarginsMm`; lassen sie weniger als 30 × 40 mm Satzfläche (`MIN_TEXT_AREA_MM`), werden beide Ränder der Achse anteilig verkleinert und als `adjusted` gemeldet.
+- `ENGINE_VERSION` bleibt 0.2.0: ohne Layout-Optionen ändert sich keine Ausgabe (Regressions-Hashes unverändert, der Hash enthält die Version). Einzige Verhaltensänderung ohne Layout: ein direkter `layout()`-Aufruf mit `slantDeg` > 10° wird nicht mehr auf 10° geklemmt – die Apps laufen künftig über den Resolver.
+- Gemessen: 1 Seite A4 (1.500 Zeichen, adult) mit vollem Layout 7–10 ms Median (Ziel ≤ 20 ms); ohne Layout unverändert ~8 ms.
+- Tests: `packages/handwriting-engine/test/document-layout.test.ts` (Misch-Reihenfolge, Äquivalenz zur alten Abbildung, Hash ohne Layout, jede Option messbar, Karo/Lineatur-Raster, Grenzwerte, Determinismus, Performance).
 
 ## 5. Verbindungen (Schreibschrift, gemischte Schrift)
 - Ist für eine Zeichenfolge ein Bigramm oder Trigramm erfasst, wird es als Einheit verwendet. Das ist die bevorzugte und qualitativ beste Lösung.

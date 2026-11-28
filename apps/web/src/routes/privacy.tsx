@@ -45,7 +45,7 @@ const SECTIONS: { id: string; title: string; items: string[] }[] = [
   },
 ];
 
-/** Datenschutzinfo und Nutzungsregeln (REQ-RMP-044, ADR-0009). Öffentlich erreichbar, ausdrücklich Entwurf. */
+/** Datenschutzinfo und Nutzungsregeln (REQ-RMP-044, ADR-0009). Öffentlich erreichbar, Text vom Inhaber am 2026-11-28 freigegeben. */
 export function PrivacyPage() {
   return (
     <section data-testid="page-privacy" className="mx-auto w-full max-w-2xl p-6">
@@ -57,14 +57,6 @@ export function PrivacyPage() {
         <ArrowLeft className="size-4" aria-hidden="true" />
         Zurück
       </button>
-      <p
-        role="note"
-        data-testid="privacy-draft-banner"
-        className="mb-6 rounded-md border border-warning bg-warning/15 px-3 py-2 text-small"
-      >
-        <strong>Entwurf – vom Betreiber zu prüfen.</strong> Dieser Text ist eine Vorlage und noch
-        keine rechtlich geprüfte Datenschutzerklärung.
-      </p>
       <h1 className="mb-6 text-h1">Datenschutzinfo und Nutzungsregeln</h1>
       <div className="flex flex-col gap-6">
         {SECTIONS.map((s) => (

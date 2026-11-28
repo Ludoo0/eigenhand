@@ -1,6 +1,6 @@
 import type { PageFormat, PenSpec, PenWidth } from "@gng/api-contract";
 import type { Lineatur, PaperSpec } from "@gng/ink-core";
-import { Dices, Download } from "lucide-react";
+import { Dices, Download, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,10 @@ interface Props {
   onPen: (p: PenSpec) => void;
   onReroll: () => void;
   onExport: () => void;
+  /** Panel „Schrift & Layout“ */
+  layoutOpen: boolean;
+  layoutCustomized: boolean;
+  onToggleLayout: () => void;
 }
 
 export function Toolbar({
@@ -52,6 +56,9 @@ export function Toolbar({
   onPen,
   onReroll,
   onExport,
+  layoutOpen,
+  layoutCustomized,
+  onToggleLayout,
 }: Props) {
   const isPreset = PEN_PRESETS.some((p) => p.color.toLowerCase() === pen.color.toLowerCase());
   return (
@@ -195,6 +202,23 @@ export function Toolbar({
       </fieldset>
 
       <div className="ml-auto flex items-center gap-2">
+        <Button
+          type="button"
+          variant={layoutOpen ? "default" : "outline"}
+          data-testid="toolbar-layout"
+          aria-pressed={layoutOpen}
+          onClick={onToggleLayout}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          Schrift &amp; Layout
+          {layoutCustomized && (
+            <span
+              data-testid="layout-customized"
+              className="size-2 rounded-full bg-accent"
+              title="Angepasst"
+            />
+          )}
+        </Button>
         <Button type="button" variant="outline" data-testid="toolbar-reroll" onClick={onReroll}>
           <Dices aria-hidden="true" />
           Neu würfeln

@@ -9,6 +9,17 @@ export {
   profileMetricsToParams,
 } from "./metrics.ts";
 export { normalizeSample } from "./normalize.ts";
+export {
+  type DocumentLayoutInput,
+  LAYOUT_FIELD_PATHS,
+  type LayoutFieldPath,
+  layoutFieldApplies,
+  MIN_TEXT_AREA_MM,
+  type ProfileStyle,
+  type ResolvedLayout,
+  type ResolveLayoutInput,
+  resolveLayoutOptions,
+} from "./resolve.ts";
 export * from "./sample-types.ts";
 export * from "./templates.ts";
 export * from "./types.ts";

@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 (Schrift & Layout) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -294,3 +294,13 @@ Details und Begründung: [Spec 09](09-konten-und-datenschutz.md). Neue und geän
 - `GET /account/consents/current` und `POST /account/consents` (`terms`/`privacy`, nur erteilen) sind für jedes Mitglied offen; Profil-Einwilligungen und Widerruf bleiben Owner-only. Das ersetzt die Abweichung in §12 („nur für den Owner“).
 - Neue Fehlercodes: `auth.invite_required`, `admin.self_action` (403), `auth.login_code_invalid`.
 - Neue Frische-Pflicht: `POST /admin/accounts/:id/deletion`, `POST /admin/users/:id/login-code`, `POST /admin/users/:id/sign-out` mit `resetPasskeys`.
+
+## Umsetzungsstand Schrift & Layout (Wave 0)
+
+Vertrag `DocumentLayout` (`packages/api-contract/src/layout.ts`, Tests `test/layout.test.ts`): Gruppen `text {xHeightMm 1.5–8, lineSpacing 0.7–3 (Faktor, 1 = Engine-Standard), karoCells 1|2, lineStep 1|2}`, `spacing {wordScale 0.5–2.5 (Faktor), letterMm -1–3, paragraphMm 0–30}`, `margins {topMm, bottomMm, leftMm, rightMm 0–80, firstLineIndentMm 0–50}`, `style {neatness 0–1, slantDeg -45–45, connected boolean}`. Alle Felder optional (fehlend = Profil-/Engine-Standard). Grenzen als `LAYOUT_LIMITS`, Hilfen `EMPTY_DOCUMENT_LAYOUT`, `isLayoutEmpty()`. `Document.layout` und `CreateDocumentBody.layout` haben den Default `{}`; Altdokumente bleiben gültig. `PatchDocumentBody.layout` **ersetzt** das Layout als Ganzes (kein Merge); `null` oder `{}` setzt zurück, Weglassen lässt es unverändert. Die Abbildung auf `EngineParams` folgt im Engine-Track.
+
+### Umsetzung Backend (Schrift & Layout)
+
+- `GET /documents/:id` liefert immer `layout` (Altdokumente mit `{}` in der DB werden mit den leeren Gruppen ausgegeben). `POST /documents` übernimmt `layout`; `POST /documents/:id/duplicate` kopiert es.
+- `PATCH /documents/:id` mit `layout` ersetzt das Layout als Ganzes (kein Merge); `null` oder ein leeres Layout speichern `{}` (Reset); Weglassen lässt es unverändert. Jeder PATCH erhöht `revision`; veraltete Revision gibt 409 `document.revision_conflict`, ungültige Werte gibt 4xx durch die Zod-Validierung (Vertrag), das Dokument bleibt unverändert.
+- `POST /documents/:id/exports` legt das Layout in `exports.snapshot.layout` ab; der Worker rendert diesen Stand.

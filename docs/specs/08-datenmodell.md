@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-27 · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-27 (Schrift & Layout) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -405,3 +405,11 @@ Migration `apps/api/drizzle/0003_admin_area.sql` (nur additiv):
 - `invitations.email_locked` (Default `true`; `false` = Einmal-Link ohne feste Adresse, `email` ist leer, bis sich die erste Person bindet) und `invitations.created_at`.
 - neue Tabelle `login_codes` (`user_id` mit CASCADE, `code_hash` = HMAC-SHA256 mit Server-Geheimnis, `expires_at`, `used_at`, `created_by_user_id`).
 Audit-Einträge zu Nutzern tragen die Nutzer-ID in `meta.userId` (`subject_id` ist eine UUID, Nutzer-IDs sind Strings).
+
+## Umsetzungsstand Schrift & Layout (Wave 0)
+
+Geplant: `documents.layout` (jsonb, not null, Default `'{}'`) hält `DocumentLayout` (siehe Spec 07); Migration nur additiv, Altzeilen entsprechen „alles aus dem Profil“. Der Export-Snapshot (`exports.snapshot`) soll das Layout mitführen, damit Exporte reproduzierbar bleiben (nicht Teil des API-Vertrags).
+
+### Umsetzung Backend (Schrift & Layout)
+
+Migration `apps/api/drizzle/0004_lean_la_nuit.sql` (rein additiv): `documents.layout jsonb not null default '{}'`. Gespeichert wird `{}` (leer) oder das validierte `DocumentLayout`; die Ausgabe füllt fehlende Gruppen per Zod-Default. `ExportSnapshot.layout?` (optional) trägt das Layout zum Export-Zeitpunkt; Alt-Snapshots ohne Feld gelten als leeres Layout.

@@ -5,10 +5,20 @@ import type {
   Inline,
   InlineMark,
   ListItem,
+  MarkdownConversion,
   ParseOptions,
   SourceSpan,
   Warning,
 } from "./ast.ts";
+import {
+  type InlineMd,
+  isTableSeparator,
+  MD_START,
+  matchInlineMarkdown,
+  pipeCount,
+  quotePrefixLength,
+  tableCells,
+} from "./markdown.ts";
 import { findAutoMath, simpleToTex, validateTex } from "./math.ts";
 
 /**
@@ -43,7 +53,7 @@ export function normalize(text: string): string {
  * Mit `\` maskierbare Zeichen (Spec 03 §3): Markup-Zeichen sowie die Rechenzeichen der
  * Alltagsnotation (§4.1) – `12 \: 3` bleibt Text, der maskierte Doppelpunkt ist kein „geteilt“.
  */
-const ESCAPABLE = "$_#\\~*-:/^=+<>·×÷√";
+const ESCAPABLE = "$_#\\~*-:/^=+<>·×÷√[]`|!";
 const BIT_UNDERLINE = 1;
 const BIT_STRIKE = 2;
 
@@ -106,6 +116,42 @@ function findMathEnd(src: string, from: number, to: number): number {
 interface Ctx {
   warnings: Warning[];
   options: ParseOptions;
+  conversions: MarkdownConversion[];
+}
+
+/** Marker gehören zum Span der ersten/letzten neuen Text-Inline; math-Spans bleiben exakt. */
+function widenSpans(out: Inline[], before: number, start: number, end: number): void {
+  const firstNew = out[before];
+  if (firstNew?.type === "text") firstNew.span.start = Math.min(firstNew.span.start, start);
+  const last = out[out.length - 1];
+  if (out.length > before && last?.type === "text") last.span.end = Math.max(last.span.end, end);
+}
+
+/** Setzt ein erkanntes Markdown-Konstrukt um (Spec 03 §3.1) und liefert die Position danach. */
+function applyInlineMarkdown(
+  ctx: Ctx,
+  src: string,
+  i: number,
+  md: InlineMd,
+  out: Inline[],
+  bits: number,
+): number {
+  ctx.conversions.push({ kind: md.kind, span: { start: i, end: md.end } });
+  const before = out.length;
+  if (md.kind === "code") {
+    pushText(out, src.slice(md.innerStart, md.innerEnd), i, md.end, bits);
+  } else if (md.kind === "html") {
+    if (md.br) out.push({ type: "break", span: { start: i, end: md.end } });
+    else if (md.mark && md.innerStart !== undefined && md.innerEnd !== undefined) {
+      const bit = md.mark === "underline" ? BIT_UNDERLINE : BIT_STRIKE;
+      parseInlineRange(ctx, src, md.innerStart, md.innerEnd, out, bits | bit);
+      widenSpans(out, before, i, md.end);
+    }
+  } else {
+    parseInlineRange(ctx, src, md.innerStart, md.innerEnd, out, bits);
+    widenSpans(out, before, i, md.end);
+  }
+  return md.end;
 }
 
 /** Warnung je nicht unterstützter TeX-Stelle; `texStart` = Offset von `tex` im Quelltext. */
@@ -203,11 +249,19 @@ function parseInlineRange(
       }
       continue;
     }
+    if (MD_START.has(c)) {
+      const md = matchInlineMarkdown(src, i, to, 0);
+      if (md) {
+        i = applyInlineMarkdown(ctx, src, i, md, out, bits);
+        continue;
+      }
+    }
     // Lauf aus gewöhnlichen Zeichen am Stück übernehmen
     let j = i + 1;
     while (j < to) {
-      const d = src[j];
+      const d = src[j] as string;
       if (d === "\\" || d === "$" || ((d === "_" || d === "~") && src[j + 1] === d)) break;
+      if (MD_START.has(d) && matchInlineMarkdown(src, j, to, 0)) break;
       j++;
     }
     pushPlain(ctx, out, src, i, j, bits);
@@ -229,6 +283,32 @@ interface Line {
   te: number;
   /** getrimmter Text */
   t: string;
+  /** Bezug für die Einrückung: Zeilenbeginn bzw. Ende des Zitat-Präfixes `> ` */
+  base: number;
+}
+
+const indentOf = (l: Line): number => l.ts - l.base;
+
+/**
+ * Zitat-Präfixe (`> `) entfernen (Spec 03 §3.1): `ts`/`t` beginnen danach hinter dem Präfix.
+ * In Code-Blöcken nur, wenn der Block selbst im Zitat begann. `>>` (Seitenumbruch) bleibt.
+ */
+function stripQuotes(lines: Line[], conversions: MarkdownConversion[]): void {
+  let fence: { quoted: boolean } | null = null;
+  for (const l of lines) {
+    const q = quotePrefixLength(l.t);
+    const strip: boolean = q > 0 && (fence === null || fence.quoted);
+    if (strip) {
+      conversions.push({ kind: "quote", span: { start: l.ts, end: l.ts + q } });
+      // Präfix samt folgender Leerzeichen; Einrückung im Zitat zählt ab hier (also 0)
+      l.ts += q;
+      l.base = l.ts;
+      l.t = l.t.slice(q);
+    }
+    if (fence === null) {
+      if (l.t.startsWith("```")) fence = { quoted: strip };
+    } else if (l.t === "```") fence = null;
+  }
 }
 
 type Kind = "blank" | "fence" | "math" | "newpage" | "rule" | "heading" | "list" | "task" | "text";
@@ -248,7 +328,7 @@ function splitLines(src: string): Line[] {
     while (ts < end && src.charCodeAt(ts) === 32) ts++;
     let te = end;
     while (te > ts && src.charCodeAt(te - 1) === 32) te--;
-    lines.push({ start: pos, end, ts, te, t: src.slice(ts, te) });
+    lines.push({ start: pos, end, ts, te, t: src.slice(ts, te), base: pos });
     pos = end + 1;
   }
   return lines;
@@ -262,7 +342,9 @@ export function parse(text: string, options: ParseOptions = {}): Document {
   const n = lines.length;
   const blocks: Block[] = [];
   const warnings: Warning[] = [];
-  const ctx: Ctx = { warnings, options };
+  const conversions: MarkdownConversion[] = [];
+  const ctx: Ctx = { warnings, options, conversions };
+  stripQuotes(lines, conversions);
 
   const mathCache = new Map<number, { endLine: number; tex: string } | null>();
   function matchMath(i: number): { endLine: number; tex: string } | null {
@@ -298,7 +380,7 @@ export function parse(text: string, options: ParseOptions = {}): Document {
     if (t.startsWith("$$") && matchMath(i)) return "math";
     if (t === ">>") return "newpage";
     if (RE_RULE.test(t)) return "rule";
-    const indent = l.ts - l.start;
+    const indent = indentOf(l);
     if (indent <= 3 && RE_HEADING.test(t)) return "heading";
     if (RE_ITEM.test(t)) return "list";
     if (indent <= 1 && RE_TASK.test(t)) return "task";
@@ -308,12 +390,59 @@ export function parse(text: string, options: ParseOptions = {}): Document {
   /** Inlines für Zeilen [a,b], erste Zeile ab `firstFrom` (Marker übersprungen). */
   function inlinesOf(a: number, b: number, firstFrom: number): Inline[] {
     const out: Inline[] = [];
+    // Zeilen, die durch den Markdown-Aufräumer leer werden (z. B. nur `<div>`), entfallen samt Umbruch
+    let prevEnd = -1;
     for (let k = a; k <= b; k++) {
       const l = lines[k] as Line;
-      parseInlineRange(ctx, source, k === a ? firstFrom : l.ts, l.te, out, 0);
-      if (k < b) out.push({ type: "break", span: { start: l.end, end: l.end + 1 } });
+      const tmp: Inline[] = [];
+      parseInlineRange(ctx, source, k === a ? firstFrom : l.ts, l.te, tmp, 0);
+      if (tmp.length === 0) continue;
+      if (prevEnd >= 0) out.push({ type: "break", span: { start: prevEnd, end: prevEnd + 1 } });
+      out.push(...tmp);
+      prevEnd = l.end;
     }
     return out;
+  }
+
+  /** GFM-Tabelle ab Zeile `i` (Kopf + Trennzeile)? Liefert die letzte Tabellenzeile oder -1. */
+  function tableEnd(i: number): number {
+    const l = lines[i] as Line;
+    const sep = lines[i + 1];
+    if (!sep || pipeCount(source, l.ts, l.te) === 0 || !isTableSeparator(sep.t)) return -1;
+    let last = i + 1;
+    while (last + 1 < n) {
+      const ln = lines[last + 1] as Line;
+      if (ln.t === "" || pipeCount(source, ln.ts, ln.te) === 0) break;
+      const k = classify(last + 1);
+      if (k === "fence" || k === "math" || k === "newpage") break;
+      last++;
+    }
+    return last;
+  }
+
+  /** Tabelle → ein Absatz, je Zeile die Zellen mit Abstand; Trennzeile entfällt. */
+  function tableBlock(i: number, last: number): void {
+    const out: Inline[] = [];
+    let prevEnd = -1;
+    for (let k = i; k <= last; k++) {
+      if (k === i + 1) continue;
+      const l = lines[k] as Line;
+      const row: Inline[] = [];
+      for (const c of tableCells(source, l.ts, l.te)) {
+        const tmp: Inline[] = [];
+        parseInlineRange(ctx, source, c.start, c.end, tmp, 0);
+        if (tmp.length === 0) continue;
+        if (row.length > 0) pushText(row, "   ", c.start - 1, c.start, 0);
+        row.push(...tmp);
+      }
+      if (row.length === 0) continue;
+      if (prevEnd >= 0) out.push({ type: "break", span: { start: prevEnd, end: prevEnd + 1 } });
+      out.push(...row);
+      prevEnd = l.end;
+    }
+    const span = { start: (lines[i] as Line).ts, end: (lines[last] as Line).te };
+    conversions.push({ kind: "table", span: { ...span } });
+    if (out.length > 0) blocks.push({ type: "paragraph", inlines: out, span });
   }
 
   function contentStart(l: Line, group: string): number {
@@ -343,10 +472,10 @@ export function parse(text: string, options: ParseOptions = {}): Document {
           while (e > lc.start && source.charCodeAt(e - 1) === 32) e--;
           if (isRechnen) {
             if (lc.te > lc.ts)
-              arith.push({ text: source.slice(lc.start, e), span: { start: lc.ts, end: lc.te } });
+              arith.push({ text: source.slice(lc.base, e), span: { start: lc.ts, end: lc.te } });
             continue;
           }
-          if (e > lc.start) pushText(out, source.slice(lc.start, e), lc.start, e, 0);
+          if (e > lc.base) pushText(out, source.slice(lc.base, e), lc.base, e, 0);
           if (c < lastContent)
             out.push({ type: "break", span: { start: lc.end, end: lc.end + 1 } });
         }
@@ -366,6 +495,10 @@ export function parse(text: string, options: ParseOptions = {}): Document {
           }
         } else if (out.length > 0) {
           blocks.push({ type: "paragraph", inlines: out, span });
+        }
+        if (!isRechnen) {
+          // Code-Block (```lang) → Inhalt als Text (Spec 03 §3.1)
+          conversions.push({ kind: "code_block", span: { ...span } });
         }
         i = closed ? k + 1 : n;
         break;
@@ -417,7 +550,7 @@ export function parse(text: string, options: ParseOptions = {}): Document {
           while (last + 1 < n) {
             const ln = lines[last + 1] as Line;
             const k = classify(last + 1);
-            if (ln.ts - ln.start < 2) break;
+            if (indentOf(ln) < 2) break;
             if (
               k === "blank" ||
               k === "list" ||
@@ -469,20 +602,29 @@ export function parse(text: string, options: ParseOptions = {}): Document {
         break;
       }
       default: {
+        const tEnd = tableEnd(i);
+        if (tEnd >= 0) {
+          tableBlock(i, tEnd);
+          i = tEnd + 1;
+          break;
+        }
         let last = i;
-        while (last + 1 < n && classify(last + 1) === "text") last++;
-        blocks.push({
-          type: "paragraph",
-          inlines: inlinesOf(i, last, l.ts),
-          span: { start: l.ts, end: (lines[last] as Line).te },
-        });
+        while (last + 1 < n && classify(last + 1) === "text" && tableEnd(last + 1) < 0) last++;
+        const inlines = inlinesOf(i, last, l.ts);
+        if (inlines.length > 0)
+          blocks.push({
+            type: "paragraph",
+            inlines,
+            span: { start: l.ts, end: (lines[last] as Line).te },
+          });
         i = last + 1;
       }
     }
   }
 
   warnings.sort((a, b) => (a.span?.start ?? 0) - (b.span?.start ?? 0));
-  return { blocks, warnings, source };
+  conversions.sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end);
+  return { blocks, warnings, source, conversions };
 }
 
 // ---------------------------------------------------------------------------

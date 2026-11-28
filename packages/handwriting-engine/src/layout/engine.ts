@@ -58,6 +58,10 @@ export class LayoutContext {
   stopped = false;
   /** nominelle x-Höhe (für Einzüge hinter Listen-/Aufgaben-Labels) */
   nominalXh = 3;
+  /** Erstzeilen-Einzug von Absätzen (mm, 0 = aus) */
+  firstLineIndentMm = 0;
+  /** zusätzlicher Abstand zwischen Blöcken (mm, 0 = aus) */
+  paragraphMm = 0;
 
   constructor(
     readonly p: EngineParams,
@@ -354,6 +358,12 @@ export function openLine(st: BlockState, row: Row, sizeMul: number): LineState {
   };
 }
 
+/** Buchstabenabstand: `letterSpacingMm` bzw. 0,1 · x-Höhe, plus Zuschlag aus dem Dokument-Layout. */
+function letterSpacing(p: EngineParams, xh: number): number {
+  const ls = p.letterSpacingMm ?? 0.1 * xh;
+  return p.letterSpacingExtraMm !== undefined ? ls + p.letterSpacingExtraMm : ls;
+}
+
 function measure(
   st: BlockState,
   line: LineState,
@@ -364,11 +374,15 @@ function measure(
   const p = st.ctx.p;
   const xh = line.row.xHeight * sizeMul;
   const J = line.J;
-  const meanWs = p.wordSpacingMm?.mean ?? 1.1 * xh;
-  const sigmaWs = p.wordSpacingMm?.sigma ?? 0.2 * xh;
+  let meanWs = p.wordSpacingMm?.mean ?? 1.1 * xh;
+  let sigmaWs = p.wordSpacingMm?.sigma ?? 0.2 * xh;
+  if (p.wordSpacingScale !== undefined) {
+    meanWs *= p.wordSpacingScale;
+    sigmaWs *= p.wordSpacingScale;
+  }
   let space = wordRng.normal(meanWs, sigmaWs * J);
   space = Math.min(2 * meanWs, Math.max(0.5 * meanWs, space));
-  const ls = p.letterSpacingMm ?? 0.1 * xh;
+  const ls = letterSpacing(p, xh);
   const base = xh * line.sizeF;
   const placed: Placed[] = [];
   let x = 0;
@@ -637,6 +651,8 @@ export interface FlowOptions {
   start: number;
   /** erstes Token jeder Zeile zentrieren (Display-Mathe) */
   center?: boolean;
+  /** zusätzlicher Einzug nur der ersten Zeile (Erstzeilen-Einzug von Absätzen, mm) */
+  firstIndent?: number;
 }
 
 /** Gezogener Strich mit leichtem Bogen (Bruch-, Wurzel-, Überstrich; Spec 04 §6). */
@@ -770,6 +786,7 @@ export function flow(st: BlockState, tokens: Token[], o: FlowOptions): void {
       first = false;
       if (o.lead) renderLead(st, l, o);
       l.x = l.start + o.indent;
+      if (o.firstIndent !== undefined) l.x += o.firstIndent;
     } else l.x = l.start + o.indent;
     return l;
   };
@@ -902,7 +919,7 @@ function renderLead(st: BlockState, line: LineState, o: FlowOptions): void {
 /** Nominelle Breite einer Glyphenfolge ohne Jitter (für Einzüge hinter Labels). */
 function nominalWidth(ctx: LayoutContext, glyphs: ShapedGlyph[]): number {
   const xh = ctx.nominalXh;
-  const ls = ctx.p.letterSpacingMm ?? 0.1 * xh;
+  const ls = letterSpacing(ctx.p, xh);
   let w = 0;
   for (const g of glyphs) w += g.advance * xh + ls;
   return Math.max(0, w - ls);
@@ -930,7 +947,16 @@ export function layoutBlock(
   });
   switch (block.type) {
     case "paragraph":
-      flow(st, st.tokens(block.inlines), base({}));
+      // Erstzeilen-Einzug nur für Absätze auf oberster Ebene (nicht in Aufgaben/hinter Labels)
+      flow(
+        st,
+        st.tokens(block.inlines),
+        base(
+          ctx.firstLineIndentMm > 0 && indent === 0 && !lead
+            ? { firstIndent: ctx.firstLineIndentMm }
+            : {},
+        ),
+      );
       return;
     case "heading":
       flow(

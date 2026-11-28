@@ -50,7 +50,10 @@ function layoutBlocks(ctx: LayoutContext, cursor: Cursor, blocks: Block[], seed:
       return;
     }
     const block = blocks[i] as Block;
-    if (i > 0) cursor.gap();
+    if (i > 0) {
+      if (ctx.paragraphMm > 0) cursor.gap(ctx.paragraphMm);
+      else cursor.gap();
+    }
     const st = new BlockState(ctx, cursor, createRng(deriveSeed(seed, `b${i}`)));
     layoutBlock(st, block, 0, null);
   }
@@ -102,9 +105,18 @@ export function layout(
 
   if (target.kind === "paper") {
     size = target.size;
-    const rows = paperRows(target.paper, target.size, target.marginsMm, library, p);
+    const { rows, snapMm } = paperRows(
+      target.paper,
+      target.size,
+      target.marginsMm,
+      library,
+      p,
+      target.rows,
+    );
     if (rows[0]) ctx.nominalXh = rows[0].xHeight;
-    const cursor = paperCursor(rows);
+    const cursor = paperCursor(rows, snapMm);
+    ctx.firstLineIndentMm = Math.min(50, Math.max(0, target.firstLineIndentMm ?? 0)) || 0;
+    ctx.paragraphMm = Math.min(30, Math.max(0, target.paragraphMm ?? 0)) || 0;
     ctx.source = ast.source;
     ctx.sourceLen = ast.source.length;
     layoutBlocks(ctx, cursor, ast.blocks, seed);

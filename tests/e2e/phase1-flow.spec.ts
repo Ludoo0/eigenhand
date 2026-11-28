@@ -41,6 +41,8 @@ test.describe("Phase-1-Hauptablauf", () => {
   });
 
   test("Anmeldung bis validierter .goodnotes-Export", async ({ page, browser }, testInfo) => {
+    // Admin-Einladung, Glyphen-Build, Export und der WebKit-Download-Fallback (bis 10 s + 15 s) passen nicht in 30 s.
+    test.setTimeout(150_000);
     const email = `e2e-${Date.now()}-${testInfo.project.name}@example.test`;
 
     // Registrierung ist geschlossen (OPEN_SIGNUP=false): Der Admin lädt die Adresse als neuen Inhaber ein.

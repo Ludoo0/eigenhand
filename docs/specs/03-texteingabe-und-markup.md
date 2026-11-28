@@ -1,6 +1,6 @@
 # 03 – Texteingabe & Markup
 
-> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
+> **Status:** Entwurf, Phase 1 und 2 (Mathe) umgesetzt · **Stand:** 2026-11-27 (Phase 2, Markdown-Aufräumer §3.1) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Architektur](../architecture/overview.md)
 
 ## 1. Ziel
 Nutzer:innen tippen Text oder fügen ihn ein, etwa aus einer Mail, einem Dokument oder einer Webseite. Ein **leichtgewichtiges Markup** steuert Struktur, Mathe und schriftliches Rechnen. Ohne jedes Markup ergibt sich trotzdem ein sinnvolles Ergebnis aus Fließtext mit Absätzen.
@@ -42,6 +42,23 @@ Blöcke sind durch Leerzeilen getrennt. Zeilenumbrüche innerhalb eines Absatzes
 | `$ … $` | `math` (inline) | LaTeX-Teilmenge (§4.2) |
 | automatisch erkannte Mathe-Ausdrücke | `math` (inline) | einfache Notation (§4.1) |
 | `\` vor Sonderzeichen | Escape | `\$`, `\_`, `\#`, `\\` |
+
+### 3.1 Markdown-Aufräumer (Dokument-Layout, 2026-11-27)
+- **REQ-MKP-005 (MUSS, 2):** Gängiges Markdown, das wir nicht setzen (z. B. aus Chat-Antworten oder Notiz-Apps eingefügt), wird **still in Text umgewandelt** statt mit Markern geschrieben. Der Quelltext bleibt unverändert (Spans gültig); `parse()` liefert die Umwandlungen als `conversions: {kind, span}[]`, damit der Editor einen Hinweis zeigen kann.
+
+| Eingabe | Ergebnis | `kind` |
+|---|---|---|
+| `**fett**`, `***x***` | Text **ohne** Hervorhebung (Entscheidung) | `bold` |
+| `*kursiv*`, `_kursiv_` | Text | `italic` |
+| `[Text](url)` / `![alt](bild)` | `Text` / `alt` | `link` / `image` |
+| `` `code` `` | Inhalt wörtlich | `code` |
+| ```` ```lang ```` … ```` ``` ```` (außer `rechnen`) | Inhalt als Absatz-Text (wie bisher), jetzt mit Hinweis | `code_block` |
+| `> Zitat` (auch `> > x`, `> # Titel`) | Text bzw. der Block hinter dem Präfix | `quote` (Span = Präfix) |
+| GFM-Tabelle (Kopfzeile + Trennzeile `\|---\|`) | ein Absatz, je Tabellenzeile die Zellen mit Abstand, Trennzeile entfällt | `table` |
+| HTML-Tags (`<b>`, `<span …>`, `<div>`, Kommentare) | entfernt; `<br>` = Umbruch, `<u>`/`<ins>` = Unterstreichung, `<s>`/`<del>` = durchgestrichen | `html` |
+| `###`+ | Überschrift Ebene 2 (wie bisher) | – |
+
+Schutzregeln (Mathe und Listen bleiben heil): `__text__` bleibt Unterstreichung. `*`/`_` gelten nur an Wortgrenzen (Öffner nicht nach Buchstabe/Ziffer und nicht vor Leerzeichen, Schließer umgekehrt), der Inhalt braucht einen Buchstaben (`**` auch eine Ziffer). Deshalb bleiben `2*3*4`, `a * b * c`, `x_1`, `a_i_j`, `my_var_name`, `- * Liste` und auch `Haus**tür**` (intraword, bewusst konservativer als CommonMark) stehen. In `$…$` und Code-Spans wird nichts erkannt. HTML nur mit bekannten Tag-Namen; `<b>` ohne Attribute braucht `</b>` in derselben Zeile und darf nicht zwischen Buchstaben stehen (`a<b>c` bleibt). Tabellen nur mit Trennzeile (`|x| = 3` bleibt Betrag). Escapes erhalten die Zeichen; neu maskierbar sind `[ ] \` | !`.
 
 ## 4. Mathe
 
@@ -172,6 +189,13 @@ Neue Exporte von `@gng/markup`: `parse(text, options?: ParseOptions)` (`timesSig
 - **```` ```rechnen ```` (§4.3):** `cells` enthalten **alle** sichtbaren Zeichen der Zeile inklusive Operatoren an ihrer Spalte (`op` ist nur Zusatzinformation); `*` wird `·`; die `ü`-Markierung wird `null`. Gemeinsamer Einzug aller Zeilen wird entfernt. Wörter im Block → Warnung `unknown`. `rechnen auto` nur für `+`/`−` mit ganzen oder Dezimalzahlen, sonst Warnung und normale Auswertung. Es wird nichts berechnet (REQ-MKP-013).
 - Gemessen: `parse()` 5.000 Zeichen Median 0,18 ms (Phase-1-Text) bzw. 0,62 ms (mathe-haltig) – Limit 5 ms.
 - Die Editor-Hervorhebung in `apps/web` (`math-regions.ts`) nutzt `findMathRegions` automatisch; das Zusammenspiel ist nicht gegengetestet.
+
+### 5.3 Umsetzungsstand Markdown-Aufräumer (2026-11-27, Branch `feature/document-layout`)
+- `packages/markup/src/markdown.ts` (Matcher, Zitat-/Tabellen-Erkennung), eingebunden in `parse.ts`. Neue AST-Typen `MarkdownConversion { kind: MarkdownConversionKind; span }` und `Document.conversions?` (von `parse()` immer gesetzt, sortiert nach `span.start`). Spans von Text-Inlines umfassen die Marker (wie bei `__…__`).
+- Zeilen, die durch das Aufräumen leer werden (z. B. nur `<div>`), fallen samt Umbruch weg; ein ganz leerer Absatz entsteht nicht.
+- Tabellen-Zellen werden durch drei Leerzeichen getrennt; die Engine setzt daraus **einen** Wortabstand (mehrere Leerzeichen werden nicht breiter). [U] ob das reicht, zeigt erst der Gerätetest.
+- Einschränkung: Innerhalb eines Zitats geht die Einrückung verloren (Listen-Fortsetzungszeilen im Zitat werden eigene Absätze). Referenz-Links `[a][1]`, Setext-Überschriften und HTML-Entities im Markdown werden nicht behandelt.
+- Tests: `packages/markup/test/markdown.test.ts` (Grenzfälle, Mathe-Korpus unverändert).
 
 ## 6. Fehlende Glyphen
 - **REQ-MKP-020 (MUSS, 1):** Vor dem Rendern ermittelt die Engine, welche Zeichen im Text keine Glyphe im Profil haben. Das Ergebnis geht als Warnung an die UI mit Liste, Positionen und Direktsprung zum Recorder.

@@ -1,5 +1,6 @@
 import {
   CreateExportBody,
+  DocumentLayout,
   type ExportWarning,
   IdParam,
   ProblemCode,
@@ -88,6 +89,7 @@ exportsRoutes.post(
       source: doc.source,
       pen: doc.pen,
       renderParams: profile.renderParams,
+      layout: DocumentLayout.parse(doc.layout ?? {}),
       pages: pageRows.map((p) => ({ format: p.format, background: p.background })),
     };
 

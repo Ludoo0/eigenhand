@@ -17,16 +17,41 @@ export interface FieldBox {
   text?: string;
 }
 
+/**
+ * Zeilenraster je Papiertyp (Schrift & Layout pro Dokument, Spec 05 §3a). Felder, die für den
+ * Papiertyp nicht gelten, werden ignoriert (siehe `layoutFieldApplies`). Fehlend = bisheriges Raster.
+ */
+export interface PaperRowOptions {
+  /**
+   * leer/gepunktet: x-Höhe aus dem Dokument (mm). Gepunktet: der Punkt-Schritt passt sich an
+   * (Standard 2 Punkte, bei großer Schrift mehr). Die x-Höhe selbst kommt aus `EngineParams.xHeightMm`.
+   */
+  xHeightMm?: number;
+  /** leer/gepunktet: Faktor auf den Standard-Zeilenabstand (0,7–3) */
+  lineSpacing?: number;
+  /** kariert: Kleinbuchstaben über 1 Kästchen (Standard, x-Höhe 0,6 · Kästchen) oder 2 Kästchen (x-Höhe = 1 Kästchen) */
+  karoCells?: 1 | 2;
+  /** kariert/liniert: jede (1) oder jede zweite (2) Schreibzeile */
+  lineStep?: 1 | 2;
+}
+
+/** Ziel „Papier“: Fließtext über Seiten gleichen Papiers. */
+export interface PaperTarget {
+  kind: "paper";
+  paper: PaperSpec;
+  size: PageSize;
+  /** Seitenränder in mm (fehlend = `defaultMarginsMm(size)`) */
+  marginsMm?: { top: number; right: number; bottom: number; left: number };
+  /** Zeilenraster (fehlend = Standard des Papiertyps) */
+  rows?: PaperRowOptions;
+  /** Zusätzlicher Abstand zwischen Blöcken in mm; auf Linien/Karo/Punkten auf das Raster gerundet */
+  paragraphMm?: number;
+  /** Einzug der ersten Zeile jedes Absatzes in mm (nicht Listen, Überschriften, Aufgaben) */
+  firstLineIndentMm?: number;
+}
+
 /** Ziel des Layouts: Papierseiten (Fließtext über Seiten) ODER Liste von Feld-Boxen. */
-export type LayoutTarget =
-  | {
-      kind: "paper";
-      paper: PaperSpec;
-      size: PageSize;
-      /** Seitenränder in mm */
-      marginsMm?: { top: number; right: number; bottom: number; left: number };
-    }
-  | { kind: "fields"; fields: FieldBox[]; pageSize: PageSize };
+export type LayoutTarget = PaperTarget | { kind: "fields"; fields: FieldBox[]; pageSize: PageSize };
 
 /** Variationsparameter (Spec 04 §4). `resolveParams` füllt fehlende Werte mit Defaults. */
 export interface EngineParams {
@@ -40,7 +65,14 @@ export interface EngineParams {
   lineDriftMm: number;
   elasticAmpMm: number;
   letterSpacingMm?: number;
+  /** Zusätzlicher Buchstabenabstand in mm auf `letterSpacingMm` bzw. den Standard 0,1 · x-Höhe (−1 bis 3) */
+  letterSpacingExtraMm?: number;
   wordSpacingMm?: { mean: number; sigma: number };
+  /**
+   * Faktor auf den Wortabstand (0,5–2,5), wirkt in `measure()` auf `wordSpacingMm` bzw. den
+   * Standard 1,1 · x-Höhe der Zeile (folgt also der tatsächlichen Schriftgröße).
+   */
+  wordSpacingScale?: number;
   fatigue: number;
   marginJitterMm: number;
   /** Ligaturen (Shaping) und Verbindungsstriche aktiv (Spec 04 §5); Druckschrift-Profile: aus */
@@ -92,7 +124,8 @@ export function resolveParams(partial: Partial<EngineParams> = {}): EngineParams
   const d = DEFAULT_ENGINE_PARAMS;
   const m = { ...d, ...partial };
   const out: EngineParams = {
-    slantDeg: clamp(m.slantDeg, -10, 10, d.slantDeg),
+    // ±45° wie DocumentLayout; Profil-Regler klemmt resolveLayoutOptions weiter auf ±10° (wie bisher)
+    slantDeg: clamp(m.slantDeg, -45, 45, d.slantDeg),
     scaleJitter: clamp(m.scaleJitter, 0, 0.1, d.scaleJitter),
     rotJitterDeg: clamp(m.rotJitterDeg, 0, 4, d.rotJitterDeg),
     shearJitterDeg: clamp(m.shearJitterDeg, 0, 5, d.shearJitterDeg),
@@ -120,6 +153,10 @@ export function resolveParams(partial: Partial<EngineParams> = {}): EngineParams
   };
   if (m.xHeightMm !== undefined) out.xHeightMm = clamp(m.xHeightMm, 2, 8, 3);
   if (m.letterSpacingMm !== undefined) out.letterSpacingMm = clamp(m.letterSpacingMm, -0.5, 1.5, 0);
+  if (m.letterSpacingExtraMm !== undefined)
+    out.letterSpacingExtraMm = clamp(m.letterSpacingExtraMm, -1, 3, 0);
+  if (m.wordSpacingScale !== undefined)
+    out.wordSpacingScale = clamp(m.wordSpacingScale, 0.5, 2.5, 1);
   if (m.wordSpacingMm !== undefined) {
     const mean = clamp(m.wordSpacingMm.mean, 1.5, 6, 3.2);
     out.wordSpacingMm = { mean, sigma: clamp(m.wordSpacingMm.sigma, 0, mean / 2, 0) };

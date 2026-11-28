@@ -2,8 +2,7 @@
  * Engine-Adapter des Editors: kapselt parse + layout (isomorph, im Browser) und die Demo-Bibliothek.
  * Reine Funktionen, DOM-frei und mit Bun testbar.
  */
-import type { RenderParams } from "@gng/api-contract";
-import type { EngineParams, ProfileMetrics } from "@gng/handwriting-engine";
+import type { DocumentLayout, RenderParams } from "@gng/api-contract";
 import * as engineModule from "@gng/handwriting-engine";
 import {
   createRng,
@@ -20,6 +19,7 @@ import {
   type Document as MarkupAst,
   parse,
 } from "@gng/markup";
+import { extractConversions, type MarkdownConversion } from "./markdown-hint.ts";
 
 export interface RenderInput {
   source: string;
@@ -28,6 +28,8 @@ export interface RenderInput {
   size: PageSize;
   seed: number;
   pen: { color: string; widthMm: number };
+  /** Schrift & Layout des Dokuments (überschreibt Profil-Werte) */
+  layout?: DocumentLayout;
   /** Stil-Regler des Profils; ohne Angabe gelten die Engine-Defaults (wie im Export, `renderInk`) */
   renderParams?: Pick<
     RenderParams,
@@ -35,40 +37,13 @@ export interface RenderInput {
   >;
 }
 
-/**
- * Gleiche Abbildung wie im Export (`buildEngineParams` in `apps/api/src/services/export-pipeline.ts`), damit
- * Vorschau und Datei übereinstimmen. Gemessene Profil-Metriken (`library.metrics.profile`, falls vorhanden)
- * dienen als Basis, die Stil-Regler des Profils haben Vorrang. Wortabstand-Regler: skaliert den gemessenen
- * bzw. den Standard-Abstand (1,1 · x-Höhe).
- */
-export function toEngineParams(
-  input: Pick<RenderInput, "library" | "pen" | "renderParams">,
-): Partial<EngineParams> {
-  const p = input.renderParams;
-  const profile = (input.library.metrics as { profile?: ProfileMetrics }).profile;
-  const measured = profile ? engineModule.profileMetricsToParams(profile) : {};
-  // Strichbreite: Der Stift „mittel“ (0,5 mm) steht für die gemessene Breite des Profils.
-  const penWidth =
-    profile && input.pen.widthMm === 0.5 ? profile.meanStrokeWidthMm : input.pen.widthMm;
-  const pen = { color: input.pen.color, widthMm: penWidth };
-  if (!p) return profile ? { ...measured, pen } : { pen: input.pen };
-  const xHeightMm = input.library.metrics.xHeightMm * p.sizeScale;
-  const out: Partial<EngineParams> = {
-    ...measured,
-    neatness: p.neatness,
-    slantDeg: p.slantDeg,
-    fatigue: p.fatigue,
-    xHeightMm,
-    pen,
-  };
-  if (p.spacingScale !== 1 || measured.wordSpacingMm) {
-    const base = measured.wordSpacingMm ?? { mean: 1.1 * xHeightMm, sigma: 0.2 * xHeightMm };
-    out.wordSpacingMm = { mean: base.mean * p.spacingScale, sigma: base.sigma * p.spacingScale };
-  }
-  return out;
-}
-
 export interface RenderOutput {
+  /** Vom Parser umgewandelte Markdown-Stellen (Hinweis unter dem Textfeld) */
+  conversions: MarkdownConversion[];
+  /** Gesetzte Layout-Felder, die auf diesem Papier nicht wirken (Engine: `ignored`), als `gruppe.schlüssel` */
+  ignoredFields: string[];
+  /** Felder, die die Engine anpassen musste (Ränder zu groß für die Seite) */
+  adjustedFields: string[];
   ink: InkDocument;
   /** Zeichen im Text ohne Glyphe in der Bibliothek (Reihenfolge des ersten Auftretens) */
   missing: string[];
@@ -170,11 +145,20 @@ export async function ensureMathSupport(source: string): Promise<void> {
 export function renderPreview(input: RenderInput): RenderOutput {
   const t0 = performance.now();
   const ast = parse(input.source);
+  // Dieselbe Misch-Funktion wie im Export (Engine-Default → Profil-Metriken → Profil-Stil → Dokument-Layout)
+  const resolved = engineModule.resolveLayoutOptions({
+    library: input.library,
+    profileStyle: input.renderParams ?? null,
+    documentLayout: input.layout ?? null,
+    paper: input.paper,
+    size: input.size,
+    pen: input.pen,
+  });
   const result = engineModule.layout(
     ast,
-    { kind: "paper", paper: input.paper, size: input.size },
+    resolved.target,
     input.library,
-    toEngineParams(input),
+    resolved.params,
     input.seed,
   );
   const renderMs = performance.now() - t0;
@@ -190,6 +174,9 @@ export function renderPreview(input: RenderInput): RenderOutput {
     if ([...ch].length === 1 && !missing.includes(ch)) missing.push(ch);
   }
   return {
+    conversions: extractConversions(ast),
+    ignoredFields: resolved.ignored,
+    adjustedFields: resolved.adjusted,
     ink,
     missing,
     texWarnings: [
