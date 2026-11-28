@@ -55,3 +55,40 @@ export const REAUTH_REQUIRED_ENDPOINTS = [
   `POST ${API_PREFIX}/admin/accounts/:id/deletion`,
   `POST ${API_PREFIX}/admin/users/:id/login-code`,
 ] as const;
+
+/**
+ * Upload-Grenzen für Arbeitsblätter (REQ-API-041, REQ-PAP-010/011). Quelle der Wahrheit für API, Worker
+ * und Web (Vorabprüfung im Browser). Der Typ wird serverseitig über Magic Bytes bestimmt, nie über Endung
+ * oder den vom Client gesendeten Content-Type.
+ */
+export const UPLOAD_LIMITS = {
+  pdf: {
+    maxBytes: 25 * 1024 * 1024,
+    maxPages: 20,
+    mime: ["application/pdf"],
+  },
+  image: {
+    maxBytes: 15 * 1024 * 1024,
+    /** Höchstens 40 Megapixel (Breite × Höhe nach EXIF-Drehung) */
+    maxPixels: 40_000_000,
+    /** Vom Server akzeptiert (HEIC wird abgelehnt, siehe heicBrands) */
+    mime: ["image/jpeg", "image/png", "image/webp"],
+    /** Browser wandelt HEIC/HEIF vor dem Upload in JPEG um; der Server lehnt diese ftyp-Marken mit 415 upload.heic_unsupported ab */
+    heicBrands: ["heic", "heix", "mif1", "hevc"],
+    /** MIME-Typen, die der Browser vor dem Konvertieren akzeptiert (accept-Attribut) */
+    clientMime: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
+  },
+  /** Fotos je Upload (ergeben ein mehrseitiges Arbeitsblatt, max. so viele Seiten wie ein PDF) */
+  maxImagesPerUpload: 20,
+  /** Gesamtgröße des Multipart-Bodys (20 Fotos zu je 15 MB wären zu viel für den Privatbetrieb) */
+  maxTotalBytes: 100 * 1024 * 1024,
+  /** Multipart-Formularfeld; bei Fotos mehrfach, in Lesereihenfolge */
+  formField: "file",
+} as const;
+
+/** Alle erlaubten MIME-Typen für den Arbeitsblatt-Upload. */
+export const WORKSHEET_UPLOAD_MIME_TYPES = [
+  ...UPLOAD_LIMITS.pdf.mime,
+  ...UPLOAD_LIMITS.image.mime,
+] as const;
+export type WorksheetUploadMime = (typeof WORKSHEET_UPLOAD_MIME_TYPES)[number];

@@ -41,7 +41,7 @@ export const securityHeaders = () =>
     crossOriginResourcePolicy: "same-origin",
     crossOriginOpenerPolicy: "same-origin",
     permissionsPolicy: {
-      camera: [],
+      camera: ["self"],
       microphone: [],
       geolocation: [],
       payment: [],

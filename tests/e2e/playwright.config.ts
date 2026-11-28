@@ -6,6 +6,9 @@ const PORT = 5180;
 // Eigener API-Port, damit eine evtl. laufende Dev-API (:3000, anderer APP_ORIGIN) nicht wiederverwendet wird.
 const API_PORT = 3100;
 const FLOW = process.env.E2E_FLOW === "1";
+// Eigener MinIO-Bucket für E2E-API und -Worker, damit keine Testobjekte im Dev-Bucket `gng` landen.
+// Angelegt wird er in global-setup.ts (mc mb --ignore-existing).
+const E2E_BUCKET = process.env.E2E_S3_BUCKET || "gng-e2e";
 
 // Master-Key (ADR-0017): E2E_DATA_MASTER_KEY > DATA_MASTER_KEY aus der Umgebung/.env (bestehende DEKs der
 // Entwicklungs-DB sind damit umhüllt) > fester Testwert (nur für Wegwerf-DBs sinnvoll, nie ein echter Schlüssel).
@@ -26,6 +29,7 @@ export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
   outputDir: "./results",
+  globalSetup: "./global-setup.ts",
   reporter: [["list"], ["html", { outputFolder: "./report", open: "never" }]],
   fullyParallel: false,
   // Flows teilen sich API, Datenbank und Mailpit: seriell (parallele Projekte ließen beforeAll sporadisch scheitern)
@@ -59,6 +63,7 @@ export default defineConfig({
             // Better Auth prüft den Origin: muss zum Web-Origin der E2E-Läufe passen
             env: {
               PORT: String(API_PORT),
+              S3_BUCKET: E2E_BUCKET,
               DATA_MASTER_KEY: MASTER_KEY,
               APP_ORIGIN: `https://localhost:${PORT}`,
               API_ORIGIN: `https://localhost:${PORT}`,
@@ -85,6 +90,7 @@ export default defineConfig({
             command: "bun --env-file=.env apps/worker/src/index.ts",
             env: {
               PORT: "0",
+              S3_BUCKET: E2E_BUCKET,
               DATA_MASTER_KEY: MASTER_KEY,
               // Erinnerungsmails (account.inactivity) an Mailpit auf dem Host
               SMTP_HOST: "localhost",

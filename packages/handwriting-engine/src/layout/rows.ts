@@ -285,15 +285,71 @@ export function paperCursor(rows: RowTemplate[], snapMm = 0): Cursor {
   };
 }
 
-/** Ergebnis der Feld-Geometrie; `null`, wenn das Feld zu klein ist. */
+// ---------------------------------------------------------------- Feld-Geometrie (Spec 04 §7.1)
+
+/** Kleinste x-Höhe in einem Feld (Spec 05 REQ-PAP-034); darunter läuft das Feld über. */
+export const MIN_FIELD_X_HEIGHT_MM = 2.2;
+/** Größte x-Höhe pro Feld-Override */
+const MAX_FIELD_X_HEIGHT_MM = 12;
+/** Einzeilige Felder: x-Höhe ≤ 40 % der Feldhöhe (Oberlänge ≈ 0,72 · Höhe bei asc 1,8) */
+const FIELD_HEIGHT_FILL = 0.4;
+/** Mehrzeilige Felder/Linienraster: x-Höhe ≤ 38 % des Zeilenabstands (wie bisher) */
+const FIELD_PITCH_FILL = 0.38;
+/** Raster unter 6 mm gilt als Karo: Schreibzeile über 2 Kästchen, x-Höhe ≤ 0,6 Kästchen (wie Papier) */
+const KARO_MAX_CELL_MM = 6;
+/** Toleranz für Grundlinien auf der Feldunterkante (Rundung der Rechtecke) */
+const EDGE_EPS_MM = 0.05;
+
+/**
+ * Abstand der Grundlinie über der Unterkante von `line`/`gap`-Feldern: die halbe Stiftbreite
+ * (0,1–0,4 mm). Die Strichmitte liegt auf der Grundlinie; so sitzt die Unterkante der Tinte auf der
+ * gedruckten Linie, statt sie zu überdecken – Unterlängen kreuzen die Linie wie bei echter Schrift.
+ * Liegt immer innerhalb der Toleranz ±0,5 mm (AK Spec 05).
+ */
+export function fieldBaselineLiftMm(p: EngineParams): number {
+  return Math.min(0.4, Math.max(0.1, p.pen.widthMm / 2));
+}
+
+/**
+ * Gewünschte x-Höhe eines Feldes vor der Begrenzung durch die Feldhöhe:
+ * Feld-Override (`FieldBox.xHeightMm`) → Dokument/Profil (`EngineParams.xHeightMm`, aus
+ * `resolveLayoutOptions`) → x-Höhe der Bibliothek (wie leeres Papier).
+ */
+export function fieldTargetXHeight(
+  field: FieldBox,
+  library: GlyphLibrary,
+  p: EngineParams,
+): number {
+  const o = field.xHeightMm;
+  if (typeof o === "number" && Number.isFinite(o))
+    return Math.min(MAX_FIELD_X_HEIGHT_MM, Math.max(MIN_FIELD_X_HEIGHT_MM, o));
+  if (p.xHeightMm !== undefined) return p.xHeightMm;
+  const lib = library.metrics.xHeightMm;
+  return Number.isFinite(lib) ? Math.min(8, Math.max(2, lib)) : 3;
+}
+
+/** Zeilenabstand für Felder ohne Raster bei x-Höhe `xh` (9 mm bei 3,42 mm wie bisher). */
+export const fieldNaturalPitch = (xh: number): number => xh / FIELD_PITCH_FILL;
+
+/**
+ * Schreibzeilen eines Feldes; `null`, wenn das Feld zu klein ist (x-Höhe < 2,2 mm).
+ * - `line`/`gap`: eine Zeile, Grundlinie = Unterkante − `fieldBaselineLiftMm`, x-Höhe ≤ 0,4 · Höhe.
+ * - mit `linePitchMm` (Raster, v. a. `grid_area`): Grundlinien auf den Rasterlinien ab der Oberkante
+ *   (Karo < 6 mm: jede zweite Linie), letzte Grundlinie darf auf der Unterkante liegen.
+ * - `box`/`free` ohne Raster: Zeilenabstand x-Höhe/0,38; passt nur eine Zeile, wird sie vertikal
+ *   zentriert und die x-Höhe ggf. auf 0,4 · Höhe verkleinert (Zellen, Einzelzeichen-Kästchen).
+ */
 export function fieldRows(field: FieldBox, library: GlyphLibrary, p: EngineParams): Row[] | null {
   const { x, y, w, h } = field.rect;
+  if (!(Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0)) return null;
   const { asc, desc } = metricsRatios(library);
   const pad = Math.min(1, w * 0.05);
   const left = x + pad;
   const right = x + w - pad;
+  if (right <= left) return null;
+  const t = fieldTargetXHeight(field, library, p);
   const rows: Omit<RowTemplate, "pitch" | "roomAbove" | "roomBelow">[] = [];
-  const mk = (baselineY: number, xHeight: number) =>
+  const mk = (baselineY: number, xHeight: number, grid: Grid | null = null) =>
     rows.push({
       baselineY,
       xHeight,
@@ -302,21 +358,44 @@ export function fieldRows(field: FieldBox, library: GlyphLibrary, p: EngineParam
       areaTop: y,
       areaBottom: y + h,
       driftMul: 0.5,
-      grid: null,
+      grid,
     });
-  let pitch = h;
+  const tooSmall = (xh: number) => xh < MIN_FIELD_X_HEIGHT_MM - 1e-9;
+  const lp =
+    typeof field.linePitchMm === "number" &&
+    Number.isFinite(field.linePitchMm) &&
+    field.linePitchMm > 0
+      ? field.linePitchMm
+      : null;
+  let pitch: number;
   if (field.kind === "line" || field.kind === "gap") {
-    let xh = Math.min(0.4 * h, 4);
-    if (p.xHeightMm !== undefined) xh = Math.min(xh, p.xHeightMm);
-    if (xh < 2.2 || right <= left) return null;
-    mk(y + h - 0.1 * h, xh);
+    const xh = Math.min(t, FIELD_HEIGHT_FILL * h);
+    if (tooSmall(xh)) return null;
+    pitch = h;
+    mk(y + h - fieldBaselineLiftMm(p), xh);
+  } else if (lp !== null) {
+    const karo = lp < KARO_MAX_CELL_MM;
+    pitch = karo ? 2 * lp : lp;
+    const xh = Math.min(t, karo ? 0.6 * lp : FIELD_PITCH_FILL * lp);
+    if (tooSmall(xh)) return null;
+    const grid: Grid | null = karo ? { cellMm: lp, originX: x, originY: y } : null;
+    const first = Math.max(pitch, Math.ceil((asc * xh) / lp - 1e-9) * lp);
+    for (let b = y + first; b <= y + h + EDGE_EPS_MM && rows.length < 400; b += pitch)
+      mk(b, xh, grid);
   } else {
-    pitch = field.linePitchMm && field.linePitchMm > 0 ? field.linePitchMm : 9;
-    let xh = Math.min(0.38 * pitch, 4);
-    if (p.xHeightMm !== undefined) xh = Math.min(xh, p.xHeightMm);
-    if (xh < 2.2 || right <= left) return null;
-    for (let b = y + Math.max(asc * xh, pitch * 0.7); b + desc * xh <= y + h + 1e-9; b += pitch)
-      mk(b, xh);
+    pitch = fieldNaturalPitch(t);
+    const first = Math.max(asc * t, 0.7 * pitch);
+    const n =
+      h + 1e-9 >= first + desc * t ? Math.floor((h + 1e-9 - first - desc * t) / pitch) + 1 : 0;
+    if (n >= 2) {
+      if (tooSmall(t)) return null;
+      for (let i = 0; i < n && i < 400; i++) mk(y + first + i * pitch, t);
+    } else {
+      const xh = Math.min(t, FIELD_HEIGHT_FILL * h);
+      if (tooSmall(xh)) return null;
+      pitch = h;
+      mk(Math.min(y + h, y + (h + (asc - desc) * xh) / 2), xh);
+    }
   }
   if (rows.length === 0) return null;
   return withRooms(rows, asc, desc, pitch).map((r) => ({ page: field.pageIndex, ...r }));

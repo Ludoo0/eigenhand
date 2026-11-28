@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe), Admin-Bereich und Schrift & Layout pro Dokument umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe), Admin-Bereich, Schrift & Layout pro Dokument und Frontend-Teil Phase 3 (Arbeitsblätter) umgesetzt · **Stand:** 2026-11-28 (§5.5 Arbeitsblatt-Modus neu: Ausfüllen / Felder anpassen) · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -151,20 +151,44 @@ Drei Schritte mit Fortschrittspunkten: (1) Was die App macht, mit einer kurzen A
 - Die Vorschau unterstützt Pinch-Zoom und Doppeltipp für 100 % bzw. Seitenbreite.
 
 ### 5.5 Arbeitsblatt-Modus
+Der Modus ist ums **Ausfüllen** gebaut, nicht ums Bearbeiten von Feldern. Ein Umschalter in der Kopfzeile trennt zwei Modi (Stand 2026-11-28, Wunsch des Inhabers nach dem iPad-Test).
 ```
-┌────────────────────────────────────────────────┬───────────────────┐
-│  Arbeitsblatt (Seite 1/2)                       │ Felder            │
-│  ┌──────────────────────────────────────────┐  │ ① Linie  „Paris“  │
-│  │ 1. Hauptstadt von Frankreich: [①______]  │  │ ② Kasten  (leer)  │
-│  │ 2. Rechne: 12 · 4 = [②]                   │  │ ③ Bereich „…“     │
-│  │ 3. Begründe: ┌────────────③──────────┐   │  │                   │
-│  │              └───────────────────────┘   │  │ [+ Feld zeichnen] │
-│  └──────────────────────────────────────────┘  │ [Vorschläge neu]  │
-└────────────────────────────────────────────────┴───────────────────┘
+Kopfzeile: [←] Titel  [↶][↷]  [Ausfüllen | Felder anpassen]  ✓ Gespeichert  [⋯]  [Exportieren]
+┌───────────────────────────────────────────────────────────────────────┐
+│ 3 von 12 Feldern ausgefüllt ▬▬▬▬░░░░  [Text für mehrere Felder einfügen] │
+│ ┌──────────────────────────────────────────┐                           │
+│ │ 1. Hauptstadt von Frankreich: [①_Paris__]│                           │
+│ │ 2. Rechne: 12 · 4 = [②]                   │                           │
+│ └──────────────────────────────────────────┘                           │
+├───────────────────────────────────────────────────────────────────────┤
+│ [‹ Vorheriges]  Feld 1 von 12 (Eine Zeile)  [Nächstes ›]      [Fertig] │
+│ Dein Text …                                                             │
+└───────────────────────────────────────────────────────────────────────┘
 ```
-- Nach dem Import erscheinen Feldvorschläge als halbtransparente Overlays mit Nummer. Tippen wählt ein Feld, dann folgen Text-Eingabe (Sheet von unten), Verschieben, Größe ändern über Eckgriffe und Löschen.
-- „+ Feld“: Rechteck aufziehen (Finger oder Pencil). Typen: Linie (eine Zeile), Kasten, Bereich (mehrzeilig).
-- Foto-Import: erst eine **4-Punkt-Entzerrung** mit Lupe an den Eckgriffen, dann die Felder.
+**„Ausfüllen“ (Standard)**
+- Felder sind dezent nummeriert, leere gestrichelt und hell, ausgefüllte zeigen die Live-Handschrift. Verschieben und Größe ändern gibt es hier bewusst nicht (kein Verrutschen).
+- **Ein Tipp auf ein Feld öffnet sofort die Texteingabe** (Sheet von unten, keine Zwischenleiste). Die Seite scrollt das Feld ins Bild und hebt es hervor. Das Textfeld hat Autofokus (iPad-Tastatur).
+- „‹ Vorheriges“ / „Nächstes ›“ gehen in Lesereihenfolge über alle Seiten, die Seite wechselt mit. In einzeiligen Feldern (Eine Zeile, Lücke im Text) springt **Enter** zum nächsten Feld (am letzten schließt es), in mehrzeiligen bleibt Enter ein Zeilenumbruch. „Fertig“ schließt das Sheet.
+- Fortschritt: „3 von 12 Feldern ausgefüllt“ mit Balken.
+- Überlauf (REQ-PAP-034): Das Feld ist auf der Seite rot, im Sheet steht „Der Text ist zu lang für dieses Feld“ mit „Kleiner schreiben (x mm)“ und „Feld größer machen“.
+- „Text für mehrere Felder einfügen“ (früher „Text verteilen“, REQ-PAP-032): Dialog mit Erklärung und Beispiel (`1: Paris`, `2: 48`) und einer Vorschau, welches Feld was bekommt.
+- Hinweis über dem Blatt beim ersten Besuch: „Tippe auf ein Feld und schreib los. Fehlt ein Feld? Dann geh zu Felder anpassen.“ Wegklicken wird in `localStorage` gemerkt.
+- **Exportieren** ist der Hauptknopf der Kopfzeile. Foto entzerren und Zusatzseiten liegen im „⋯“-Menü.
+
+**„Felder anpassen“**
+- Felder zeichnen („Feld zeichnen“, Rechteck mit Finger oder Pencil), antippen, verschieben, über Eckgriffe (44 px) skalieren, löschen. Snap (2 mm), Undo/Redo und Zoom wie bisher. Eine Leiste erklärt kurz, was hier geht.
+- Feldliste (rechts, im schmalen Layout unter dem Tab „Felder“) mit Reihenfolge per Auf/Ab, „Gelöschte Felder“ mit „Zurückholen“ und **„Felder neu erkennen“** (mit Rückfrage: Felder, die der Nutzer gezeichnet, verändert oder mit Text gefüllt hat, bleiben, alle anderen werden ersetzt).
+- Die **Feldart** steckt im „⋯“-Menü der Auswahlleiste: Eine Zeile (`line`), Lücke im Text (`gap`), Kasten (mehrzeilig) (`box`), Freie Fläche (`free`), Kästchenraster (`grid_area`). Wirkung: Zeile und Lücke schreiben genau eine Zeile, Kasten und Freie Fläche mehrzeilig (passt nur eine Zeile, steht sie mittig), Kästchenraster folgt dem erkannten Raster.
+- „Bestätigen“ gibt es nicht mehr. Für den Export zählen alle Felder außer den gelöschten. Wer ein erkanntes Feld ändert, setzt es intern auf `confirmed`, damit „Felder neu erkennen“ es behält. Niedrige Erkennungssicherheit (unter 0,5) zeigt nur ein gestrichelter Rahmen.
+
+**Leerzustände**
+- Analyse läuft: „Wir suchen die Schreibfelder auf deinem Blatt …“. Analyse fehlgeschlagen: Fehlertext, „Du kannst die Felder auch selbst einzeichnen“ und ein Knopf „Felder anpassen“.
+- Keine Felder erkannt (Analyse fertig): Der Editor öffnet gleich „Felder anpassen“ mit aktivem Zeichenmodus und dem Hinweis „Zieh mit Finger oder Stift ein Rechteck dort auf, wo du schreiben willst.“
+- Zusatzseite: Sie bleibt in dieser App leer (Felder gibt es nur auf Blattseiten), wird mit exportiert, und in GoodNotes schreibt man darauf weiter. Der Hinweis sagt das ehrlich.
+
+**Foto-Import und Entzerren**
+- Ein PDF oder genau ein Foto aus der Dateiauswahl startet den Upload sofort. Mehrere Dateien und Kamera-Fotos landen in einer Liste mit „Weitere Seite fotografieren“ bzw. „Weiteres Foto oder weitere Datei“ und „Weiter“. Fortschrittstexte zum Beispiel „Wir suchen die Schreibfelder auf deinem Blatt …“.
+- 4-Punkt-Entzerrung mit Lupe: „Zieh die vier Punkte auf die Ecken des Blatts.“ Bei mehreren Fotos steht „Seite 2 von 3“ groß darüber. Das Format steht auf **Automatisch**, A4 hoch/quer und Scan-Look („Macht den Hintergrund weiß wie ein Scan“) liegen unter „Weitere Optionen“. Hauptknopf „Passt so – weiter“, daneben der Link „Foto unverändert verwenden“ (im Editor: „Abbrechen“).
 
 ### 5.6 Export-Dialog
 - Format: **GoodNotes (empfohlen)** oder PDF. Dazu der Dateiname (Vorschlag: `<Dokumenttitel> – <Datum>`).
@@ -272,3 +296,21 @@ Geprüft mit Unit-Tests, Typecheck, Lint und `tests/e2e/admin-flow.spec.ts` (Chr
 - **Login:** „Code eingeben“ (auch per Link `/login?code=…` vorbefüllt); mit Einladungstoken wird die Adresse vorgegeben und der Token an die Magic-Link-Anfrage gehängt; ungültige Einladungen werden mit Hinweis verworfen. Nach dem Senden steht die neutrale Meldung („Falls ein Konto oder eine Einladung besteht …“).
 - **Annahmeseite** `/invitations/<token>` unterscheidet „eigenes Konto“ und „Mitglied“ (Rolle aus der Antwort). **Einwilligungen:** Mitglieder sehen und bestätigen ihre Rechtstexte selbst (`/consent` und Einstellungen), nicht mehr nur der Owner.
 - Stabile `data-testid`s: `page-admin`, `nav-admin`, `admin-tab-*`, `admin-invite-*`, `admin-user-*`, `admin-code-*`, `login-code-*`.
+
+## Umsetzungsstand Phase 3 (Frontend, Arbeitsblätter, 2026-11-28) und Abweichungen
+Umgesetzt (REQ-UX-008, REQ-PAP-011/012/021/030–034/041). Code unter `apps/web/src/features/worksheet/`, Route `/documents/:id/worksheet` (lazy, eigener Chunk ~75 kB). **Auf dem iPad nicht getestet** (Pencil, Kamera, HEIC, Pinch/Zwei-Finger-Snap).
+- **Import** (`NewWorksheetFlow`, Startseite „Neues Arbeitsblatt“): Datei (PDF/Bilder, mehrere) oder Kamera (`capture="environment"`), Vorprüfung gegen `UPLOAD_LIMITS`, HEIC → JPEG per `createImageBitmap` → Canvas → `toBlob(0,9)`, Upload mit Fortschritt (XHR), Analyse-Job-Polling, danach Entzerren (Fotos), Dokument anlegen, Arbeitsblatt-Modus öffnen. Fehlercodes 413/415/422 und `worksheet.in_use` mit deutschen Texten (`lib/problem-messages.ts`).
+- **Entzerren** (`RectifyEditor`): vier 44-px-Griffe, Lupe (3-fach, Canvas), Startwerte aus `pages[].suggestedCorners`, Ziel A4/A4 quer/auto, Scan-Look, `POST rectify` normiert 0–1, danach neue Analyse. Im Arbeitsblatt-Modus erneut über „Foto entzerren“ (nur bei `isPhoto`).
+- **Arbeitsblatt-Modus**: Seitenbild (`?w=` nach Breite × devicePixelRatio, auf 256 gerundet), SVG-Overlay in mm, Nummern, gestrichelt bei `confidence < 0,5` oder Status „Vorschlag“, Feldliste mit Reihenfolge per Auf/Ab-Knöpfen, Zeichnen/Verschieben/Eckgriffe (44 px)/Art ändern/Löschen/Bestätigen, Undo/Redo (100 Schritte), Snap 2 mm (Alt oder zweiter Finger schaltet ab), Zoom (Pinch, Knöpfe), Seitenwechsel, Zusatzseiten (liniert/kariert).
+- **Text je Feld**: Sheet von unten mit dem normalen Markup-Editor, Live-Vorschau der Handschrift im Overlay, Überlauf rot mit „Kleiner schreiben“ (`fitFieldXHeight`, ≥ 2,2 mm) und „Feld vergrößern“ (`estimateFieldSize`), „Text verteilen“ (`distributeFieldTexts` aus `@gng/markup`) mit Vorschau. Speichern über den Autosave (`fieldTexts`, `fieldOptions` als Ganzes).
+- **Export**: bestehender Dialog, neu mit Hinweisliste und „Zum Feld“ bei Warnungen mit `fieldId`.
+- **Abweichungen:** (1) „Löschen“ setzt `status = rejected` (umkehrbar, Liste „Gelöschte Felder“) statt `DELETE`, weil Undo sonst neue IDs erzeugen würde. (2) Reihenfolge nur per Knöpfen, kein Drag-and-drop. (3) „Vorschläge neu“ ruft `POST /worksheets/:id/analyze` auf, wartet auf den Job und lädt die Felder neu. (4) Überlauf: Meldung mit Zeichenzahl und rote Markierung der `fieldOverflows[].spans` im Text (Hervorhebungsschicht des Editors). (5) Dokumentliste: Abzeichen „Arbeitsblatt“ über `DocumentSummary.worksheetId`; das Öffnen leitet Arbeitsblatt-Dokumente immer in den Arbeitsblatt-Modus.
+- **data-testid** (E2E): Import `new-worksheet`, `new-worksheet-flow`, `ws-pick-file`, `ws-pick-camera`, `ws-input-file`, `ws-input-camera`, `ws-selected`, `ws-issues`, `ws-upload`, `ws-progress`, `ws-error`, `ws-error-back`, `ws-flow-close`; Entzerren `rectify-editor`, `rectify-image`, `rectify-corner-0..3`, `rectify-loupe`, `rectify-target-a4|a4_landscape|auto`, `rectify-scanlook`, `rectify-apply`, `rectify-skip`, `rectify-error`; Modus `worksheet-editor`, `ws-title`, `ws-undo`, `ws-redo`, `ws-export`, `ws-extra-page`, `ws-extra-ruled|squared`, `ws-save-status`, `ws-analyzing`, `ws-analysis-failed`, `ws-rectify-open`, `ws-page-prev|next|label`; Seite `ws-canvas-scroll`, `ws-page-image`, `ws-overlay`, `ws-field-<id>` (Attribute `data-selected`, `data-low-confidence`, `data-overflow`, `data-status`), `ws-handle-nw|ne|se|sw`, `ws-draw-surface`, `ws-draft`, `ws-ink`, `ws-zoom-in|out|reset`, `ws-snap-state`; Liste `ws-field-list`, `ws-fields`, `ws-row-<id>`, `ws-up-<id>`, `ws-down-<id>`, `ws-draw-toggle`, `ws-reload`, `ws-distribute`, `ws-confirm-all`, `ws-rejected`, `ws-restore-<id>`, `ws-selection-bar`, `ws-kind`, `ws-edit-text`, `ws-confirm`, `ws-delete`; Text `ws-text-sheet`, `ws-text-pane`, `ws-text-close`, `ws-overflow`, `ws-shrink`, `ws-enlarge`, `ws-xheight-badge`, `ws-xheight-reset`; Verteilen `ws-distribute-dialog`, `ws-distribute-input`, `ws-distribute-preview`, `ws-distribute-apply`; Export `export-warnings`, `export-warning-<fieldId>`, `export-warning-jump`; Liste `worksheet-list`, `worksheet-<id>`, `worksheet-delete-<id>`, `document-worksheet-badge-<id>`.
+- **Bundle (2026-11-28):** Editor, Recorder, Admin, Einstellungen, Profildetail und Arbeitsblatt-Modus sind lazy geladene Routen (Engine, Markup, Editor-Code nicht mehr im Start-Chunk). Haupt-Chunk 899 kB auf 665 kB. Seitenbilder: `?w=` nur 512/1024/2048 (Server-Stufen, ETag/304). Analysefehler (`analysisStatus=failed` + `analysisError`) und `worksheet.busy` werden deutsch angezeigt; das Dokument wird erst nach `analysisStatus=done` angelegt.
+
+### Überarbeitung Arbeitsblatt-UX (2026-11-28, nach dem iPad-Test)
+Neues Bedienkonzept siehe §5.5 (Ausfüllen / Felder anpassen). Abweichend vom Umsetzungsstand oben gilt jetzt:
+- Entfallen: „Bestätigen“, „Alle bestätigen“, Anzeige Vorschlag/Bestätigt/unsicher (`ws-confirm`, `ws-confirm-all`), „Vorschläge neu“ (heißt „Felder neu erkennen“, mit Rückfrage `ws-reload-dialog`), Art-Auswahl als Dropdown (`ws-kind`, jetzt Menü `ws-kind-menu` mit `ws-kind-<art>`), Knopf „Text“ der Auswahlleiste (`ws-edit-text`), Kopfzeilenknopf `ws-extra-page` (Zusatzseiten jetzt im Menü `ws-more`).
+- Neu (data-testid): `ws-mode`, `ws-mode-fill|edit`, `ws-more`, `ws-progress-count`, `ws-fill-bar`, `ws-first-hint`, `ws-first-hint-close`, `ws-hint-to-edit`, `ws-no-fields`, `ws-analysis-to-edit`, `ws-edit-bar`, `ws-edit-hint`, `ws-draw-hint`, `ws-text-title`, `ws-text-prev`, `ws-text-next`, `ws-text-progress`, `ws-reload-dialog`, `ws-reload-confirm`, `ws-reload-cancel`, `ws-distribute-example`, `ws-selected-title`, `rectify-step`, `rectify-options`. `ws-draw-toggle`, `ws-view-page|list` und `ws-field-list` gibt es nur im Modus „Felder anpassen“. `ws-text-close` heißt „Fertig“. `ws-upload` ist jetzt „Weiter“ in der Dateiliste (nur bei mehreren Dateien oder Kamera).
+- `ws-field-<id>` hat zusätzlich `data-filled`. Im Ausfüllen-Modus gibt es keine Griffe und keinen Drag.
+- Code: `fill-nav.ts` (Fortschritt, Nachbarfeld, gemerkter Hinweis), `field-kind.ts` (Namen der Feldarten, `isSingleLineKind`). Auf dem iPad mit Safari **ungetestet**: Autofokus und Tastatur (Enter-Weitersprung), Mitführen des Editors mit der sichtbaren Fläche bei offener Tastatur (`visualViewport`), Scrollen zum Feld.

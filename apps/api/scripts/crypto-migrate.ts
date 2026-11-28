@@ -138,8 +138,8 @@ export async function migrate(
     log(`glyph_variants: ${r.glyphVariants}`);
   }
 
-  // 4. MinIO-Objekte mit Handschrift: `exports/<account>/...` und `data-exports/<account>/...`
-  for (const prefix of ["exports/", "data-exports/"]) {
+  // 4. MinIO-Objekte: `exports/<account>/...`, `data-exports/<account>/...` und `worksheets/<account>/...`
+  for (const prefix of ["exports/", "data-exports/", "worksheets/"]) {
     const keys = await storage.list(prefix);
     for (const key of keys) {
       const accountId = key.split("/")[1] ?? "";

@@ -345,8 +345,9 @@ describe("Parser-Befunde (behoben)", () => {
 });
 
 // Gemessene Referenzwerte (Karo 5 mm, Seed 42, Demo-Bibliothek createDemoLibrary(1))
-// Neu festgelegt nach Parser-Kontextregeln (Klammer nach Ziffer, `2x`, Einheiten) im Folgeauftrag
-const EXPECTED_CORPUS_HASH = "f36cbed8";
+// Neu festgelegt nach Parser-Kontextregeln (Klammer nach Ziffer, `2x`, Einheiten) im Folgeauftrag.
+// ENGINE_VERSION 0.3.0: nur `provenance.engineVersion` geändert, Striche identisch (vorher f36cbed8/c7e5983).
+const EXPECTED_CORPUS_HASH = "3b5ddf1b";
 const EXPECTED_JOINED_STATS: { strokes: number; points: number }[] = [
   { strokes: 230, points: 9454 },
   { strokes: 363, points: 15216 },
@@ -355,4 +356,4 @@ const EXPECTED_JOINED_STATS: { strokes: number; points: number }[] = [
   { strokes: 155, points: 6182 },
   { strokes: 10, points: 385 },
 ];
-const EXPECTED_JOINED_HASH = "c7e5983";
+const EXPECTED_JOINED_HASH = "c7dfc90a";

@@ -1,7 +1,7 @@
 /**
  * Vertrag der Render-Engine (Spec 04 §1, §4, §7). Alles in mm, Ursprung oben links.
  */
-import type { PageSize, PaperSpec } from "@gng/ink-core";
+import type { PageBackground, PageSize, PaperSpec } from "@gng/ink-core";
 
 /** Eine Feld-Box auf einer Arbeitsblattseite (mm, Ursprung oben links der Seite). */
 export interface FieldBox {
@@ -15,6 +15,33 @@ export interface FieldBox {
   order: number;
   /** Text für dieses Feld (Quelle: documents.field_texts) */
   text?: string;
+  /**
+   * x-Höhe in mm nur für dieses Feld („kleiner schreiben“, `FieldOptions.xHeightMm` am Dokument).
+   * Ersetzt die geerbte x-Höhe (Dokument-Layout/Profil), wird auf [2,2; 12] geklemmt und weiter durch
+   * die Feldhöhe begrenzt (Spec 04 §7.1).
+   */
+  xHeightMm?: number;
+}
+
+/** Eine Seite eines Feld-Dokuments: Hintergrund (Arbeitsblattseite oder Zusatzpapier) und Format. */
+export interface FieldPage {
+  /** fehlend = leeres Papier */
+  background?: PageBackground;
+  /** fehlend = `FieldsTarget.pageSize` */
+  size?: PageSize;
+}
+
+/** Ziel „Felder“: Arbeitsblatt-Dokument, jedes Feld mit eigenem Text (Spec 04 §7.1). */
+export interface FieldsTarget {
+  kind: "fields";
+  fields: FieldBox[];
+  /** Format aller Seiten ohne eigenes `pages[i].size` */
+  pageSize: PageSize;
+  /**
+   * Seiten in Dokument-Reihenfolge (Arbeitsblattseiten und Zusatzseiten gemischt). Seitenanzahl =
+   * max(pages.length, höchster Feld-`pageIndex` + 1). Fehlend = alle Seiten leeres Papier (bisher).
+   */
+  pages?: FieldPage[];
 }
 
 /**
@@ -51,7 +78,7 @@ export interface PaperTarget {
 }
 
 /** Ziel des Layouts: Papierseiten (Fließtext über Seiten) ODER Liste von Feld-Boxen. */
-export type LayoutTarget = PaperTarget | { kind: "fields"; fields: FieldBox[]; pageSize: PageSize };
+export type LayoutTarget = PaperTarget | FieldsTarget;
 
 /** Variationsparameter (Spec 04 §4). `resolveParams` füllt fehlende Werte mit Defaults. */
 export interface EngineParams {
@@ -194,6 +221,35 @@ export interface LayoutResult {
   doc: import("@gng/ink-core").InkDocument;
   /** missing_glyph, word_too_long, overflow, unsupported_tex … mit Quell-Span */
   warnings: import("@gng/markup").Warning[];
-  /** Quellbereiche, die nicht mehr aufs Ziel passten (nur Feld-Targets) */
+  /**
+   * Quellbereiche, die nicht mehr aufs Ziel passten. Bei Feld-Targets beziehen sie sich auf den
+   * jeweiligen Feldtext – die Zuordnung steht in `fieldOverflows`.
+   */
   overflow: import("@gng/markup").SourceSpan[];
+  /** Überlauf je Feld (nur Feld-Targets, sonst leer), in Lesereihenfolge */
+  fieldOverflows: FieldLayoutOverflow[];
+  /** Ergebnis je gesetztem Feld (nur Feld-Targets mit Text, sonst leer), in Lesereihenfolge */
+  fields: FieldLayoutInfo[];
+}
+
+/** Überlauf eines Feldes (Spec 05 REQ-PAP-034); passt zu `FieldOverflow` in `@gng/api-contract`. */
+export interface FieldLayoutOverflow {
+  fieldId: string;
+  pageIndex: number;
+  /** nicht gesetzte Bereiche des Feldtexts */
+  spans: import("@gng/markup").SourceSpan[];
+  /** Anzahl nicht untergebrachter Zeichen (ohne Leerraum, mindestens 1) */
+  overflowChars: number;
+  /** true: Mit x-Höhe 2,2 mm (`MIN_FIELD_X_HEIGHT_MM`) passt der ganze Text ins Feld */
+  canShrink: boolean;
+}
+
+/** Wie ein Feld gesetzt wurde (z. B. für den Regler „kleiner schreiben“). */
+export interface FieldLayoutInfo {
+  fieldId: string;
+  pageIndex: number;
+  /** tatsächliche x-Höhe in mm; null = Feld zu klein (x-Höhe < 2,2 mm), alles Überlauf */
+  xHeightMm: number | null;
+  /** Anzahl Schreibzeilen im Feld (0 = zu klein) */
+  rows: number;
 }

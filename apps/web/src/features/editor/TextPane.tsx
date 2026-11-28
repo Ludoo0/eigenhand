@@ -10,6 +10,7 @@ import {
   highlightSegments,
   type MathRegionKind,
   withMarkdownRegions,
+  withOverflowRegions,
 } from "./math-regions.ts";
 
 const HELP: { syntax: string; text: string }[] = [
@@ -22,7 +23,8 @@ const HELP: { syntax: string; text: string }[] = [
   { syntax: "__unterstrichen__  ~~durchgestrichen~~", text: "Hervorheben" },
 ];
 
-const MARK_CLASS: Record<MathRegionKind | "markdown" | "colon", string> = {
+const MARK_CLASS: Record<MathRegionKind | "markdown" | "overflow" | "colon", string> = {
+  overflow: "bg-danger/30 underline decoration-danger decoration-wavy underline-offset-2",
   markdown: "bg-warning/30",
   auto: "bg-accent/15",
   latex: "bg-accent/25",
@@ -37,17 +39,23 @@ interface Props {
   footer: ReactNode;
   /** Vom Parser umgewandelte Markdown-Stellen (Hinweis + Hervorhebung) */
   markdown?: MarkdownConversion[];
+  /** Nicht untergebrachte Textbereiche (Arbeitsblatt-Feld), rot markiert */
+  overflow?: readonly { start: number; end: number }[];
 }
 
-export function TextPane({ value, onChange, footer, markdown = [] }: Props) {
+export function TextPane({ value, onChange, footer, markdown = [], overflow }: Props) {
   const [help, setHelp] = useState(false);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
 
   const regions = useMemo(() => findMathRegions(value), [value]);
   const segments = useMemo(
-    () => highlightSegments(value, withMarkdownRegions(regions, markdown)),
-    [value, regions, markdown],
+    () =>
+      highlightSegments(
+        value,
+        withOverflowRegions(withMarkdownRegions(regions, markdown), overflow ?? []),
+      ),
+    [value, regions, markdown, overflow],
   );
   const mdSummary = conversionSummary(markdown);
   const colonCount = useMemo(() => regions.reduce((n, r) => n + r.colons.length, 0), [regions]);
@@ -122,8 +130,9 @@ export function TextPane({ value, onChange, footer, markdown = [] }: Props) {
             s.kind ? (
               <mark
                 key={`${i}:${s.text.length}`}
-                data-math={s.kind === "markdown" ? undefined : s.kind}
+                data-math={s.kind === "markdown" || s.kind === "overflow" ? undefined : s.kind}
                 data-markdown={s.kind === "markdown" ? "" : undefined}
+                data-overflow={s.kind === "overflow" ? "" : undefined}
                 className={`rounded-sm text-transparent ${MARK_CLASS[s.kind]}`}
               >
                 {s.text}

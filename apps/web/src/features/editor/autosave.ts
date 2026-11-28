@@ -2,13 +2,16 @@
  * Autosave-Logik (REQ-RMP-017): Debounce, serialisierte Speicherung (nie parallel),
  * Revision-Nachführung und Konflikt-Behandlung. Rein, mit injizierbarer save-Funktion.
  */
-import type { DocumentLayout, PageFormat, PenSpec } from "@gng/api-contract";
+import type { DocumentLayout, FieldOptionsMap, PageFormat, PenSpec } from "@gng/api-contract";
 import type { PaperSpec } from "@gng/ink-core";
 
 export interface SavePatch {
   title?: string;
   source?: string;
   seed?: number;
+  /** Arbeitsblatt-Modus: Text je Feld-ID und Optionen je Feld, jeweils als Ganzes */
+  fieldTexts?: Record<string, string>;
+  fieldOptions?: FieldOptionsMap;
   pen?: PenSpec;
   paper?: PaperSpec;
   format?: PageFormat;

@@ -21,6 +21,7 @@ import { notFound, ProblemError, quotaExceeded } from "../errors.ts";
 import { iso, jsonBody, params, query } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
+import { getWorksheetOr404 } from "../services/worksheets.ts";
 import { DOCUMENT_QUOTA } from "./me.ts";
 import { getProfileOr404 } from "./profiles.ts";
 
@@ -66,6 +67,7 @@ async function documentOut(db: Db, accountId: string, d: DocRow) {
     title: d.title,
     source: d.source,
     fieldTexts: d.fieldTexts,
+    fieldOptions: d.fieldOptions,
     layout: DocumentLayout.parse(d.layout ?? {}),
     seed: d.seed,
     pen: d.pen,
@@ -88,15 +90,61 @@ export async function getDocumentOr404(db: Db, accountId: string, id: string) {
   return d;
 }
 
-/** Phase 1: nur Papierhintergründe; Arbeitsblätter folgen in Phase 2. */
-function toBackground(bg: CreateDocumentBackground): PageBackground {
-  if (bg.kind === "worksheet")
+type PageFormatRow = typeof pages.$inferSelect.format;
+
+/** Seitenformat aus Abmessungen (Label A4/A5 nach nächster Fläche, Maße bleiben exakt). */
+export function formatFromMm(widthMm: number, heightMm: number): PageFormatRow {
+  const area = widthMm * heightMm;
+  const a4 = PAGE_SIZES.A4.widthMm * PAGE_SIZES.A4.heightMm;
+  const a5 = PAGE_SIZES.A5.widthMm * PAGE_SIZES.A5.heightMm;
+  return {
+    size: Math.abs(area - a4) <= Math.abs(area - a5) ? "A4" : "A5",
+    orientation: widthMm > heightMm ? "landscape" : "portrait",
+    widthMm,
+    heightMm,
+  };
+}
+
+/**
+ * Hintergrund einer neuen Seite. Arbeitsblattseiten verlangen ein analysiertes Arbeitsblatt des Kontos
+ * (422 sonst); das Seitenformat kommt aus den Maßen der Quellseite.
+ */
+async function toBackground(
+  db: Db,
+  accountId: string,
+  bg: CreateDocumentBackground,
+): Promise<{ background: PageBackground; format?: PageFormatRow }> {
+  if (bg.kind === "paper") return { background: { kind: "paper", paper: bg.paper } };
+  const pageIndex = bg.pageIndex ?? 0;
+  const w = await getWorksheetOr404(db, accountId, bg.worksheetId);
+  const meta = worksheetPageMeta(w, pageIndex);
+  return {
+    background: { kind: "worksheet", worksheetId: w.id, pageIndex },
+    format: formatFromMm(meta.widthMm, meta.heightMm),
+  };
+}
+
+function assertWorksheetReady(w: Awaited<ReturnType<typeof getWorksheetOr404>>) {
+  if (w.analysisStatus !== "done")
     throw new ProblemError(
       422,
       ProblemCode.validationFailed,
-      "Arbeitsblatt-Hintergründe sind erst ab Phase 2 verfügbar.",
+      w.analysisStatus === "failed"
+        ? "Das Arbeitsblatt konnte nicht analysiert werden."
+        : "Das Arbeitsblatt wird noch analysiert.",
     );
-  return { kind: "paper", paper: bg.paper };
+}
+
+function worksheetPageMeta(w: Awaited<ReturnType<typeof getWorksheetOr404>>, pageIndex: number) {
+  assertWorksheetReady(w);
+  const meta = w.pagesMeta[pageIndex];
+  if (!meta)
+    throw new ProblemError(
+      422,
+      ProblemCode.validationFailed,
+      "Die Arbeitsblatt-Seite gibt es nicht.",
+    );
+  return meta;
 }
 
 /** Leeres/zurückgesetztes Layout wird immer als `{}` gespeichert (Spec 07). */
@@ -126,7 +174,11 @@ documentsRoutes.get("/documents", async (c) => {
   const rows = await db
     .select({
       d: documents,
-      pageCount: sql<number>`(select count(*)::int from ${pages} where ${pages.documentId} = ${documents.id})`,
+      // Spalten ausdrücklich qualifiziert: drizzle lässt Tabellennamen in Einzeltabellen-Selects weg
+      pageCount: sql<number>`(select count(*)::int from "pages" pg where pg."document_id" = "documents"."id")`,
+      worksheetId: sql<
+        string | null
+      >`(select p2."background"->>'worksheetId' from "pages" p2 where p2."document_id" = "documents"."id" and p2."background"->>'kind' = 'worksheet' order by p2."position" limit 1)`,
     })
     .from(documents)
     .where(
@@ -143,8 +195,9 @@ documentsRoutes.get("/documents", async (c) => {
   const items = rows.slice(0, q.limit);
   const last = items[items.length - 1];
   return c.json({
-    items: items.map(({ d, pageCount }) => ({
+    items: items.map(({ d, pageCount, worksheetId }) => ({
       id: d.id,
+      ...(worksheetId && { worksheetId }),
       profileId: d.profileId,
       title: d.title,
       pageCount,
@@ -161,7 +214,39 @@ documentsRoutes.post("/documents", async (c) => {
   const { db } = c.get("deps");
   const { accountId } = c.get("ctx");
   const profile = await getProfileOr404(db, accountId, body.profileId);
-  const background = toBackground(body.background);
+  // Seiten des neuen Dokuments: Papier = eine Seite; Arbeitsblatt = genau die Quellseiten (+ extraPages).
+  const specs: { background: PageBackground; format: PageFormatRow }[] = [];
+  if (body.background.kind === "paper")
+    specs.push({
+      background: { kind: "paper", paper: body.background.paper },
+      format: DEFAULT_FORMAT,
+    });
+  else {
+    const w = await getWorksheetOr404(db, accountId, body.background.worksheetId);
+    assertWorksheetReady(w);
+    const wanted =
+      body.background.pageIndex !== undefined
+        ? [body.background.pageIndex]
+        : w.pagesMeta.map((_, i) => i);
+    for (const i of wanted) {
+      const meta = worksheetPageMeta(w, i);
+      specs.push({
+        background: { kind: "worksheet", worksheetId: w.id, pageIndex: i },
+        format: formatFromMm(meta.widthMm, meta.heightMm),
+      });
+    }
+    const last = specs[specs.length - 1];
+    if (body.extraPages && last)
+      for (let i = 0; i < body.extraPages.count; i++)
+        specs.push({
+          background: { kind: "paper", paper: body.extraPages.paper },
+          format: last.format,
+        });
+  }
+  if (specs.length === 0)
+    throw new ProblemError(422, ProblemCode.validationFailed, "Das Arbeitsblatt hat keine Seiten.");
+  if (specs.length > MAX_PAGES)
+    throw new ProblemError(422, ProblemCode.quotaExceeded, "Höchstens 200 Seiten je Dokument.");
   const [{ n } = { n: 0 }] = await db
     .select({ n: count() })
     .from(documents)
@@ -183,14 +268,16 @@ documentsRoutes.post("/documents", async (c) => {
         libraryId: profile.activeLibraryId,
       })
       .returning();
-    await tx.insert(pages).values({
-      id: newId(),
-      documentId: id,
-      accountId,
-      position: 0,
-      format: DEFAULT_FORMAT,
-      background,
-    });
+    await tx.insert(pages).values(
+      specs.map((sp, position) => ({
+        id: newId(),
+        documentId: id,
+        accountId,
+        position,
+        format: sp.format,
+        background: sp.background,
+      })),
+    );
     return d;
   });
   if (!doc) throw new Error("insert failed");
@@ -216,6 +303,7 @@ documentsRoutes.patch("/documents/:id", async (c) => {
       ...(body.title !== undefined && { title: body.title }),
       ...(body.source !== undefined && { source: body.source }),
       ...(body.fieldTexts !== undefined && { fieldTexts: body.fieldTexts }),
+      ...(body.fieldOptions !== undefined && { fieldOptions: body.fieldOptions }),
       ...(body.seed !== undefined && { seed: body.seed }),
       ...(body.pen !== undefined && { pen: body.pen }),
       ...(body.layout !== undefined && { layout: storedLayout(body.layout) }),
@@ -244,7 +332,15 @@ documentsRoutes.patch("/documents/:id", async (c) => {
           background: sql`case when ${pages.background}->>'kind' = 'paper' then ${JSON.stringify({ kind: "paper", paper })}::jsonb else ${pages.background} end`,
         }),
       })
-      .where(inAccount(pages, accountId, eq(pages.documentId, id)));
+      .where(
+        inAccount(
+          pages,
+          accountId,
+          eq(pages.documentId, id),
+          // Das Format der Arbeitsblattseiten kommt vom Blatt und bleibt unverändert.
+          format !== undefined ? sql`${pages.background}->>'kind' = 'paper'` : undefined,
+        ),
+      );
   }
   return c.json(await documentOut(db, accountId, row));
 });
@@ -284,6 +380,7 @@ documentsRoutes.post("/documents/:id/duplicate", async (c) => {
         title: `${src.title} (Kopie)`.slice(0, 120),
         source: src.source,
         fieldTexts: src.fieldTexts,
+        fieldOptions: src.fieldOptions,
         seed: src.seed,
         pen: src.pen,
         layout: src.layout,
@@ -344,13 +441,13 @@ documentsRoutes.post("/documents/:id/pages", async (c) => {
   const { db } = c.get("deps");
   const { accountId } = c.get("ctx");
   await getDocumentOr404(db, accountId, id);
-  const background = toBackground(body.background);
+  const { background, format: bgFormat } = await toBackground(db, accountId, body.background);
   const existing = await pagesOf(db, accountId, id);
   if (existing.length >= MAX_PAGES)
     throw new ProblemError(422, ProblemCode.quotaExceeded, "Höchstens 200 Seiten je Dokument.");
   const at = Math.min(body.position ?? existing.length, existing.length);
   const pageId = newId();
-  const format = body.format ?? existing[0]?.format ?? DEFAULT_FORMAT;
+  const format = body.format ?? bgFormat ?? existing[existing.length - 1]?.format ?? DEFAULT_FORMAT;
   const row = await db.transaction(async (tx) => {
     // Neue Seite zunächst ans Ende, danach in die Zielposition sortieren.
     const [p] = await tx

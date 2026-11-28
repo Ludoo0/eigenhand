@@ -437,7 +437,8 @@ describe("Feld-Targets", () => {
       expect(p.x).toBeLessThan(141);
     }
     expect(
-      events.filter((e) => e.page === 0).every((e) => Math.abs(e.rowBaselineY - 47.2) < 1e-9),
+      // Grundlinie = Unterkante (48) − halbe Stiftbreite (0,25), Spec 04 §7.1
+      events.filter((e) => e.page === 0).every((e) => Math.abs(e.rowBaselineY - 47.75) < 1e-9),
     ).toBe(true);
     expect(overflow.length).toBe(2);
     expect(warnings.filter((w) => w.code === "overflow").length).toBe(2);
@@ -457,5 +458,6 @@ test("200-Seiten-Grenze: Rest als overflow", () => {
 test("Snapshot: Hash für festen Text, Seed 42, Demo-Bibliothek", () => {
   const { doc } = layout(parse(SAMPLE), squared, createDemoLibrary(1), {}, 42);
   const hash = hashString(JSON.stringify(doc)).toString(16).padStart(8, "0");
-  expect(hash).toMatchInlineSnapshot(`"50faf0ed"`);
+  // ENGINE_VERSION 0.3.0: nur provenance.engineVersion geändert (Striche identisch, vorher 50faf0ed)
+  expect(hash).toMatchInlineSnapshot(`"1284b37c"`);
 });

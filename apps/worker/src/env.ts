@@ -28,6 +28,12 @@ const Env = z.object({
   APP_ORIGIN: z.string().default("http://localhost:5173"),
   /** Kill-Switch (REQ-EXP-051): false erzwingt den PDF-Fallback. */
   GOODNOTES_EXPORT_ENABLED: bool(true),
+  /** Allow-List der Queues dieses Prozesses (kommagetrennt, Gruppen wie `worksheet` erlaubt); leer = alle. */
+  WORKER_QUEUES: z.string().default(""),
+  /** Queues, die dieser Prozess nicht bearbeitet (z. B. der normale Worker ohne `worksheet`). */
+  WORKER_QUEUES_EXCLUDE: z.string().default(""),
+  /** Parallele Arbeitsblatt-Jobs je Prozess (ADR-0018: 1–2). */
+  WORKSHEET_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
 });
 export type WorkerEnv = z.infer<typeof Env>;
 export const parseEnv = (source: Record<string, string | undefined>): WorkerEnv =>

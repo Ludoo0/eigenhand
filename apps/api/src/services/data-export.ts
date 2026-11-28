@@ -1,11 +1,12 @@
 /** Datenexport (Spec 09 REQ-ACC-040): ZIP mit allen Daten eines Kontos. Alles strikt über `inAccount`. */
 import { and, asc, eq, gte } from "drizzle-orm";
-import { aad, type DataCrypto, readStrokes } from "../crypto/index.ts";
+import { aad, type DataCrypto, openObject, readStrokes } from "../crypto/index.ts";
 import { type Db, schema } from "../db/index.ts";
 import { inAccount } from "../scope.ts";
 import type { Storage } from "../storage.ts";
 import { strokesToInkml } from "./inkml.ts";
 import { loadLibrary } from "./library.ts";
+import { worksheetPrefix } from "./worksheets.ts";
 import { createZip, type ZipEntry } from "./zip.ts";
 
 const {
@@ -40,7 +41,7 @@ profiles/<id>/samples/<session>.json  Handschriftproben (Zellen mit Strichen, Ko
 profiles/<id>/samples/<session>.inkml Dieselben Proben im W3C-Format InkML
 profiles/<id>/libraries/<id>.json     Glyphenbibliothek (Striche der Buchstaben)
 documents/<id>.json                   Dokumente (Titel, Text, Stift, Seiten)
-worksheets/<id>/original.<ext>        Hochgeladene Arbeitsblaetter (Originaldatei)
+worksheets/<id>/original.<ext>        Hochgeladene Arbeitsblaetter (Originaldatei, bei Fotos original-<n>.<ext>)
 worksheets/<id>/worksheet.json        Metadaten der Arbeitsblaetter
 
 Formate
@@ -174,6 +175,7 @@ export async function buildDataExportZip(
         title: d.title,
         source: d.source,
         fieldTexts: d.fieldTexts,
+        fieldOptions: d.fieldOptions,
         pen: d.pen,
         seed: d.seed,
         revision: d.revision,
@@ -204,11 +206,24 @@ export async function buildDataExportZip(
         })),
       }),
     );
+    // Originale (Quarantaene-Ablage, verschluesselt) entschluesselt ins ZIP; bei Fotos eine Datei je Seite.
     try {
-      add(
-        `worksheets/${w.id}/original.${ext(w.originalName, w.mime)}`,
-        await storage.get(storageKey),
+      const keys = (await storage.list(`${worksheetPrefix(accountId, w.id)}quarantine/`)).sort(
+        (a, b) =>
+          (Number.parseInt(a.split("/").pop() ?? "0", 10) || 0) -
+          (Number.parseInt(b.split("/").pop() ?? "0", 10) || 0),
       );
+      if (keys.length === 0) keys.push(storageKey);
+      for (const [i, key] of keys.entries()) {
+        const bytes = await openObject(dataCrypto, accountId, key, await storage.get(key));
+        const e = key.split(".").pop() || ext(w.originalName, w.mime);
+        add(
+          keys.length === 1
+            ? `worksheets/${w.id}/original.${ext(w.originalName, w.mime)}`
+            : `worksheets/${w.id}/original-${i + 1}.${e}`,
+          bytes,
+        );
+      }
     } catch {
       // Original nicht (mehr) vorhanden: Export trotzdem fortsetzen
     }

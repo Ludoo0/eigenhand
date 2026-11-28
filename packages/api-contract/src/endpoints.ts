@@ -75,12 +75,14 @@ import {
   Field,
   FieldList,
   FieldParams,
+  ListWorksheetsQuery,
   PageImageParams,
   PageImageQuery,
   PatchFieldBody,
   RectifyBody,
   UploadWorksheetResponse,
   Worksheet,
+  WorksheetSummary,
 } from "./worksheets.ts";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -784,9 +786,20 @@ export const endpoints = [
 
   // 3.5 Arbeitsblätter (Phase 3)
   {
+    method: "GET",
+    path: v1("/worksheets"),
+    summary: "Eigene Arbeitsblätter (Auswahl beim Anlegen eines Dokuments)",
+    auth: "member",
+    phase: 3,
+    status: 200,
+    query: ListWorksheetsQuery,
+    response: paginated(WorksheetSummary),
+  },
+  {
     method: "POST",
     path: v1("/worksheets"),
-    summary: "Upload (multipart), Ergebnis ist ein Analyse-Job",
+    summary:
+      "Upload (multipart, Feld `file`: ein PDF oder bis zu 20 Fotos), Ergebnis ist ein Analyse-Job. 413 upload.too_large, 415 upload.unsupported_type, 422 upload.too_many_pages/too_many_files/too_many_pixels/unreadable (UPLOAD_LIMITS)",
     auth: "member",
     phase: 3,
     status: 202,
@@ -817,12 +830,24 @@ export const endpoints = [
   {
     method: "POST",
     path: v1("/worksheets/:id/rectify"),
-    summary: "Foto entzerren (Job)",
+    summary:
+      "Foto entzerren (4 Ecken normiert 0–1, Job; danach erneute Analyse). 422 worksheet.not_photo bei PDF",
     auth: "member",
     phase: 3,
     status: 202,
     params: IdParam,
     body: RectifyBody,
+    response: AcceptedJob,
+  },
+  {
+    method: "POST",
+    path: v1("/worksheets/:id/analyze"),
+    summary:
+      "Felderkennung erneut starten (Job worksheet.analyze); manuelle und bestätigte Felder bleiben erhalten",
+    auth: "member",
+    phase: 3,
+    status: 202,
+    params: IdParam,
     response: AcceptedJob,
   },
   {
@@ -870,7 +895,7 @@ export const endpoints = [
   {
     method: "DELETE",
     path: v1("/worksheets/:id"),
-    summary: "Arbeitsblatt löschen",
+    summary: "Arbeitsblatt löschen (409 worksheet.in_use, solange Dokumente es verwenden)",
     auth: "member",
     phase: 3,
     status: 204,

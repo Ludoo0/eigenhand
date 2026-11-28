@@ -1,19 +1,18 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from "@tanstack/react-router";
 import { Shell } from "@/components/shell/Shell";
-import { AdminPage } from "@/routes/admin";
 import { AuthCallbackPage } from "@/routes/auth-callback";
 import { ConsentPage } from "@/routes/consent";
-import { DocumentEditorPage } from "@/routes/document-editor";
-import { DocumentWorksheetPage } from "@/routes/document-worksheet";
 import { HomePage } from "@/routes/home";
 import { InvitationAcceptPage } from "@/routes/invitation-accept";
 import { LoginPage } from "@/routes/login";
 import { OnboardingPage } from "@/routes/onboarding";
 import { PrivacyPage } from "@/routes/privacy";
-import { ProfileDetailPage } from "@/routes/profile-detail";
-import { ProfileRecordPage } from "@/routes/profile-record";
 import { ProfilesPage } from "@/routes/profiles";
-import { SettingsPage } from "@/routes/settings";
 
 export interface RecordSearch {
   chars?: string;
@@ -33,11 +32,15 @@ const routeTree = rootRoute.addChildren([
   page("/onboarding", OnboardingPage),
   page("/", HomePage),
   page("/profiles", ProfilesPage),
-  page("/profiles/$id", ProfileDetailPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/profiles/$id",
+    component: lazyRouteComponent(() => import("@/routes/profile-detail"), "ProfileDetailPage"),
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/profiles/$id/record",
-    component: ProfileRecordPage,
+    component: lazyRouteComponent(() => import("@/routes/profile-record"), "ProfileRecordPage"),
     /** chars: Zeichen, die zuerst geschrieben werden sollen (Direktsprung aus dem Editor, REQ-UX-006). set: Vorlagen-Key. */
     validateSearch: (s: Record<string, unknown>): RecordSearch => ({
       ...(typeof s.chars === "string" ? { chars: s.chars } : {}),
@@ -45,10 +48,30 @@ const routeTree = rootRoute.addChildren([
       ...(typeof s.back === "string" ? { back: s.back } : {}),
     }),
   }),
-  page("/documents/$id", DocumentEditorPage),
-  page("/documents/$id/worksheet", DocumentWorksheetPage),
-  page("/settings", SettingsPage),
-  page("/admin", AdminPage),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/documents/$id",
+    component: lazyRouteComponent(() => import("@/routes/document-editor"), "DocumentEditorPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/documents/$id/worksheet",
+    // Arbeitsblatt-Modus lazy: hält den Haupt-Chunk klein
+    component: lazyRouteComponent(
+      () => import("@/routes/document-worksheet"),
+      "DocumentWorksheetPage",
+    ),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/settings",
+    component: lazyRouteComponent(() => import("@/routes/settings"), "SettingsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin",
+    component: lazyRouteComponent(() => import("@/routes/admin"), "AdminPage"),
+  }),
   page("/consent", ConsentPage),
   page("/privacy", PrivacyPage),
   page("/invitations/$token", InvitationAcceptPage),

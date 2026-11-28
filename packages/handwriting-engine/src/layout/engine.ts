@@ -52,8 +52,8 @@ export class LayoutContext {
   /** Länge des Quelltexts, auf den sich die Spans gerade beziehen */
   sourceLen = 0;
   source = "";
-  /** Präfix für Warnungstexte (Feld-Targets) */
-  warnPrefix = "";
+  /** Feld, das gerade gesetzt wird (Feld-Targets): Warnungen tragen `fieldId`/`pageIndex` */
+  field: { id: string; pageIndex: number } | null = null;
   /** true, sobald kein Platz mehr ist (Rest = overflow) */
   stopped = false;
   /** nominelle x-Höhe (für Einzüge hinter Listen-/Aufgaben-Labels) */
@@ -75,8 +75,12 @@ export class LayoutContext {
   }
 
   warn(code: Warning["code"], message: string, span?: SourceSpan): void {
-    const w: Warning = { code, message: this.warnPrefix + message };
+    const w: Warning = { code, message };
     if (span) w.span = span;
+    if (this.field) {
+      w.fieldId = this.field.id;
+      w.pageIndex = this.field.pageIndex;
+    }
     this.warnings.push(w);
   }
 
@@ -110,7 +114,13 @@ export class LayoutContext {
     this.stopped = true;
     const span = { start: Math.min(start, this.sourceLen), end: this.sourceLen };
     this.overflow.push(span);
-    this.warn("overflow", "Text passt nicht mehr auf die verfügbaren Seiten/Felder", span);
+    this.warn(
+      "overflow",
+      this.field
+        ? "Text passt nicht ins Feld"
+        : "Text passt nicht mehr auf die verfügbaren Seiten/Felder",
+      span,
+    );
   }
 
   push(page: number, s: OutStroke): void {

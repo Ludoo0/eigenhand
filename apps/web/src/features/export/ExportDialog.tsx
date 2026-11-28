@@ -32,13 +32,15 @@ interface Props {
   title: string;
   /** Autosave vor dem Export abschließen */
   flush: () => Promise<void>;
+  /** Arbeitsblatt-Modus: Sprung zum Feld einer Warnung (`fieldId`) */
+  onJumpToField?: (fieldId: string) => void;
 }
 
 type Phase = "idle" | "running" | "ready" | "failed";
 
 const POLL_MS = 1000;
 
-export function ExportDialog({ open, onOpenChange, docId, title, flush }: Props) {
+export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpToField }: Props) {
   const [format, setFormat] = useState<ExportFormat>("goodnotes");
   const [filename, setFilename] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -256,6 +258,44 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush }: Props)
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
               {error}
             </p>
+          )}
+
+          {phase === "ready" && exp && exp.warnings.length > 0 && (
+            <div
+              data-testid="export-warnings"
+              className="rounded-md border border-warning bg-warning/10 px-3 py-2"
+            >
+              <p className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="size-5 shrink-0 text-warning" aria-hidden="true" />
+                Hinweise zum Export
+              </p>
+              <ul className="mt-1 grid gap-1 text-small">
+                {exp.warnings.map((w, i) => (
+                  <li
+                    key={i}
+                    data-testid={w.fieldId ? `export-warning-${w.fieldId}` : "export-warning"}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span>
+                      {w.pageIndex !== null && w.pageIndex !== undefined
+                        ? `Seite ${w.pageIndex + 1}: `
+                        : ""}
+                      {w.message}
+                    </span>
+                    {w.fieldId && onJumpToField && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        data-testid="export-warning-jump"
+                        onClick={() => onJumpToField(w.fieldId as string)}
+                      >
+                        Zum Feld
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           {phase === "ready" && fb.isFallback && (

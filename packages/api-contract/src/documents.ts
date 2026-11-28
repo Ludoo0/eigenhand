@@ -2,22 +2,46 @@ import { PageBackground, PaperSpec } from "@gng/ink-core";
 import { z } from "zod";
 import { DEFAULT_PEN, IsoDateTime, PageFormat, PenSpec, Uuid } from "./common.ts";
 import { DocumentLayout, emptyDocumentLayout } from "./layout.ts";
+import { FieldOptionsMap } from "./worksheets.ts";
 
 /** Hintergrund beim Anlegen: Papier oder Arbeitsblatt (Seitenindex ergibt sich aus der Reihenfolge). */
 export const CreateDocumentBackground = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("paper"), paper: PaperSpec }),
-  z.object({ kind: z.literal("worksheet"), worksheetId: Uuid }),
+  z.object({
+    kind: z.literal("worksheet"),
+    worksheetId: Uuid,
+    /** Beim Anlegen weggelassen: alle Seiten des Arbeitsblatts; bei `POST /documents/:id/pages` Pflicht */
+    pageIndex: z.number().int().nonnegative().optional(),
+  }),
 ]);
 export type CreateDocumentBackground = z.infer<typeof CreateDocumentBackground>;
 
-export const CreateDocumentBody = z.object({
-  profileId: Uuid,
-  title: z.string().trim().max(120).default(""),
-  background: CreateDocumentBackground,
-  pen: PenSpec.default(DEFAULT_PEN),
-  /** Schrift & Layout pro Dokument (Standard: leer = Profilwerte) */
-  layout: DocumentLayout.default(emptyDocumentLayout),
+/**
+ * Zusatzseiten hinter einem Arbeitsblatt (REQ-PAP-041): `count` leere Seiten mit dem Papier `paper`
+ * (liniert oder kariert) im Format der letzten Arbeitsblattseite. Später lassen sich weitere Seiten über
+ * `POST /documents/:id/pages` anhängen.
+ */
+export const WorksheetExtraPages = z.object({
+  count: z.number().int().min(1).max(10),
+  paper: PaperSpec,
 });
+export type WorksheetExtraPages = z.infer<typeof WorksheetExtraPages>;
+
+export const CreateDocumentBody = z
+  .object({
+    profileId: Uuid,
+    title: z.string().trim().max(120).default(""),
+    background: CreateDocumentBackground,
+    /** Nur mit `background.kind = "worksheet"` */
+    extraPages: WorksheetExtraPages.optional(),
+    pen: PenSpec.default(DEFAULT_PEN),
+    /** Schrift & Layout pro Dokument (Standard: leer = Profilwerte) */
+    layout: DocumentLayout.default(emptyDocumentLayout),
+  })
+  .refine((b) => b.extraPages === undefined || b.background.kind === "worksheet", {
+    path: ["extraPages"],
+    message: "extraPages gibt es nur bei Arbeitsblatt-Dokumenten",
+  });
 export type CreateDocumentBody = z.infer<typeof CreateDocumentBody>;
 
 /** Optimistic Locking über revision (REQ-API-032). */
@@ -26,7 +50,13 @@ export const PatchDocumentBody = z.object({
   title: z.string().trim().max(120).optional(),
   /** Markup-Quelltext, siehe Spec 03 */
   source: z.string().max(50_000).optional(),
+  /** Arbeitsblatt-Modus: Text je Feld-ID. Ersetzt die gespeicherte Map als Ganzes (wie `source`). */
   fieldTexts: z.record(Uuid, z.string().max(5_000)).optional(),
+  /**
+   * Optionen je Feld („kleiner schreiben“), Schlüssel = Feld-ID. Ersetzt die gespeicherte Map als Ganzes.
+   * Speicherung: neue Spalte `documents.field_options jsonb not null default '{}'` (additive Migration).
+   */
+  fieldOptions: FieldOptionsMap.optional(),
   seed: z
     .number()
     .int()
@@ -60,6 +90,8 @@ export const DocumentSummary = z.object({
   title: z.string(),
   pageCount: z.number().int().nonnegative(),
   revision: z.number().int().nonnegative(),
+  /** Gesetzt bei Arbeitsblatt-Dokumenten (Abzeichen in der Liste) */
+  worksheetId: Uuid.optional(),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -71,6 +103,7 @@ export const Document = z.object({
   title: z.string(),
   source: z.string(),
   fieldTexts: z.record(Uuid, z.string()),
+  fieldOptions: FieldOptionsMap.optional(),
   seed: z.number().int(),
   pen: PenSpec,
   /** Schrift & Layout pro Dokument; `{}` bei Altdokumenten */
@@ -94,12 +127,17 @@ export const ListDocumentsQuery = z.object({
 });
 export type ListDocumentsQuery = z.infer<typeof ListDocumentsQuery>;
 
-export const AddPageBody = z.object({
-  background: CreateDocumentBackground,
-  format: PageFormat.optional(),
-  /** Einfügeposition, Standard: am Ende */
-  position: z.number().int().nonnegative().optional(),
-});
+export const AddPageBody = z
+  .object({
+    background: CreateDocumentBackground,
+    format: PageFormat.optional(),
+    /** Einfügeposition, Standard: am Ende */
+    position: z.number().int().nonnegative().optional(),
+  })
+  .refine((b) => b.background.kind !== "worksheet" || b.background.pageIndex !== undefined, {
+    path: ["background", "pageIndex"],
+    message: "pageIndex ist für Arbeitsblattseiten Pflicht",
+  });
 export type AddPageBody = z.infer<typeof AddPageBody>;
 
 export const PatchPageBody = z.object({

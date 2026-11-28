@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (Verschlüsselung der Striche, Inaktivität) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter, Migration 0006) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -160,6 +160,7 @@ Indizes: `(glyph_id) WHERE enabled`, `(account_id)`.
 | title | text | |
 | source | text | Markup-Quelltext (Spec 03) |
 | field_texts | jsonb | `{ [fieldId]: string }` für den Arbeitsblatt-Modus |
+| field_options | jsonb | `{ [fieldId]: { xHeightMm } }`, Standard `{}` (Migration 0006) |
 | seed | int | deterministische Variation |
 | pen | jsonb | `PenSpec` (`color` hex, `width` `fine \| medium \| bold`) |
 | library_id | uuid FK null | zuletzt verwendete Bibliotheksversion |
@@ -190,8 +191,9 @@ Index: `(account_id, profile_id, updated_at desc)`.
 | sha256 | text | |
 | size_bytes | bigint | |
 | page_count | int | |
-| pages_meta | jsonb | pro Seite `{ widthMm, heightMm, rasterKey, hasVectorLines }` |
+| pages_meta | jsonb | pro Seite `{ widthMm, heightMm, rasterKey, hasVectorLines, snap?, isPhoto?, photoKey?, suggestedCorners?, rectified? }` (intern: `rasterKey`, `photoKey`, `rectified`) |
 | analysis_status | text enum `pending \| running \| done \| failed` | |
+| analysis_error | text null | kurze deutsche Meldung bei `failed` (Migration 0006) |
 | created_at | timestamptz | |
 
 **worksheet_fields**
@@ -210,6 +212,10 @@ Index: `(account_id, profile_id, updated_at desc)`.
 | order_index | int | Lesereihenfolge |
 
 Index: `(worksheet_id, page_index, order_index)`.
+
+**Abbildung der Erkennung (Spec 05 §5):** `FieldSuggestion.kind` `line` → `line` (Unterstrich-Folge < 60 mm im Fließtext → `gap`), `box` → `box`, `area` → `grid_area` (mit erkanntem Raster) oder `free`; `source vector|raster` → `detected`. Siehe Tabelle in Spec 05 §5.
+
+**Vertrag/DB-Konsistenz (Phase 3, Wave 0):** `PageMeta.rasterKey` ist intern und erscheint nicht im API (`WorksheetPageMeta` = `widthMm`, `heightMm`, `hasVectorLines`, optional `snap`). `snap` (Einrastkandidaten in mm) liegt additiv in `pages_meta` (jsonb, keine Migration). Neu am Dokument (additive Migration, **Backend**): `documents.field_options jsonb not null default '{}'` (`{ [fieldId]: { xHeightMm } }`). `usedByDocuments` im Worksheet wird per Abfrage über `pages.background->>'worksheetId'` berechnet.
 
 ### 2.4 Exporte, Jobs, Audit
 
@@ -419,3 +425,12 @@ Siehe [ADR-0017](../architecture/decisions/ADR-0017-crypto-shredding-aufbewahrun
 - **Neue Tabellen:** `account_keys` (`account_id` uuid PK, FK auf `accounts` ON DELETE CASCADE, `wrapped_dek` bytea, `kek_id` text Standard `k1`, `created_at`) und `shredded_accounts` (`account_id` uuid PK ohne FK, `shredded_at`).
 - **`sample_cells`, `glyph_variants`:** neue Spalte `strokes_enc` bytea (Chiffrat, Format `0x01‖IV‖CT‖Tag`). `strokes` ist nullable und bei neuen Zeilen null; Zeilen mit Klartext werden von `crypto:migrate` umgestellt. Die Zeilen oben in §2 (`strokes jsonb`) gelten nur noch für Altbestand.
 - **`user`:** `last_active_at` timestamptz (Standard now(), Backfill aus der jüngsten Session), `inactivity_notice_at` timestamptz null.
+
+## Umsetzungsstand Phase 3 (Backend, 2026-11-28)
+Migration `0006_young_wilson_fisk` (additiv, auf Wegwerf-DB erzeugt):
+- `documents.field_options jsonb not null default '{}'`
+- `worksheets.analysis_error text`
+- `exports.field_overflows jsonb not null default '[]'`
+- Index `pages_worksheet_idx` auf `(background->>'worksheetId')`
+
+`ExportSnapshot` kennt zusätzlich `fieldTexts`, `fieldOptions` und `fields`. Die Objekte unter `worksheets/<accountId>/<worksheetId>/` liegen verschlüsselt (ADR-0017/0018, AAD `obj:<key>`). Der Speicher-Zähler (`storageUsed`) enthält die Originalgrößen der Arbeitsblätter.

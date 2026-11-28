@@ -207,7 +207,11 @@ export async function storageUsed(
     .select({ size: schema.dataExports.sizeBytes })
     .from(schema.dataExports)
     .where(inAccount(schema.dataExports, accountId));
-  return [...a, ...b].reduce((s, r) => s + (r.size ?? 0), 0);
+  const c = await db
+    .select({ size: schema.worksheets.sizeBytes })
+    .from(schema.worksheets)
+    .where(inAccount(schema.worksheets, accountId));
+  return [...a, ...b, ...c].reduce((s, r) => s + (r.size ?? 0), 0);
 }
 
 meRoutes.get("/account", requireMemberLoose, async (c) => {
