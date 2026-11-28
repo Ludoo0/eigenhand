@@ -1,6 +1,6 @@
 # Handschrift → GoodNotes – Projektdokumentation
 
-> **Stand:** 2026-11-26
+> **Stand:** 2026-11-28
 
 Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** in die **eigene Handschrift** des Nutzers umsetzt und als **`.goodnotes`-Datei mit echten, editierbaren Strichen** ausgibt. Das Ziel ist eine leere, linierte oder karierte Seite oder ein importiertes Arbeitsblatt. Es gibt keine KI ([ADR-0004](architecture/decisions/ADR-0004-keine-ki.md)).
 
@@ -51,6 +51,13 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0008](architecture/decisions/ADR-0008-isomorphe-engine-seed.md) | Isomorphe Engine mit Seed | Beschlossen |
 | [0009](architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repo ggf. Open Source | Beschlossen |
 | [0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export | Beschlossen |
+| [0011](architecture/decisions/ADR-0011-mathjax-als-box-setzer.md) | MathJax als Box-Setzer für Mathe-Layout | Beschlossen |
+| [0014](architecture/decisions/ADR-0014-konten-sicherheit-phase4.md) | Konten und Sicherheit (Phase 4) | Beschlossen |
+| [0015](architecture/decisions/ADR-0015-lokaler-betrieb-backup-monitoring.md) | Lokaler Betrieb: Backup, Restore-Test, Monitoring | Beschlossen |
+| [0016](architecture/decisions/ADR-0016-admin-bereich-geschlossene-registrierung.md) | Admin-Bereich, geschlossene Registrierung, Anmelde-Codes | Beschlossen |
+| [0017](architecture/decisions/ADR-0017-crypto-shredding-aufbewahrung.md) | Crypto-Shredding, inaktive Konten, Aufräumen abgelaufener Tokens | Beschlossen |
+| [0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md) | Arbeitsblatt-Pipeline: Analyse im Worker, Sandbox, Verschlüsselung | Beschlossen |
+| [0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md) | Veröffentlichung des Repos (Goodnotes-AGB, Marke) | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

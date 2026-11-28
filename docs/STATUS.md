@@ -145,6 +145,7 @@
 
 ## Verlauf
 - **2026-11-28:**
+  - [ADR-0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md): AGB- und Markenrisiko bewertet. Repo privat auf GitHub; vor einer Veröffentlichung neutral umbenennen.
   - Repo für GitHub vorbereitet: README, `LICENSE` (MIT, „Ludo“), `NOTICE`; LAN-IP und lokale Pfade in der gesamten Historie durch Platzhalter ersetzt, alle Commits neu signiert (Commit-IDs in der Doku auf die neuen Hashes umgestellt; ältere Doku-Stände in der Historie nennen noch die alten). Sicherung der alten Historie liegt lokal als Bundle außerhalb des Repos.
   - Phase 3 abgeschlossen: iPad-Test bestanden, signiert (`8a47dac`) und nach `main` gemergt (`6b8a2b1`). Branch `phase-3/worksheets` gelöscht. 39 verwaiste Testobjekte in MinIO gelöscht.
   - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“.
