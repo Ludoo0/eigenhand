@@ -6,7 +6,7 @@
 ADR-0006 stand unter dem Vorbehalt eines Gerätetests: Nimmt GoodNotes eine in TypeScript erzeugte `.goodnotes`-Datei mit editierbaren Strichen an?
 
 ## Ergebnis des Spikes
-- Getestet mit **Goodnotes 7.1.36 auf einem iPad 9. Gen.**: drei Dateien aus `bun run spike:goodnotes` (Commit `0fbd5f4`).
+- Getestet mit **Goodnotes 7.1.36 auf einem iPad 9. Gen.**: drei Dateien aus `bun run spike:goodnotes` (Commit `e102160`).
   - leer
   - kariert mit Formen, Farben, Punkt
   - liniert mit echter Handschrift aus der Pencil-Messung

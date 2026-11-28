@@ -143,7 +143,7 @@ Wird bei jedem Gerätetest gepflegt. ✅ = geprüft ok, ⚠️ = Einschränkung,
 | App-Version | Plattform | Writer-Profil | Import | Lasso | Radieren | Umfärben | Sync | Geprüft am | Bemerkung |
 |---|---|---|---|---|---|---|---|---|---|
 | 7.0.60 | macOS | (goodnotes-codec, Fremdbericht) | ✅ | – | – | – | – | – | Laut Recherche 01, von uns nicht geprüft |
-| 7.1.36 | iPadOS (iPad 9. Gen.) | `gn7-schema24` | ✅ | ✅ | ✅ (Strich-, Standard-, Präzisionsradierer) | ✅ | – | 2026-11-27 | Phase-0-Spike (Commit `0fbd5f4`). Weiterschreiben und Wiederöffnen ✅. Papier-Korrektur (randlos, Karo-Ausrichtung) nachgeprüft ✅. Sync nicht getestet |
+| 7.1.36 | iPadOS (iPad 9. Gen.) | `gn7-schema24` | ✅ | ✅ | ✅ (Strich-, Standard-, Präzisionsradierer) | ✅ | – | 2026-11-27 | Phase-0-Spike (Commit `e102160`). Weiterschreiben und Wiederöffnen ✅. Papier-Korrektur (randlos, Karo-Ausrichtung) nachgeprüft ✅. Sync nicht getestet |
 | aktuell | Web | `gn7-schema24` | – | – | – | – | – | – | Testumgebung ohne iPad |
 
 ## 8. Akzeptanzkriterien

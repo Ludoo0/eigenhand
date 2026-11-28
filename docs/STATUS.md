@@ -3,15 +3,15 @@
 > **Stand:** 2026-11-28 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
-- **Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb): abgeschlossen.** Gemergt am 2026-11-27 (`9519297`). Der iPad-Test ist bestanden, die drei Befunde aus Phase 4 sind behoben (`cc96f13`, siehe Verlauf 9).
+- **Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb): abgeschlossen.** Gemergt am 2026-11-27 (`6feac83`). Der iPad-Test ist bestanden, die drei Befunde aus Phase 4 sind behoben (`d5d1986`, siehe Verlauf 9).
   - Dazu kommen Admin-Bereich, geschlossene Registrierung und Einmal-Code ([ADR-0016](architecture/decisions/ADR-0016-admin-bereich-geschlossene-registrierung.md), beschlossen).
   - `bun run check` ist laut letztem Lauf grün (734 Tests, ein bekannter Flake, siehe unten).
-- **Phase 0 und Phase 1: abgeschlossen** (`3bfc4a9`, [ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
+- **Phase 0 und Phase 1: abgeschlossen** (`b61a162`, [ADR-0010](architecture/decisions/ADR-0010-phase0-go-nativer-export.md)).
 - **Entschieden am 2026-11-28:**
   - ADR-0011, ADR-0014 und ADR-0015 sind beschlossen.
   - Mailpit bleibt auf 127.0.0.1. Auf dem iPad läuft die Anmeldung per Passkey oder Einmal-Code.
   - Die Datenschutzinfo (`/privacy`) ist freigegeben. Der Entwurfs-Hinweis ist entfernt.
-- **Schrift & Layout pro Dokument: abgeschlossen** (2026-11-28, Commit `c83e964`, gemergt in `main`, iPad-Test bestanden).
+- **Schrift & Layout pro Dokument: abgeschlossen** (2026-11-28, Commit `2e8fddc`, gemergt in `main`, iPad-Test bestanden).
   - Inhalt:
     - Layout-Panel im Editor (REQ-UX-015/016). Im Querformat liegt es über der Textspalte, die Vorschau behält ihre Größe (Befund aus dem iPad-Test).
     - gemeinsame Misch-Funktion `resolveLayoutOptions()` für Vorschau und Export (REQ-ENG-013/014, enthält `wordSpacingScale`),
@@ -46,7 +46,7 @@
     - Der Cache für Datenschlüssel hält 10 min, ein laufender Prozess kann ein gelöschtes Konto so lange noch lesen.
     - Arbeitsblatt-Objekte (`worksheets/`) sind nicht verschlüsselt.
   - **Neu aufgefallen:** Die E2E-API nutzt den MinIO-Bucket aus der `.env`, also `gng`. Die E2E-Objekte landen damit im Dev-Bucket. Es fehlt ein `E2E_S3_BUCKET`.
-- **Phase 3 (Arbeitsblätter): abgeschlossen** (2026-11-28). iPad-Test bestanden, signierter Commit `2e38647` (fasst die unsignierten Zwischenstände und die UX-Überarbeitung zusammen, gleicher Tree), Merge `60e7974` in `main`. Noch kein Remote, nichts gepusht.
+- **Phase 3 (Arbeitsblätter): abgeschlossen** (2026-11-28). iPad-Test bestanden, signierter Commit `8a47dac` (fasst die unsignierten Zwischenstände und die UX-Überarbeitung zusammen, gleicher Tree), Merge `6b8a2b1` in `main`. Noch kein Remote, nichts gepusht.
   - **Entscheidungen:**
     - [ADR-0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md): Analyse im Worker, Sandbox-Container `worksheet-worker`, HEIC wandelt der Browser um, alle Arbeitsblatt-Objekte sind verschlüsselt.
     - `distributeFieldTexts` ist kanonisch in `@gng/markup`.
@@ -145,13 +145,13 @@
 
 ## Verlauf
 - **2026-11-28:**
-  - Repo für GitHub vorbereitet: README, `LICENSE` (MIT, „Ludo“), `NOTICE`; LAN-IP und lokale Pfade in der gesamten Historie durch Platzhalter ersetzt, alle Commits neu signiert. Sicherung der alten Historie liegt lokal als Bundle außerhalb des Repos.
-  - Phase 3 abgeschlossen: iPad-Test bestanden, signiert (`2e38647`) und nach `main` gemergt (`60e7974`). Branch `phase-3/worksheets` gelöscht. 39 verwaiste Testobjekte in MinIO gelöscht.
+  - Repo für GitHub vorbereitet: README, `LICENSE` (MIT, „Ludo“), `NOTICE`; LAN-IP und lokale Pfade in der gesamten Historie durch Platzhalter ersetzt, alle Commits neu signiert (Commit-IDs in der Doku auf die neuen Hashes umgestellt; ältere Doku-Stände in der Historie nennen noch die alten). Sicherung der alten Historie liegt lokal als Bundle außerhalb des Repos.
+  - Phase 3 abgeschlossen: iPad-Test bestanden, signiert (`8a47dac`) und nach `main` gemergt (`6b8a2b1`). Branch `phase-3/worksheets` gelöscht. 39 verwaiste Testobjekte in MinIO gelöscht.
   - Arbeitsblatt-UX überarbeitet (Frontend-Lead): zwei Modi, Ausfüllen zuerst, ohne „Bestätigen“.
   - Phase 3 umgesetzt (Platform, Documents, Engine, Backend, Frontend). Gate-Check und E2E grün, Migration 0006 auf `gng`. Der iPad-Test steht aus.
   - ADR-0017 auf `gng` aktiviert (Backup, `0005`, `crypto:migrate`, Restore-Test).
   - ADR-0017 durch die Backend- und Platform-Leads umgesetzt. Hypervisor-Review von Krypto-Modul und Inaktivitätslogik ohne Befund.
-  - „Schrift & Layout“ fertiggestellt: Befund aus dem iPad-Test behoben, Commit `c83e964`, Merge nach `main`. Backup-Passphrase gesetzt.
+  - „Schrift & Layout“ fertiggestellt: Befund aus dem iPad-Test behoben, Commit `2e8fddc`, Merge nach `main`. Backup-Passphrase gesetzt.
   - Aufgeräumt: Worktrees und Branches von Phase 2 und 4 entfernt, Test-DB `gng_p4` gelöscht (der Bucket `gng-p4` besteht noch).
   - Den Abschnitt „Aktuell“ auf den Stand nach dem iPad-Test gebracht.
   - Den Worktree `feature/document-layout` gefunden. Der Inhaber will ihn fertigstellen. Check und alle E2E-Suites liefen dort grün.
