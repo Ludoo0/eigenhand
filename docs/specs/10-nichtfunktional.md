@@ -1,6 +1,6 @@
 # Spec 10 – Nichtfunktionale Anforderungen
 
-> **Status:** Entwurf · **Stand:** 2026-11-26 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Plattform- und Browser-Unterstützung
 
@@ -132,3 +132,9 @@ Testdaten: Eine **synthetische Test-Handschrift** (selbst geschriebene Entwickle
 | REQ-NFR-033 | `bun run restore:test`: Wegwerf-DB und -Bucket, Hash-, Zeilen- und Objektvergleich. Manuell statt monatlich automatisch (Aufgabenplanung möglich). |
 | REQ-NFR-041/042 | `/metrics` (Token) vorhanden, über Caddy gesperrt. `bun run monitor` prüft Health, Fallback-Rate im Zeitfenster, Docker-Health, Backup-Alter und schreibt `logs/monitor.log`. Alerts für 5xx-Rate, Queue-Wartezeit, Zertifikat: offen. |
 | CI | `.github/workflows/ci.yml`: check, Compose-/Caddy-Validierung, actionlint, E2E-Smoke, wöchentlicher `bun audit`. Nie auf GitHub gelaufen. |
+
+### Betriebsnachträge Backend (2026-11-28)
+| ID | Stand |
+|---|---|
+| REQ-NFR-030 | Migrationen im Container ohne drizzle-kit: `bun apps/api/scripts/migrate.ts` (Journal kompatibel zu `drizzle-kit migrate`, idempotent). `/healthz` = Prozess lebt (Liveness), `/readyz` = Datenbank und Speicher erreichbar, sonst 503 (Readiness). |
+| REQ-API-040 | Client-IP für Rate Limits: `TRUST_PROXY_HOPS` (Standard 1) wählt den Eintrag von rechts in `X-Forwarded-For`; ein vom Client mitgeschicktes Präfix ist wirkungslos. Traefik → Caddy → API: 2. |

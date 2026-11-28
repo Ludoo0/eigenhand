@@ -6,6 +6,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync }
 import { createReadStream, createWriteStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
+import type { S3Target } from "./s3.ts";
 
 export interface Cfg {
   pgUser: string;
@@ -18,10 +19,33 @@ export interface Cfg {
   backupDir: string;
   retentionDays: number;
   passphrase: string | undefined;
+  /**
+   * `docker` (Standard, Entwicklung): pg_dump/psql/mc laufen per `docker exec` in den Compose-Containern.
+   * `direct` (Backup-Container in Produktion): pg_dump/psql/pg_restore und Bun.S3Client direkt über das Netz.
+   */
+  mode: "docker" | "direct";
+  pgHost: string;
+  pgPort: string;
+  /** Datenbucket (Quelle der Sicherung) im Direktmodus. */
+  s3: S3Target;
+  /** Optionales Remote-Ziel (BACKUP_S3_*); nur mit BACKUP_PASSPHRASE. */
+  remote: S3Target | undefined;
 }
 
 export function loadCfg(env: Record<string, string | undefined> = process.env): Cfg {
   const url = new URL(env.DATABASE_URL ?? "postgres://gng:gng@localhost:5432/gng");
+  const mode = env.BACKUP_MODE === "direct" ? "direct" : "docker";
+  const remote =
+    env.BACKUP_S3_BUCKET && env.BACKUP_S3_ENDPOINT
+      ? {
+          endpoint: env.BACKUP_S3_ENDPOINT,
+          accessKey: env.BACKUP_S3_ACCESS_KEY ?? "",
+          secretKey: env.BACKUP_S3_SECRET_KEY ?? "",
+          bucket: env.BACKUP_S3_BUCKET,
+          region: env.BACKUP_S3_REGION || "us-east-1",
+          prefix: (env.BACKUP_S3_PREFIX ?? "eigenhand-backups").replace(/^\/+|\/+$/g, ""),
+        }
+      : undefined;
   return {
     pgUser: decodeURIComponent(url.username || env.POSTGRES_USER || "gng"),
     pgPassword: decodeURIComponent(url.password || env.POSTGRES_PASSWORD || "gng"),
@@ -32,7 +56,26 @@ export function loadCfg(env: Record<string, string | undefined> = process.env): 
     backupDir: env.BACKUP_DIR || "./backups",
     retentionDays: Number(env.BACKUP_RETENTION_DAYS || 14),
     passphrase: env.BACKUP_PASSPHRASE || undefined,
+    mode,
+    pgHost: url.hostname || "localhost",
+    pgPort: url.port || "5432",
+    s3: {
+      endpoint: env.S3_ENDPOINT ?? "http://localhost:9000",
+      accessKey: env.S3_ACCESS_KEY ?? "gng",
+      secretKey: env.S3_SECRET_KEY ?? "gng-dev-secret",
+      bucket: env.S3_BUCKET ?? "gng",
+      region: env.S3_REGION || "us-east-1",
+      prefix: "",
+    },
+    remote,
   };
+}
+
+/** Ziele der Sicherung: Container-IDs im Dockermodus, leer im Direktmodus. */
+export async function resolveTargets(cfg: Cfg): Promise<{ pg: string; minio: string }> {
+  if (cfg.mode === "direct") return { pg: "", minio: "" };
+  const [pg, minio] = await Promise.all([containerOf("postgres"), containerOf("minio")]);
+  return { pg, minio };
 }
 
 /** Findet den laufenden Compose-Container eines Dienstes (Projekt „gng“). */
@@ -79,24 +122,60 @@ export async function run(
   return { code, stdout, stderr };
 }
 
-/** psql im Postgres-Container; Passwort per Umgebung, nie in der Kommandozeile. */
-export function psqlArgs(cfg: Cfg, container: string, db: string, extra: string[]): string[] {
+/**
+ * Ein Postgres-Werkzeug (psql, pg_dump, pg_restore): Dockermodus per `docker exec` im Postgres-Container,
+ * Direktmodus lokal mit `-h/-p` (Passwort jeweils über PGPASSWORD). `stdin`: Eingabe wird durchgereicht.
+ */
+export function pgToolArgs(
+  cfg: Cfg,
+  container: string,
+  tool: string,
+  toolArgs: string[],
+  opts: { stdin?: boolean } = {},
+): string[] {
+  if (cfg.mode === "direct") {
+    return [
+      "env",
+      `PGPASSWORD=${cfg.pgPassword}`,
+      tool,
+      "-h",
+      cfg.pgHost,
+      "-p",
+      cfg.pgPort,
+      "-U",
+      cfg.pgUser,
+      ...toolArgs,
+    ];
+  }
   return [
     "docker",
     "exec",
+    ...(opts.stdin ? ["-i"] : []),
     "-e",
     `PGPASSWORD=${cfg.pgPassword}`,
     container,
-    "psql",
+    tool,
     "-U",
     cfg.pgUser,
-    "-d",
-    db,
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-X",
-    ...extra,
+    ...toolArgs,
   ];
+}
+
+/** psql; Passwort per Umgebung, nie in der Kommandozeile des Zielprozesses. */
+export function psqlArgs(
+  cfg: Cfg,
+  container: string,
+  db: string,
+  extra: string[],
+  opts: { stdin?: boolean } = {},
+): string[] {
+  return pgToolArgs(
+    cfg,
+    container,
+    "psql",
+    ["-d", db, "-v", "ON_ERROR_STOP=1", "-X", ...extra],
+    opts,
+  );
 }
 
 /** Exakte Zeilenzahlen aller Basistabellen in public und pgboss. */

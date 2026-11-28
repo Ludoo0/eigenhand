@@ -1,0 +1,80 @@
+name: Images
+
+# Baut die Produktions-Images und veröffentlicht sie in GHCR (ghcr.io/<owner>/eigenhand/<dienst>).
+# Läuft nur nach grüner CI auf main und bei Versions-Tags (v*), nie für Pull Requests.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, "v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            dockerfile: infra/Dockerfile.api
+          - service: worker
+            dockerfile: infra/Dockerfile.worker
+          - service: web
+            dockerfile: infra/Dockerfile.web
+          - service: gateway
+            dockerfile: infra/Dockerfile.gateway
+          - service: backup
+            dockerfile: infra/Dockerfile.backup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Compute image name and tags
+        id: meta
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ matrix.service }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          image="ghcr.io/${OWNER,,}/eigenhand/${SERVICE}"
+          tags="${image}:sha-${HEAD_SHA::7}"
+          if [ "${HEAD_BRANCH}" = "main" ]; then
+            tags="${tags},${image}:latest"
+          elif [[ "${HEAD_BRANCH}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-.+)?$ ]]; then
+            tags="${tags},${image}:${HEAD_BRANCH#v}"
+            if [ -z "${BASH_REMATCH[4]}" ]; then
+              tags="${tags},${image}:${BASH_REMATCH[1]}.${BASH_REMATCH[2]},${image}:${BASH_REMATCH[1]}"
+            fi
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

@@ -188,8 +188,7 @@ export async function importKeyring(
   if (ring.keys.length === 0) return { inserted: 0, skipped: 0 };
   const json = JSON.stringify(ring.keys).replaceAll("$", "\\u0024");
   const sql = `with src as (select * from json_to_recordset($gngkeys$${json}$gngkeys$::json) as t(account_id uuid, wrapped_dek text, kek_id text, created_at timestamptz)), ins as (insert into account_keys (account_id, wrapped_dek, kek_id, created_at) select s.account_id, decode(s.wrapped_dek, 'base64'), s.kek_id, s.created_at from src s where exists (select 1 from accounts a where a.id = s.account_id) on conflict do nothing returning 1) select (select count(*) from ins) || '|' || (select count(*) from src);\n`;
-  const args = psqlArgs(cfg, pg, db, ["-At", "-f", "-"]);
-  args.splice(2, 0, "-i");
+  const args = psqlArgs(cfg, pg, db, ["-At", "-f", "-"], { stdin: true });
   const tmp = join(process.env.TEMP ?? process.env.TMPDIR ?? ".", `gng-keys-${Date.now()}.sql`);
   await writeFile(tmp, sql);
   try {

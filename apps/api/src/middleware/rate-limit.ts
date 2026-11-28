@@ -10,10 +10,21 @@ export const appConfig = (c: Context<AppEnv>) => ({
   ...c.get("deps")?.config,
 });
 
-/** Client-IP: `X-Forwarded-For` (Caddy setzt sie, `TRUST_PROXY`), sonst Verbindungsadresse. */
+/**
+ * Client-IP bei `TRUST_PROXY`: Eintrag `trustProxyHops` von rechts in `X-Forwarded-For`. Jeder vertrauenswürdige
+ * Proxy hängt die Adresse seines Peers an; ein vom Client mitgeschicktes Präfix steht links davon und wird
+ * ignoriert (nicht fälschbar). Mit weniger Einträgen als Hops zählt der erste. Ohne XFF `X-Real-IP`, sonst
+ * die Verbindungsadresse.
+ */
 export function clientIp(c: Context<AppEnv>): string {
-  if (appConfig(c).trustProxy) {
-    const xff = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+  const cfg = appConfig(c);
+  if (cfg.trustProxy) {
+    const chain = (c.req.header("x-forwarded-for") ?? "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const hops = Math.max(1, cfg.trustProxyHops ?? 1);
+    const xff = chain.length > 0 ? chain[Math.max(0, chain.length - hops)] : undefined;
     if (xff) return xff;
     const real = c.req.header("x-real-ip")?.trim();
     if (real) return real;

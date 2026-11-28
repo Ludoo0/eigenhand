@@ -8,6 +8,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Private data – never commit (ADR-0009)
 fixtures/private/
@@ -32,3 +33,4 @@ test-results/
 caddy-root.crt
 backups/
 logs/
+tests/e2e/results-stack/

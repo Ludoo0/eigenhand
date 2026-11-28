@@ -10,6 +10,7 @@
  * Status für das Monitoring: <BACKUP_DIR>/last-backup.json (ok/fehler + Zeitpunkt).
  */
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   fetchKeyring,
@@ -23,10 +24,11 @@ import {
 } from "./keyring.ts";
 import {
   type Cfg,
-  containerOf,
   encryptFile,
   loadCfg,
   type Manifest,
+  pgToolArgs,
+  resolveTargets,
   rowCounts,
   run,
   STAMP_RE,
@@ -34,32 +36,27 @@ import {
   stamp,
   stampToDate,
 } from "./lib.ts";
+import { remoteRetention, remoteShred, uploadBackup } from "./remote.ts";
+import { mirrorToTar } from "./s3.ts";
 
 const MIRROR = "/tmp/gng-backup-mirror";
 
 async function dumpPostgres(cfg: Cfg, pg: string, dest: string) {
   await run(
-    [
-      "docker",
-      "exec",
-      "-e",
-      `PGPASSWORD=${cfg.pgPassword}`,
-      pg,
-      "pg_dump",
-      "-U",
-      cfg.pgUser,
+    pgToolArgs(cfg, pg, "pg_dump", [
       "-Fc",
       "--no-owner",
       // ADR-0017: Schlüsselbund getrennt als keys.json[.enc] sichern, nie im Dump
       "--exclude-table-data=account_keys",
       cfg.dbName,
-    ],
+    ]),
     { stdoutFile: dest },
   );
 }
 
 /** Spiegelt den Bucket im MinIO-Container, liefert die Objektzahl und schreibt ein tar. */
 async function mirrorMinio(cfg: Cfg, minio: string, dest: string): Promise<number> {
+  if (cfg.mode === "direct") return mirrorToTar(cfg.s3, tmpdir(), dest);
   const exec = (script: string, out?: string) =>
     run(
       [
@@ -110,7 +107,11 @@ async function main() {
   const name = stamp();
   const tmp = join(root, `${name}.partial`);
   try {
-    const [pg, minio] = await Promise.all([containerOf("postgres"), containerOf("minio")]);
+    const { pg, minio } = await resolveTargets(cfg);
+    if (cfg.remote && !cfg.passphrase)
+      throw new Error(
+        "BACKUP_S3_* gesetzt, aber BACKUP_PASSPHRASE fehlt: Upload unverschlüsselter Backups ist verboten",
+      );
     await rm(tmp, { recursive: true, force: true });
     await mkdir(tmp, { recursive: true });
 
@@ -186,9 +187,16 @@ async function main() {
         `Shredding fehlgeschlagen in ${shred.failed.length} Backup(s): ${shred.failed.map((f) => f.backup).join(", ")}`,
       );
     }
+    let remoteInfo = "";
+    if (cfg.remote) {
+      const n = await uploadBackup(cfg.remote, join(root, name), name);
+      const rr = await remoteRetention(cfg.remote, cfg.retentionDays);
+      console.log(await remoteShred(cfg.remote, shredded, cfg.passphrase, tmpdir()));
+      remoteInfo = `; Remote: ${n} Dateien hochgeladen, ${rr.length} alte entfernt`;
+    }
     const tables = Object.keys(rows).length;
     const total = Object.values(rows).reduce((a, b) => a + b, 0);
-    const detail = `${name}: ${tables} Tabellen, ${total} Zeilen, ${objects} Objekte${cfg.passphrase ? ", verschlüsselt" : ""}; entfernt (Aufbewahrung): ${removed.length}`;
+    const detail = `${name}: ${tables} Tabellen, ${total} Zeilen, ${objects} Objekte${cfg.passphrase ? ", verschlüsselt" : ""}; entfernt (Aufbewahrung): ${removed.length}${remoteInfo}`;
     await status(true, detail);
     console.log(`Backup OK ${join(root, name)}\n  ${detail}`);
   } catch (e) {

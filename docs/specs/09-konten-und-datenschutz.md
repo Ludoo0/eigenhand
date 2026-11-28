@@ -1,6 +1,6 @@
 # Spec 09 – Konten, Rollen und Datenschutz
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter verschlüsselt, Phase 3) · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
+> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter verschlüsselt, Phase 3; SMTP und Produktionsprüfung) · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
 
 > Hinweis: Diese Spec ist keine Rechtsberatung.
 
@@ -156,3 +156,7 @@ Grundlage: [ADR-0017](../architecture/decisions/ADR-0017-crypto-shredding-aufbew
 - **REQ-ACC-003:** Mitglieder dürfen Arbeitsblätter hochladen, ansehen, Felder bearbeiten, entzerren und löschen (`requireMember`, alle Abfragen über `inAccount`, fremde Blätter ergeben 404). Der Owner hat dieselben Rechte.
 - **REQ-ACC-040:** Das Datenexport-ZIP enthält die Arbeitsblatt-Originale **entschlüsselt** (`worksheets/<id>/original.<ext>`, bei Fotos `original-<n>.<ext>`) und `worksheet.json`. Das Dokument-JSON enthält `fieldOptions`.
 - **REQ-ACC-041/063:** Der Purge entfernt alle Objekte unter `worksheets/<accountId>/`. Wegen des Crypto-Shreddings sind sie danach auch in Backups unlesbar. `crypto:migrate` verschlüsselt verbliebene Klartext-Objekte unter `worksheets/` mit.
+
+## Umsetzungsstand Mailversand und Betriebsprüfung (Backend, 2026-11-28)
+- **REQ-ACC-014 (SMTP für echte Anbieter):** `SMTP_USER`/`SMTP_PASSWORD` (Login nur, wenn beide gesetzt), `SMTP_SECURE` (implizites TLS, Port 465), STARTTLS automatisch, wenn der Server es anbietet, `SMTP_REQUIRE_TLS` (ohne TLS kein Versand), `SMTP_IGNORE_TLS` (nur Dev), Timeouts 10/10/30 s. `SMTP_FROM` darf einen Anzeigenamen enthalten (`Eigenhand <noreply@example.org>`). API und Worker teilen `smtp-env.ts` und `mailer.ts`. Versandfehler werden ohne Empfänger und Inhalt geloggt (`mail send failed`, nur Host, Port, Fehlercode) und weitergereicht. **Ungetestet:** echter SMTP-Anbieter.
+- **Start-Prüfung (`config-check.ts`):** Mit `NODE_ENV=production` verweigern API und Worker den Start bei Dev-/Fehlwerten von `BETTER_AUTH_SECRET`, `DATA_MASTER_KEY`, `S3_SECRET_KEY`, nicht-https `API_ORIGIN`/`APP_ORIGIN`, nicht passender `PASSKEY_RP_ID`, `OPEN_SIGNUP=true`, `RATE_LIMIT_ENABLED=false`, fehlendem `SMTP_HOST` (nur wo Mail gebraucht wird: nicht beim Sandbox-Worker ohne `account.inactivity`) und `SMTP_IGNORE_TLS=true`. Warnung bei leerer `ADMIN_EMAILS` und leerem `METRICS_TOKEN`.

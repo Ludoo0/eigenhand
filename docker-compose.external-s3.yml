@@ -1,0 +1,13 @@
+# Override für einen EXTERNEN S3-Speicher (statt des mitgelieferten MinIO). Zusätzlich in der .env:
+#   COMPOSE_PROFILES= (leer lassen, dann starten minio/minio-init nicht)
+#   S3_ENDPOINT=https://s3.example.org  S3_ACCESS_KEY=...  S3_SECRET_KEY=...  S3_BUCKET=...  S3_REGION=...
+# Achtung: Der Arbeitsblatt-Worker braucht S3-Zugriff, das interne Netz `sandbox` hat aber kein Internet.
+# Dieser Override legt ihn deshalb zusätzlich ins Standardnetz: Er verliert dann die Netz-Isolation
+# (ADR-0018 schwächer: fremde Dateien werden mit Internetzugang geparst). Bewusste Entscheidung nötig.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml -f docker-compose.external-s3.yml up -d
+services:
+  worksheet-worker:
+    networks: [sandbox, default]
+    environment:
+      # Die Isolation entfällt hier bewusst; der Selbsttest des Workers würde sonst den Start verweigern.
+      SANDBOX_REQUIRE_ISOLATION: "false"

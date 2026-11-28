@@ -29,7 +29,8 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "migrate": "bun scripts/migrate.ts"
   },
   "exports": {
     "./db": "./src/db/index.ts",
@@ -38,6 +39,8 @@
     "./services/*": "./src/services/*.ts",
     "./crypto": "./src/crypto/index.ts",
     "./mailer": "./src/mailer.ts",
+    "./smtp-env": "./src/smtp-env.ts",
+    "./config-check": "./src/config-check.ts",
     "./storage": "./src/storage.ts",
     "./queue": "./src/queue.ts",
     "./scope": "./src/scope.ts"

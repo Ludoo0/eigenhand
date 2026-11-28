@@ -12,6 +12,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 |---|---|
 | wissen, wo das Projekt gerade steht | [STATUS](STATUS.md) |
 | wissen, wie mit Agenten weitergearbeitet wird | [Hypervisor-Runbook](process/hypervisor-runbook.md) |
+| die App auf einem Server betreiben (docker compose, Dokploy) | [Deployment](process/deploy.md) |
 | verstehen, was gebaut wird | [Spec 00 Produkt](specs/00-produkt.md) |
 | wissen, wie es aussehen und sich anfühlen soll | [Spec 01 UX/UI](specs/01-ux-ui.md) |
 | den technischen Aufbau verstehen | [Architektur-Überblick](architecture/overview.md) |
@@ -58,6 +59,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0017](architecture/decisions/ADR-0017-crypto-shredding-aufbewahrung.md) | Crypto-Shredding, inaktive Konten, Aufräumen abgelaufener Tokens | Beschlossen |
 | [0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md) | Arbeitsblatt-Pipeline: Analyse im Worker, Sandbox, Verschlüsselung | Beschlossen |
 | [0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md) | Veröffentlichung des Repos (Goodnotes-AGB, Marke) | Beschlossen |
+| [0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md) | Produktionsbetrieb per Docker Compose und Dokploy | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

@@ -12,19 +12,22 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { openDek, parseMasterKey } from "./dek.ts";
 import { importKeyring, type Keyring, readKeyring } from "./keyring.ts";
 import {
   type Cfg,
-  containerOf,
   decryptFile,
   loadCfg,
   type Manifest,
+  pgToolArgs,
   psqlArgs,
+  resolveTargets,
   rowCounts,
   run,
   STAMP_RE,
   sha256File,
 } from "./lib.ts";
+import { ensureBucket, removeBucket, restoreFromTar } from "./s3.ts";
 
 const TEST_DB = "gng_restore_test";
 const TEST_BUCKET = "gng-restore-test";
@@ -53,21 +56,7 @@ async function dbExists(cfg: Cfg, pg: string, db: string): Promise<boolean> {
 async function restoreDb(cfg: Cfg, pg: string, db: string, dumpPath: string) {
   await run(psqlArgs(cfg, pg, "postgres", ["-c", `create database "${db}"`]));
   await run(
-    [
-      "docker",
-      "exec",
-      "-i",
-      "-e",
-      `PGPASSWORD=${cfg.pgPassword}`,
-      pg,
-      "pg_restore",
-      "-U",
-      cfg.pgUser,
-      "-d",
-      db,
-      "--no-owner",
-      "--exit-on-error",
-    ],
+    pgToolArgs(cfg, pg, "pg_restore", ["-d", db, "--no-owner", "--exit-on-error"], { stdin: true }),
     { stdin: Bun.file(dumpPath) },
   );
 }
@@ -77,7 +66,13 @@ async function restoreBucket(
   minio: string,
   bucket: string,
   tarPath: string,
+  work: string,
 ): Promise<number> {
+  if (cfg.mode === "direct") {
+    const target = { ...cfg.s3, bucket };
+    await ensureBucket(target);
+    return restoreFromTar(target, work, tarPath);
+  }
   const dir = "/tmp/gng-restore-extract";
   const exec = (script: string, stdin?: string) =>
     run(
@@ -117,12 +112,11 @@ async function sampleUnwrap(ring: Keyring): Promise<boolean> {
     console.log("Stichprobe Entschlüsselung übersprungen: DATA_MASTER_KEY nicht gesetzt");
     return true;
   }
-  const { aad, openWithKey, parseMasterKey } = await import("../../apps/api/src/crypto/index.ts");
   const master = parseMasterKey(mk);
   let ok = 0;
   for (const k of ring.keys.slice(0, 3)) {
     try {
-      const dek = openWithKey(master, aad.dek(k.account_id), Buffer.from(k.wrapped_dek, "base64"));
+      const dek = openDek(master, k.account_id, Buffer.from(k.wrapped_dek, "base64"));
       if (dek.length === 32) ok++;
     } catch {}
   }
@@ -152,7 +146,7 @@ async function main() {
   console.log(
     `Backup: ${dir} (${manifest.createdAt}, DB ${manifest.db}, verschlüsselt: ${manifest.encrypted})`,
   );
-  const [pg, minio] = await Promise.all([containerOf("postgres"), containerOf("minio")]);
+  const { pg, minio } = await resolveTargets(cfg);
   const work = await mkdtemp(join(tmpdir(), "gng-restore-"));
   let failed = false;
   try {
@@ -221,7 +215,7 @@ async function main() {
 
     // 3) MinIO
     if (bucket) {
-      const n = await restoreBucket(cfg, minio, bucket, await plain("minio.tar"));
+      const n = await restoreBucket(cfg, minio, bucket, await plain("minio.tar"), work);
       const ok = n === manifest.objects;
       console.log(
         `MinIO-Bucket „${bucket}“: ${n} Objekte (Manifest ${manifest.objects}) ${ok ? "ok" : "DIFF"}`,
@@ -239,20 +233,24 @@ async function main() {
           allowFail: true,
         },
       );
-      await run(
-        [
-          "docker",
-          "exec",
-          "-e",
-          `MC_HOST_local=http://${encodeURIComponent(cfg.s3Key)}:${encodeURIComponent(cfg.s3Secret)}@localhost:9000`,
-          minio,
-          "mc",
-          "rb",
-          "--force",
-          `local/${TEST_BUCKET}`,
-        ],
-        { allowFail: true },
-      );
+      if (cfg.mode === "direct") {
+        await removeBucket(cfg.s3, TEST_BUCKET).catch(() => {});
+      } else {
+        await run(
+          [
+            "docker",
+            "exec",
+            "-e",
+            `MC_HOST_local=http://${encodeURIComponent(cfg.s3Key)}:${encodeURIComponent(cfg.s3Secret)}@localhost:9000`,
+            minio,
+            "mc",
+            "rb",
+            "--force",
+            `local/${TEST_BUCKET}`,
+          ],
+          { allowFail: true },
+        );
+      }
       console.log("Wegwerf-DB und -Bucket entfernt");
     }
     await rm(work, { recursive: true, force: true });

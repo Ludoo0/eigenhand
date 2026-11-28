@@ -1,4 +1,5 @@
 import { isValidMasterKey } from "@gng/api/crypto";
+import { smtpShape } from "@gng/api/smtp-env";
 import { z } from "zod";
 
 const bool = (def: boolean) =>
@@ -20,9 +21,7 @@ const Env = z.object({
     .string()
     .refine(isValidMasterKey, "DATA_MASTER_KEY muss 32 Byte in base64 sein."),
   /** Mailversand für Erinnerungen an inaktive Konten. */
-  SMTP_HOST: z.string().default("localhost"),
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
-  SMTP_FROM: z.string().default("gng@localhost"),
+  ...smtpShape,
   /** Kommagetrennte Instanz-Admins (von der Inaktivitäts-Löschung ausgenommen). */
   ADMIN_EMAILS: z.string().default(""),
   APP_ORIGIN: z.string().default("http://localhost:5173"),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidMasterKey } from "./crypto/index.ts";
+import { smtpShape } from "./smtp-env.ts";
 
 const bool = (def: boolean) =>
   z
@@ -20,9 +21,7 @@ const EnvSchema = z.object({
   /** Öffentliche Basis-URL der API (better-auth baseURL). */
   API_ORIGIN: z.string().default("http://localhost:3000"),
   APP_ORIGIN: z.string().default("http://localhost:5173"),
-  SMTP_HOST: z.string().default("localhost"),
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
-  SMTP_FROM: z.string().default("gng@localhost"),
+  ...smtpShape,
   /** Master-Key für die Verschlüsselung der Handschrift (ADR-0017): 32 Byte, base64. Pflicht, kein Default. */
   DATA_MASTER_KEY: z
     .string()
@@ -53,6 +52,11 @@ const EnvSchema = z.object({
   RATE_LIMIT_ENABLED: bool(true),
   /** Client-IP aus `X-Forwarded-For` lesen (hinter Caddy true). */
   TRUST_PROXY: bool(true),
+  /**
+   * Anzahl Proxys vor der API, die jeweils die Peer-IP an `X-Forwarded-For` anhängen (nur mit TRUST_PROXY).
+   * Die Client-IP ist der Eintrag `hops` von rechts. Nur Caddy: 1; Traefik -> Caddy -> API: 2.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

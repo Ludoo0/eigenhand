@@ -1,5 +1,7 @@
 # infra – Betrieb und LAN-Zugriff
 
+> **Produktion** (eigener Server mit Domain, Let's Encrypt, Dokploy, GHCR-Images, Backup-Container): [docs/process/deploy.md](../docs/process/deploy.md) mit `docker-compose.prod.yml` im Repo-Root. Dieses Dokument beschreibt die lokale Entwicklung und den lokalen Stack (`infra/docker-compose.yml`, Projekt `gng`).
+
 ## Entwicklung (empfohlen)
 ```
 cp .env.example .env
@@ -35,6 +37,7 @@ Beide Varianten nutzen eigene Zertifikate (Caddy: interne CA, Vite: selbstsignie
 - Ports sind nur an 127.0.0.1 gebunden (Postgres, MinIO, Mailpit); nach außen sind nur Caddy (80/443) bzw. Vite offen.
 
 ## Backup, Restore, Monitoring (lokal)
+Die Skripte in `infra/scripts` laufen lokal im Dockermodus (`docker exec` in die Compose-Container). In Produktion laufen dieselben Skripte im Backup-Container im **Direktmodus** (`BACKUP_MODE=direct`: `pg_dump`/`psql`/`pg_restore` per Netz, Objekte über `Bun.S3Client`, kein Docker-Socket), plus Zeitplaner (`daemon.ts`) und optionaler S3-Upload (`remote.ts`), siehe docs/process/deploy.md.
 Voraussetzung: `infra:up` läuft (Container `postgres`, `minio`). Alles nutzt nur die Docker CLI und `.env`.
 - **Backup:** `bun run backup` erzeugt `BACKUP_DIR/<Zeitstempel>/{db.dump, minio.tar, manifest.json}` (pg_dump -Fc, MinIO-Spiegel per `mc` im Container). Ist `BACKUP_PASSPHRASE` gesetzt, werden die Dateien AES-256-GCM-verschlüsselt (`*.enc`); sonst Warnung und Klartext. Ältere Backups als `BACKUP_RETENTION_DAYS` werden gelöscht. Status in `last-backup.json`. Passphrase separat sichern.
 - **Schlüsselbund (ADR-0017):** Der Dump enthält **keine Daten** von `account_keys` (`--exclude-table-data`). Deren Inhalt liegt als `keys.json.enc` (mit `BACKUP_PASSPHRASE` verschlüsselt, Hash im Manifest) neben dem Dump; `manifest.keys` nennt die Zahl. Ohne `BACKUP_PASSPHRASE` warnt das Skript und legt `keys.json` im Klartext ab (nur mit dem Master-Key umhüllte DEKs, der Master-Key liegt nie im Backup); mit `BACKUP_REQUIRE_PASSPHRASE=1` wird das Backup stattdessen verweigert. Fehlt die Tabelle (Schema vor Migration 0005), gibt es eine Warnung und kein `keys.json`.

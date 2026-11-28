@@ -1,0 +1,18 @@
+# Override für den Betrieb ohne vorgeschalteten Proxy: Das Gateway veröffentlicht 80/443 und holt selbst ein
+# Let's-Encrypt-Zertifikat für EIGENHAND_DOMAIN (ACME). Voraussetzung: DNS A/AAAA-Eintrag der Domain zeigt auf
+# den Server, Ports 80 und 443 (TCP) sowie 443/udp (HTTP/3) sind erreichbar.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env up -d
+services:
+  gateway:
+    environment:
+      GATEWAY_SITE_ADDRESS: ${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt}
+      # Caddy ist die Kante: Header X-Forwarded-* von Clients nie vertrauen
+      GATEWAY_TRUSTED_PROXIES: 127.0.0.1/32
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+  api:
+    environment:
+      # Nur Caddy vor der API (Traefik-Standard wäre 2: dann ließe sich die Client-IP fälschen)
+      TRUST_PROXY_HOPS: "1"

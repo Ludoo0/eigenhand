@@ -1,11 +1,15 @@
 import { createApp } from "./app.ts";
 import { createAuth, sessionFromAuth } from "./auth.ts";
+import { assertProductionConfig } from "./config-check.ts";
 import { createDataCrypto, parseMasterKey } from "./crypto/index.ts";
 import { createDb } from "./db/index.ts";
 import { adminEmails, env } from "./env.ts";
 import { createMailer } from "./mailer.ts";
 import { createPgBossQueue } from "./queue.ts";
 import { createS3Storage } from "./storage.ts";
+
+// Produktion (NODE_ENV=production): unsichere oder fehlende Konfiguration verhindert den Start.
+assertProductionConfig(process.env, { role: "api" });
 
 const db = createDb(env.DATABASE_URL);
 const sendMail = createMailer(env);
@@ -37,6 +41,7 @@ const app = createApp({
     metricsToken: env.METRICS_TOKEN,
     rateLimitEnabled: env.RATE_LIMIT_ENABLED,
     trustProxy: env.TRUST_PROXY,
+    trustProxyHops: env.TRUST_PROXY_HOPS,
   },
 });
 

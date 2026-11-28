@@ -1,0 +1,58 @@
+# Gateway für den Produktionsbetrieb (docker-compose.prod.yml). Die Datei ist ins Image gebacken
+# (infra/Dockerfile.gateway); gesteuert wird sie nur über Umgebungsvariablen:
+#
+#   GATEWAY_SITE_ADDRESS     ":80" (Standard): nur HTTP, TLS terminiert ein Proxy davor (Dokploy/Traefik).
+#                            Domain (z. B. eigenhand.example.org): Caddy holt selbst ein Let's-Encrypt-Zertifikat
+#                            (docker-compose.standalone.yml).
+#   GATEWAY_TRUSTED_PROXIES  "private_ranges" (Standard, Traefik im Docker-Netz) oder eine CIDR-Liste. Standalone
+#                            setzt "127.0.0.1/32": Caddy ist die Kante, X-Forwarded-* von Clients wird verworfen.
+#                            Muss zu TRUST_PROXY_HOPS der API passen (Traefik -> Caddy -> API: 2, nur Caddy: 1);
+#                            beides setzen die Compose-Dateien gemeinsam.
+#   GATEWAY_HSTS             Wert des Strict-Transport-Security-Headers.
+{
+	servers {
+		trusted_proxies static {$GATEWAY_TRUSTED_PROXIES:private_ranges}
+	}
+}
+
+# Security-Header (REQ-NFR-023/024) für das Frontend; Quelle der CSP: apps/api/src/security.ts (WEB_CSP),
+# unverändert aus infra/Caddyfile übernommen.
+(security_headers) {
+	header {
+		Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; font-src 'self' data:; object-src 'none'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+	}
+}
+
+{$GATEWAY_SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# /metrics und /readyz sind nur intern (Docker-Netz) erreichbar, nie über das Gateway (REQ-NFR-041)
+	@internal path /metrics /metrics/* /readyz
+	handle @internal {
+		respond 404
+	}
+
+	# Die API setzt ihre eigenen Header (CSP default-src 'none'); nur HSTS wird vereinheitlicht
+	handle /api/* {
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
+		}
+	}
+	handle /healthz {
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
+		}
+	}
+	handle {
+		import security_headers
+		reverse_proxy web:80
+	}
+}

@@ -151,6 +151,8 @@ async function checkMetrics() {
 }
 
 async function checkDocker() {
+  // Im Backup-Container (Direktmodus) gibt es keinen Docker-Zugriff; die Container-Gesundheit meldet Compose
+  if (process.env.BACKUP_MODE === "direct") return;
   try {
     const r = await run([
       "docker",

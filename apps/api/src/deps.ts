@@ -20,6 +20,8 @@ export interface AppConfig {
   metricsToken: string;
   rateLimitEnabled: boolean;
   trustProxy: boolean;
+  /** Proxys vor der API (siehe TRUST_PROXY_HOPS); Standard 1. */
+  trustProxyHops?: number;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {

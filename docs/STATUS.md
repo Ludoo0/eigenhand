@@ -145,6 +145,7 @@
 
 ## Verlauf
 - **2026-11-28:**
+  - Produktionsbetrieb ([ADR-0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md), [Deployment](process/deploy.md)): `docker-compose.prod.yml` (Dokploy) + `docker-compose.standalone.yml` (eigener Server, Let's Encrypt) + optional `docker-compose.external-s3.yml`; Caddy-Gateway; Backup-Container (lokal + optional S3, Remote-Shredding); Images bauen oder aus GHCR (`images.yml`); SMTP mit Auth/TLS; Start-Prüfung in Produktion; fälschungssichere Client-IP (`TRUST_PROXY_HOPS`); Sandbox-Selbsttest (`SANDBOX_REQUIRE_ISOLATION`). Getestet: kompletter Stack lokal inkl. E2E (Chromium + WebKit), Sandbox ohne Netz und Gegentest, Backup/Restore-Test, `check` 1189 grün. Ungetestet: Dokploy, ACME, echter SMTP, externer S3, `images.yml` auf GitHub.
   - Projekt in **Eigenhand** umbenannt (ADR-0019 Punkt 2): GitHub-Repo `eigenhand` (privat), App-Titel, Passkey-Name, Mails, Datenexport, PDF-Producer. Interne Kürzel `@gng/*`, DB `gng` und der lokale Ordner bleiben.
   - [ADR-0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md): AGB- und Markenrisiko bewertet. Repo privat auf GitHub; vor einer Veröffentlichung neutral umbenennen.
   - Repo für GitHub vorbereitet: README, `LICENSE` (MIT, „Ludo“), `NOTICE`; LAN-IP und lokale Pfade in der gesamten Historie durch Platzhalter ersetzt, alle Commits neu signiert (Commit-IDs in der Doku auf die neuen Hashes umgestellt; ältere Doku-Stände in der Historie nennen noch die alten). Sicherung der alten Historie liegt lokal als Bundle außerhalb des Repos.

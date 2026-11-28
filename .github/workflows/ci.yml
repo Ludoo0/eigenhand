@@ -48,6 +48,25 @@ jobs:
           cp .env.example .env
           docker compose -f infra/docker-compose.yml --env-file .env --profile app config -q
           docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
+      # Produktions-Stack: Compose-Dateien (mit Dummy-Werten) und Gateway-Caddyfile in beiden Modi
+      - name: Validate production compose and gateway
+        run: |
+          cat > .env.ci <<'ENV'
+          EIGENHAND_DOMAIN=eigenhand.example.org
+          POSTGRES_PASSWORD=ci-dummy
+          S3_SECRET_KEY=ci-dummy-ci-dummy
+          BETTER_AUTH_SECRET=ci-dummy-ci-dummy-ci-dummy-ci-dummy
+          DATA_MASTER_KEY=Z25nLWUyZS10ZXN0LW1hc3Rlci1rZXktMzJieXRlcyE=
+          BACKUP_PASSPHRASE=ci-dummy
+          SMTP_HOST=smtp.example.org
+          COMPOSE_PROFILES=minio
+          ENV
+          docker compose -f docker-compose.prod.yml --env-file .env.ci config -q
+          docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env.ci config -q
+          docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml -f docker-compose.external-s3.yml --env-file .env.ci config -q
+          for site in ":80" "eigenhand.example.org"; do
+            docker run --rm -e GATEWAY_SITE_ADDRESS="$site" -v "$PWD/infra/Caddyfile.prod:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
+          done
       - name: Lint workflows
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
 

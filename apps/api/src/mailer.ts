@@ -1,15 +1,49 @@
 import nodemailer from "nodemailer";
-import type { Env } from "./env.ts";
+import type { SmtpConfig } from "./smtp-env.ts";
 
-/** SMTP-Versand (Dev: Mailpit auf Port 1025). */
-export function createMailer(e: Pick<Env, "SMTP_HOST" | "SMTP_PORT" | "SMTP_FROM">) {
-  const transport = nodemailer.createTransport({
+export type SendMail = (to: string, subject: string, text: string) => Promise<void>;
+
+/** Nodemailer-Optionen aus der SMTP-Konfiguration (einzeln testbar). */
+export function smtpTransportOptions(e: SmtpConfig) {
+  const auth =
+    e.SMTP_USER && e.SMTP_PASSWORD ? { user: e.SMTP_USER, pass: e.SMTP_PASSWORD } : undefined;
+  return {
     host: e.SMTP_HOST,
     port: e.SMTP_PORT,
-    secure: false,
-    ignoreTLS: true,
-  });
-  return async (to: string, subject: string, text: string): Promise<void> => {
-    await transport.sendMail({ from: e.SMTP_FROM, to, subject, text });
+    secure: e.SMTP_SECURE,
+    ignoreTLS: e.SMTP_IGNORE_TLS,
+    requireTLS: e.SMTP_REQUIRE_TLS,
+    ...(auth ? { auth } : {}),
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
+    dnsTimeout: 10_000,
+  };
+}
+
+/**
+ * SMTP-Versand. Fehler werden ohne Empfänger und Inhalt protokolliert (REQ-NFR-040) und weitergereicht,
+ * damit Aufrufer (z. B. der Inaktivitäts-Job) den Versand wiederholen können.
+ */
+export function createMailer(e: SmtpConfig): SendMail {
+  const transport = nodemailer.createTransport(smtpTransportOptions(e));
+  return async (to, subject, text) => {
+    try {
+      await transport.sendMail({ from: e.SMTP_FROM, to, subject, text });
+    } catch (err) {
+      const f = err as { code?: unknown; responseCode?: unknown; command?: unknown };
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "mail send failed",
+          host: e.SMTP_HOST,
+          port: e.SMTP_PORT,
+          code: typeof f.code === "string" ? f.code : undefined,
+          responseCode: typeof f.responseCode === "number" ? f.responseCode : undefined,
+          command: typeof f.command === "string" ? f.command : undefined,
+        }),
+      );
+      throw err;
+    }
   };
 }

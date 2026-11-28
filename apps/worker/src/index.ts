@@ -1,3 +1,4 @@
+import { assertProductionConfig } from "@gng/api/config-check";
 import { createDataCrypto, parseMasterKey } from "@gng/api/crypto";
 import { createDb } from "@gng/api/db";
 import { createMailer } from "@gng/api/mailer";
@@ -21,13 +22,33 @@ import {
   handleWorksheetRectify,
   type RectifyData,
 } from "./handlers/worksheet.ts";
+import { assertIsolated, requireIsolation } from "./isolation.ts";
 import { ALL_JOBS, JOB } from "./jobs.ts";
 import { isQueueEnabled, parseQueueList } from "./queues.ts";
 import { createRealCv } from "./worksheet/cv.ts";
 
 /** Entry des Worker-Prozesses. */
 async function main(): Promise<void> {
+  // Der Mailer (SMTP) wird nur für den Inaktivitäts-Job gebraucht; der Sandbox-Worker kommt ohne aus.
+  const queueSel = {
+    allow: parseQueueList(process.env.WORKER_QUEUES),
+    exclude: parseQueueList(process.env.WORKER_QUEUES_EXCLUDE),
+  };
+  assertProductionConfig(process.env, {
+    role: "worker",
+    needsSmtp: isQueueEnabled(JOB.accountInactivity, queueSel),
+  });
   const env = parseEnv(process.env);
+  // Sandbox-Worker darf keinen Zugang nach außen haben (ADR-0018); Selbsttest vor dem Start.
+  if (requireIsolation(process.env, queueSel.allow)) {
+    try {
+      await assertIsolated();
+    } catch (err) {
+      console.error(JSON.stringify({ level: "error", msg: String((err as Error).message) }));
+      process.exit(1);
+    }
+    console.log(JSON.stringify({ level: "info", msg: "Sandbox-Isolation geprüft" }));
+  }
   const selection = {
     allow: parseQueueList(env.WORKER_QUEUES),
     exclude: parseQueueList(env.WORKER_QUEUES_EXCLUDE),
