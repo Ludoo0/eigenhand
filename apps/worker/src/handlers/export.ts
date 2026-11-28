@@ -3,6 +3,7 @@ import { inAccount } from "@gng/api/scope";
 import { runExport } from "@gng/api/services/export-pipeline";
 import { loadLibrary } from "@gng/api/services/library";
 import type { Storage } from "@gng/api/storage";
+import { DocumentLayout } from "@gng/api-contract";
 import { and, asc, eq, lt } from "drizzle-orm";
 
 const { exports: ex, documents, pages, profiles } = schema;
@@ -42,7 +43,12 @@ export interface ExportJobData {
 export async function handleExport(
   deps: { db: Db; storage: Storage; goodnotesEnabled: boolean },
   data: ExportJobData,
-): Promise<{ exportId: string; warnings: number; overflow: number }> {
+): Promise<{
+  exportId: string;
+  warnings: number;
+  overflow: number;
+  layoutNotes: { ignored: string[]; adjusted: string[] };
+}> {
   const { db, storage } = deps;
   const { accountId, exportId } = data;
   const where = inAccount(ex, accountId, eq(ex.id, exportId));
@@ -74,6 +80,7 @@ export async function handleExport(
         source: doc.source,
         pen: doc.pen,
         renderParams: profile.renderParams,
+        layout: DocumentLayout.parse(doc.layout ?? {}),
         pages: ps.map((p) => ({ format: p.format, background: p.background })),
       };
     }
@@ -86,6 +93,7 @@ export async function handleExport(
       seed: e.seed,
       pen: snap.pen,
       renderParams: snap.renderParams,
+      layout: DocumentLayout.parse(snap.layout ?? {}),
       pages: snap.pages,
       library,
       requestedFormat: e.requestedFormat,
@@ -107,7 +115,12 @@ export async function handleExport(
         overflow: out.overflow.length > 0,
       })
       .where(where);
-    return { exportId, warnings: out.warnings.length, overflow: out.overflow.length };
+    return {
+      exportId,
+      warnings: out.warnings.length,
+      overflow: out.overflow.length,
+      layoutNotes: out.layoutNotes,
+    };
   } catch (err) {
     await db.update(ex).set({ status: "failed" }).where(where);
     throw err;

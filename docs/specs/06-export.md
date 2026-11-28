@@ -161,3 +161,7 @@ Wird bei jedem Gerätetest gepflegt. ✅ = geprüft ok, ⚠️ = Einschränkung,
 - Welche Breiten-Kodierung genau (float32-Bits) entspricht den Strichstärken in der GoodNotes-UI? Das wird über Golden Files kalibriert.
 - Ab wie vielen Strichen pro Seite wird GoodNotes langsam?
 - Rechtliche Prüfung (AGB § 3.4, Interoperabilität nach § 69e UrhG) vor dem öffentlichen Start.
+
+## Umsetzungsstand Schrift & Layout (Backend)
+
+Der Export-Snapshot enthält das Dokument-Layout (`snapshot.layout`); der Worker reicht es als `ExportInput.layout` an die Export-Pipeline. Die Export-Pipeline mischt über `resolveLayoutOptions` (Engine) und setzt `r.target` (Ränder/Raster) ein; `ignored`/`adjusted` stehen nur in der Job-Ausgabe (`layoutNotes`), nicht im Export-Vertrag. Ohne Layout ist das Ergebnis bitgleich zu vorher.

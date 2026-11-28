@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { emptyDocumentLayout } from "@gng/api-contract";
 import { GlyphLibrary } from "@gng/ink-core";
 import { parse } from "@gng/markup";
 import {
@@ -7,8 +8,8 @@ import {
   findMissingChars,
   getDemoLibrary,
   renderPreview,
-  toEngineParams,
 } from "./engine.ts";
+import { setField } from "./layout-fields.ts";
 
 const lib = createLocalDemoLibrary(1);
 
@@ -83,38 +84,46 @@ describe("Renderzeit", () => {
   });
 });
 
-describe("toEngineParams", () => {
-  const pen = { color: "#1E3A8A", widthMm: 0.5 };
-  const rp = { neatness: 0.5, slantDeg: 0, fatigue: 0.15, sizeScale: 1, spacingScale: 1 };
+describe("renderPreview mit Dokument-Layout", () => {
+  const base = {
+    source: "Hallo Welt, dies ist ein kurzer Test.",
+    library: lib,
+    paper: { kind: "blank" } as const,
+    size: { widthMm: 210, heightMm: 297 },
+    seed: 7,
+    pen: { color: "#1E3A8A", widthMm: 0.5 },
+  };
+  const bbox = (out: ReturnType<typeof renderPreview>) => {
+    const xs = out.ink.pages[0]?.strokes.flatMap((s) => s.points.map((p) => p.x)) ?? [];
+    const ys = out.ink.pages[0]?.strokes.flatMap((s) => s.points.map((p) => p.y)) ?? [];
+    return { minX: Math.min(...xs), maxY: Math.max(...ys) };
+  };
 
-  test("ohne Regler und Profil nur der Stift (wie bisher)", () => {
-    expect(toEngineParams({ library: lib, pen })).toEqual({ pen });
+  test("leeres Layout ist bitgleich zu keinem Layout", () => {
+    const a = renderPreview(base);
+    const b = renderPreview({ ...base, layout: emptyDocumentLayout() });
+    expect(JSON.stringify(b.ink)).toBe(JSON.stringify(a.ink));
   });
 
-  test("Wortabstand-Regler skaliert den Standardabstand, bei 1 bleibt er unberührt", () => {
-    expect(toEngineParams({ library: lib, pen, renderParams: rp }).wordSpacingMm).toBeUndefined();
-    const p = toEngineParams({ library: lib, pen, renderParams: { ...rp, spacingScale: 2 } });
-    expect(p.wordSpacingMm?.mean).toBeCloseTo(1.1 * lib.metrics.xHeightMm * 2);
-  });
-
-  test("Profil-Metriken als Basis, Regler haben Vorrang", () => {
-    const profile = {
-      wordSpacingMm: { mean: 4, sigma: 0.4 },
-      lineDriftMm: 1,
-      speedMmPerS: null,
-      meanStrokeWidthMm: 0.42,
-      sentencesUsed: 3,
-      sentencesTotal: 3,
-    };
-    const library = { ...lib, metrics: { ...lib.metrics, profile } } as typeof lib;
-    const p = toEngineParams({
-      library,
-      pen,
-      renderParams: { ...rp, spacingScale: 1.5, neatness: 0.9 },
+  test("linker Rand verschiebt den Text, Größe ändert die Höhe", () => {
+    const a = bbox(renderPreview(base));
+    const left = renderPreview({
+      ...base,
+      layout: setField(emptyDocumentLayout(), "margins", "leftMm", 50),
     });
-    expect(p.lineDriftMm).toBe(1);
-    expect(p.wordSpacingMm?.mean).toBe(6);
-    expect(p.neatness).toBe(0.9);
-    expect(p.pen?.widthMm).toBe(0.42);
+    expect(bbox(left).minX).toBeGreaterThan(a.minX + 20);
+    const big = renderPreview({
+      ...base,
+      layout: setField(emptyDocumentLayout(), "text", "xHeightMm", 7),
+    });
+    expect(bbox(big).maxY).toBeGreaterThan(a.maxY);
+  });
+
+  test("nicht anwendbare Felder werden gemeldet", () => {
+    const out = renderPreview({
+      ...base,
+      layout: setField(emptyDocumentLayout(), "text", "karoCells", 2),
+    });
+    expect(out.ignoredFields).toEqual(["text.karoCells"]);
   });
 });

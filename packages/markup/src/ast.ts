@@ -93,10 +93,37 @@ export interface MathRegion {
   colons: number[];
 }
 
+/**
+ * Gängiges Markdown, das wir nicht setzen und still in Text umwandeln (Spec 03 §3.1):
+ * bold `**x**`, italic `*x*`/`_x_`, link `[x](url)`, image `![alt](src)`, code `` `x` ``,
+ * code_block (```lang, außer `rechnen`), quote `> x`, table `| a | b |` (+ Trennzeile), html `<tag>`.
+ */
+export type MarkdownConversionKind =
+  | "bold"
+  | "italic"
+  | "link"
+  | "image"
+  | "code"
+  | "code_block"
+  | "quote"
+  | "table"
+  | "html";
+
+/** Eine Umwandlung mit Quellbereich (ganzes Konstrukt inkl. Markern, bei `quote` nur der Marker). */
+export interface MarkdownConversion {
+  kind: MarkdownConversionKind;
+  span: SourceSpan;
+}
+
 /** Ergebnis von `parse()` (Spec 03 §5 `ParseResult`, hier `Document`). */
 export interface Document {
   blocks: Block[];
   warnings: Warning[];
   /** normalisierter Quelltext, auf den sich alle `span`s beziehen */
   source: string;
+  /**
+   * Markdown-Umwandlungen, nach `span.start` sortiert (für einen Hinweis im Editor).
+   * `parse()` setzt das Feld immer; optional nur für handgebaute Dokumente.
+   */
+  conversions?: MarkdownConversion[];
 }

@@ -5,7 +5,7 @@
  */
 import type { GlyphLibrary, PageSize, PaperSpec } from "@gng/ink-core";
 import { defaultMarginsMm, paperGeometry } from "@gng/paper/geometry";
-import type { EngineParams, FieldBox } from "../types.ts";
+import type { EngineParams, FieldBox, PaperRowOptions } from "../types.ts";
 
 /** Kästchenraster in mm: Linien bei originX + k · cellMm bzw. originY + k · cellMm. */
 export interface Grid {
@@ -44,8 +44,11 @@ export interface Cursor {
   next(): Row | null;
   /** Die Zeile, die `next()` liefern würde (ohne sie zu verbrauchen); null = keine. */
   peek(): Row | null;
-  /** Vor der nächsten Zeile eine Leerzeile lassen (entfällt am Seitenanfang). */
-  gap(): void;
+  /**
+   * Vor der nächsten Zeile eine Leerzeile lassen (entfällt am Seitenanfang).
+   * `extraMm` (> 0): zusätzlicher Abstand (Absatzabstand), vom Cursor ggf. auf sein Raster gerundet.
+   */
+  gap(extraMm?: number): void;
   /** Die nächsten `n` Zeilen der aktuellen Seite überspringen (nie über das Seitenende hinaus). */
   skip(n: number): void;
   /** Nächste Zeile beginnt auf einer neuen Seite. */
@@ -92,14 +95,29 @@ function withRooms(
   });
 }
 
-/** Zeilenvorlage für eine Papierseite. */
+/** Zeilenvorlage einer Papierseite plus Raster, auf das Absatzabstände gerundet werden. */
+export interface PaperRows {
+  rows: RowTemplate[];
+  /** Rastereinheit in mm (Linienabstand, Kästchen, Punktabstand); 0 = frei (leeres Papier) */
+  snapMm: number;
+}
+
+/**
+ * Zeilenvorlage für eine Papierseite. Ohne `opts` exakt das bisherige Raster (bitgleich).
+ * - liniert: jede Papierlinie bzw. mit `lineStep` 2 jede zweite; Größe aus Lineatur/Profil
+ * - kariert: `karoCells` 1 = x-Höhe 0,6 · Kästchen (Standard), 2 = x-Höhe 1 Kästchen;
+ *   Zeilenabstand (karoCells + 1 + freie Kästchen) · lineStep Kästchen, Grundlinie stets auf einer Kästchenlinie
+ * - gepunktet: Grundlinie auf einer Punktreihe; `xHeightMm`/`lineSpacing` wählen den Punkt-Schritt
+ * - leer: Zeilenabstand max(9, 2,8 · x-Höhe) · lineSpacing
+ */
 export function paperRows(
   paper: PaperSpec,
   size: PageSize,
   margins: { top: number; right: number; bottom: number; left: number } | undefined,
   library: GlyphLibrary,
   p: EngineParams,
-): RowTemplate[] {
+  opts: PaperRowOptions = {},
+): PaperRows {
   const geo = paperGeometry(paper, size);
   const m = margins ?? defaultMarginsMm(size);
   const { asc, desc } = metricsRatios(library);
@@ -109,6 +127,8 @@ export function paperRows(
   const rows: Omit<RowTemplate, "pitch" | "roomAbove" | "roomBelow">[] = [];
   let grid: Grid | null = null;
   let pitch = 9;
+  let snapMm = 0;
+  const lineStep = opts.lineStep ?? 1;
   const base = (baselineY: number, xHeight: number, left: number, driftMul: number) =>
     rows.push({
       baselineY,
@@ -124,25 +144,30 @@ export function paperRows(
   switch (geo.kind) {
     case "ruled": {
       const xh = p.xHeightMm ?? geo.xHeightMm;
-      pitch = geo.pitchMm;
+      pitch = geo.pitchMm * lineStep;
+      snapMm = geo.pitchMm;
       const left = geo.marginX !== null ? Math.max(m.left, geo.marginX + 2) : m.left;
       const lines = geo.lines ?? geo.baselines.map((baselineY) => ({ baselineY }));
       // Ober-/Unterlängen werden nicht beschnitten: jede Papierlinie im Satzspiegel ist eine Zeile.
+      let n = 0;
       for (const l of lines)
-        if (l.baselineY >= m.top - 1e-9 && l.baselineY <= bottomLimit + 1e-9)
-          base(l.baselineY, xh, left, 0.5);
+        if (l.baselineY >= m.top - 1e-9 && l.baselineY <= bottomLimit + 1e-9) {
+          if (n++ % lineStep === 0) base(l.baselineY, xh, left, 0.5);
+        }
       break;
     }
     case "squared": {
       const c = geo.cellMm;
       grid = { cellMm: c, originX: 0, originY: 0 };
-      const xh = p.xHeightMm ?? 0.6 * c;
+      snapMm = c;
+      const cells = opts.karoCells ?? 1;
+      const xh = cells === 2 ? c : (p.xHeightMm ?? 0.6 * c);
       const minLeft = (geo.marginX !== null ? Math.max(m.left, geo.marginX + 2) : m.left) + c;
       const left = geo.xs.find((x) => x >= minLeft - 1e-9) ?? minLeft;
-      const pitchCells = 2 + p.squaredGapCells;
+      const pitchCells = (cells + 1 + p.squaredGapCells) * lineStep;
       pitch = pitchCells * c;
-      // Schreibzeile = 2 Kästchen über der Grundlinie, Grundlinie auf einer Kästchenlinie
-      let k = Math.ceil((m.top + 2 * c) / c - 1e-9);
+      // Schreibzeile = (karoCells + 1) Kästchen über der Grundlinie, Grundlinie auf einer Kästchenlinie
+      let k = Math.ceil((m.top + (cells + 1) * c) / c - 1e-9);
       for (; ; k += pitchCells) {
         const y = Math.round(k * c * 1000) / 1000;
         if (y + desc * xh > bottomLimit + 1e-9) break;
@@ -152,10 +177,18 @@ export function paperRows(
     }
     case "dotted": {
       const xh = p.xHeightMm ?? 0.6 * geo.pitchMm;
-      pitch = 2 * geo.pitchMm;
+      const pd = geo.pitchMm;
+      snapMm = pd;
+      // Punkt-Schritt: Standard 2 Punkte; mit Dokument-x-Höhe/Zeilenabstand angepasst (≥ 1 Punkt)
+      let dots = 2;
+      if (opts.xHeightMm !== undefined || opts.lineSpacing !== undefined) {
+        const basePitch = opts.xHeightMm !== undefined ? Math.max(2 * pd, 2.8 * xh) : 2 * pd;
+        dots = Math.max(1, Math.round((basePitch * (opts.lineSpacing ?? 1)) / pd));
+      }
+      pitch = dots * pd;
       const i0 = geo.ys.findIndex((y) => y >= m.top + asc * xh - 1e-9);
       if (i0 >= 0)
-        for (let i = i0; i < geo.ys.length; i += 2) {
+        for (let i = i0; i < geo.ys.length; i += dots) {
           const y = geo.ys[i] as number;
           if (y + desc * xh > bottomLimit + 1e-9) break;
           base(y, xh, m.left, 1);
@@ -166,49 +199,74 @@ export function paperRows(
       const lib = library.metrics.xHeightMm;
       const xh = p.xHeightMm ?? (Number.isFinite(lib) ? Math.min(8, Math.max(2, lib)) : 3);
       pitch = Math.max(9, 2.8 * xh);
+      if (opts.lineSpacing !== undefined) pitch *= opts.lineSpacing;
       for (let y = m.top + asc * xh; y + desc * xh <= bottomLimit + 1e-9; y += pitch)
         base(Math.round(y * 1000) / 1000, xh, m.left, 1.5);
       break;
     }
   }
-  return withRooms(rows, asc, desc, pitch);
+  return { rows: withRooms(rows, asc, desc, pitch), snapMm };
 }
 
-/** Fließtext-Cursor über beliebig viele Seiten gleichen Papiers (max. 200). */
-export function paperCursor(rows: RowTemplate[]): Cursor {
+/**
+ * Fließtext-Cursor über beliebig viele Seiten gleichen Papiers (max. 200).
+ * Absatzabstand (`gap(extraMm)`): verschiebt alle folgenden Zeilen der Seite um `extraMm`, gerundet
+ * auf `snapMm` (Linien/Kästchen/Punkte; 0 = frei). Zeilen unter der letzten Vorlagenzeile fallen weg.
+ */
+export function paperCursor(rows: RowTemplate[], snapMm = 0): Cursor {
   let page = 0;
   let idx = 0;
   let pendingGap = false;
+  let pendingExtra = 0;
+  /** Verschiebung der Zeilen auf der aktuellen Seite (mm) */
+  let offset = 0;
   let used = -1;
+  const lastY = (rows[rows.length - 1] as RowTemplate | undefined)?.baselineY ?? 0;
+  const snap = (e: number): number => (snapMm > 0 ? Math.round(e / snapMm) * snapMm : e);
   /** Position, an der `next()` liest (ohne Zustand zu ändern) */
-  const target = (): { page: number; idx: number } | null => {
+  const target = (): { page: number; idx: number; off: number } | null => {
     if (rows.length === 0) return null;
     let i = idx;
     let pg = page;
-    if (pendingGap && i > 0 && i < rows.length) i++;
+    let off = offset;
+    if (pendingGap && i > 0 && i < rows.length) {
+      i++;
+      if (pendingExtra > 0) off += snap(pendingExtra);
+    }
+    if (off > 0 && i < rows.length && (rows[i] as RowTemplate).baselineY + off > lastY + 1e-9)
+      i = rows.length;
     if (i >= rows.length) {
       pg++;
       i = 0;
+      off = 0;
     }
     if (pg >= MAX_PAGES) return null;
-    return { page: pg, idx: i };
+    return { page: pg, idx: i, off };
+  };
+  const rowAt = (t: { page: number; idx: number; off: number }): Row => {
+    const r: Row = { page: t.page, ...(rows[t.idx] as RowTemplate) };
+    if (t.off !== 0) r.baselineY = Math.round((r.baselineY + t.off) * 1000) / 1000;
+    return r;
   };
   return {
     next() {
       const t = target();
       pendingGap = false;
+      pendingExtra = 0;
       if (!t) return null;
       page = t.page;
       idx = t.idx + 1;
+      offset = t.off;
       if (page > used) used = page;
-      return { page, ...(rows[t.idx] as RowTemplate) };
+      return rowAt(t);
     },
     peek() {
       const t = target();
-      return t ? { page: t.page, ...(rows[t.idx] as RowTemplate) } : null;
+      return t ? rowAt(t) : null;
     },
-    gap() {
+    gap(extraMm?: number) {
       pendingGap = true;
+      if (extraMm !== undefined && extraMm > pendingExtra) pendingExtra = extraMm;
     },
     skip(n: number) {
       if (n <= 0 || idx === 0) return;
@@ -216,9 +274,11 @@ export function paperCursor(rows: RowTemplate[]): Cursor {
     },
     newPage() {
       pendingGap = false;
+      pendingExtra = 0;
       if (idx > 0) {
         page++;
         idx = 0;
+        offset = 0;
       }
     },
     maxPage: () => used,

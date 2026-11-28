@@ -1,4 +1,11 @@
-import { type Document, type PageFormat, type PenSpec, paths } from "@gng/api-contract";
+import {
+  type Document,
+  type DocumentLayout,
+  isLayoutEmpty,
+  type PageFormat,
+  type PenSpec,
+  paths,
+} from "@gng/api-contract";
 import type { InkDocument, PaperSpec } from "@gng/ink-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -16,7 +23,10 @@ import { ExportDialog } from "../export/ExportDialog";
 import { Autosave, type AutosaveStatus } from "./autosave";
 import { ConflictDialog } from "./ConflictDialog";
 import { ensureMathSupport, getDemoLibrary, renderPreview } from "./engine";
+import { LayoutPanel } from "./LayoutPanel";
+import { layoutPatch } from "./layout-fields";
 import { useGlyphLibrary } from "./library";
+import type { MarkdownConversion } from "./markdown-hint";
 import { DEFAULT_FORMAT, PEN_WIDTH_MM, pageSizeOf, penToEngine } from "./options";
 import { PreviewPane } from "./PreviewPane";
 import { recordTargetFor } from "./record-target";
@@ -106,6 +116,11 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
   );
   const [format, setFormat] = useState<PageFormat>(firstPage?.format ?? DEFAULT_FORMAT);
   const [status, setStatus] = useState<AutosaveStatus>("saved");
+  const [layout, setLayout] = useState<DocumentLayout>(doc.layout);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [ignoredFields, setIgnoredFields] = useState<string[]>([]);
+  const [adjustedFields, setAdjustedFields] = useState<string[]>([]);
+  const [conversions, setConversions] = useState<MarkdownConversion[]>([]);
   const [exportOpen, setExportOpen] = useState(false);
   const [tab, setTab] = useState<"text" | "preview">("text");
   const [split, setSplit] = useState(readSplit);
@@ -171,6 +186,12 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
     autosave.update({ format: f });
   };
 
+  // --- Schrift & Layout: Teil des Dokument-PATCH (ersetzt als Ganzes, null = zurücksetzen) ---
+  const onLayout = (l: DocumentLayout) => {
+    setLayout(l);
+    autosave.update({ layout: layoutPatch(l) });
+  };
+
   // --- Vorschau ---------------------------------------------------------
   const library = useMemo(() => libQ.data ?? getDemoLibrary(1), [libQ.data]);
   const isDemo = !libQ.isPending && !libQ.data;
@@ -206,11 +227,15 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
             paper,
             size,
             seed,
+            layout,
             pen: penEngine,
             ...(renderParams && { renderParams }),
           });
           setInk(out.ink);
           setMissing(out.missing);
+          setConversions(out.conversions);
+          setIgnoredFields(out.ignoredFields);
+          setAdjustedFields(out.adjustedFields);
           setTexWarnings(out.texWarnings);
           setOverflow(out.overflow);
           setRenderMs(out.renderMs);
@@ -227,7 +252,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
       clearTimeout(timer);
       cancelAnimationFrame(raf);
     };
-  }, [source, library, paper, size, seed, penEngine, libQ.isPending, renderParams]);
+  }, [source, library, paper, size, seed, layout, penEngine, libQ.isPending, renderParams]);
 
   const goRecord = useCallback(
     async (chars: string[]) => {
@@ -318,6 +343,22 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
     </div>
   );
 
+  const layoutPanel = layoutOpen && (
+    <LayoutPanel
+      layout={layout}
+      onChange={onLayout}
+      paper={paper}
+      side={wide}
+      ignored={ignoredFields}
+      adjusted={adjustedFields}
+      inheritedCtx={{
+        xHeightMm: library.metrics.xHeightMm,
+        ...(renderParams && { renderParams }),
+      }}
+      onClose={() => setLayoutOpen(false)}
+    />
+  );
+
   const preview = (
     <div data-testid="editor-preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PreviewPane
@@ -340,6 +381,9 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
             onPen={onPen}
             onReroll={onReroll}
             onExport={() => setExportOpen(true)}
+            layoutOpen={layoutOpen}
+            layoutCustomized={!isLayoutEmpty(layout)}
+            onToggleLayout={() => setLayoutOpen((o) => !o)}
           />
         }
       />
@@ -350,6 +394,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
     <TextPane
       value={source}
       onChange={onSource}
+      markdown={conversions}
       footer={
         <Warnings
           missing={building ? [] : missing}
@@ -385,8 +430,18 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
 
       {wide ? (
         <div ref={rowRef} className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-col" style={{ width: `${split * 100}%` }}>
-            {text}
+          {/* Das Panel liegt über der Textspalte, damit die Vorschau ihre Größe behält. */}
+          <div
+            className="relative flex min-h-0 min-w-0 flex-col"
+            style={{ width: `${split * 100}%` }}
+          >
+            <div
+              className={cn("flex min-h-0 flex-1 flex-col", layoutOpen && "invisible")}
+              aria-hidden={layoutOpen || undefined}
+            >
+              {text}
+            </div>
+            {layoutPanel}
           </div>
           <div
             data-testid="editor-divider"
@@ -428,6 +483,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
         </Tabs>
       )}
 
+      {!wide && layoutPanel}
       <ExportDialog
         open={exportOpen}
         onOpenChange={setExportOpen}

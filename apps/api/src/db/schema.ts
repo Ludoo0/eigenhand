@@ -5,6 +5,7 @@
  * die Migration muss den Constraint ggf. von Hand anpassen.
  */
 
+import type { DocumentLayout } from "@gng/api-contract";
 import type { ProfileMetrics } from "@gng/handwriting-engine";
 import type { PageBackground, PaperSpec, Stroke } from "@gng/ink-core";
 import { relations, sql } from "drizzle-orm";
@@ -427,6 +428,8 @@ export const documents = pgTable(
     title: text("title").notNull(),
     source: text("source").notNull().default(""),
     fieldTexts: jsonb("field_texts").$type<Record<string, string>>().notNull().default({}),
+    /** Schrift & Layout pro Dokument (überschreibt Profilwerte); `{}` = alles aus dem Profil */
+    layout: jsonb("layout").$type<DocumentLayout>().notNull().default(sql`'{}'::jsonb`),
     seed: integer("seed").notNull(),
     pen: jsonb("pen").$type<PenSpecRow>().notNull(),
     libraryId: uuid("library_id").references(() => glyphLibraries.id, { onDelete: "set null" }),
@@ -536,6 +539,8 @@ export type ExportSnapshot = {
   source: string;
   pen: PenSpecRow;
   renderParams: RenderParams;
+  /** Layout des Dokuments zum Zeitpunkt des Exports (fehlt bei Alt-Snapshots = leer) */
+  layout?: DocumentLayout;
   pages: { format: PageFormat; background: PageBackground }[];
 };
 

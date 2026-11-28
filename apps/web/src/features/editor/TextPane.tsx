@@ -4,7 +4,13 @@ import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MathHelp } from "./MathHelp.tsx";
 import { MathSnippets } from "./MathSnippets.tsx";
-import { findMathRegions, highlightSegments, type MathRegionKind } from "./math-regions.ts";
+import { conversionSummary, type MarkdownConversion } from "./markdown-hint.ts";
+import {
+  findMathRegions,
+  highlightSegments,
+  type MathRegionKind,
+  withMarkdownRegions,
+} from "./math-regions.ts";
 
 const HELP: { syntax: string; text: string }[] = [
   { syntax: "# Überschrift", text: "Große Überschrift" },
@@ -16,7 +22,8 @@ const HELP: { syntax: string; text: string }[] = [
   { syntax: "__unterstrichen__  ~~durchgestrichen~~", text: "Hervorheben" },
 ];
 
-const MARK_CLASS: Record<MathRegionKind | "colon", string> = {
+const MARK_CLASS: Record<MathRegionKind | "markdown" | "colon", string> = {
+  markdown: "bg-warning/30",
   auto: "bg-accent/15",
   latex: "bg-accent/25",
   display: "bg-accent/25",
@@ -28,15 +35,21 @@ interface Props {
   value: string;
   onChange: (v: string) => void;
   footer: ReactNode;
+  /** Vom Parser umgewandelte Markdown-Stellen (Hinweis + Hervorhebung) */
+  markdown?: MarkdownConversion[];
 }
 
-export function TextPane({ value, onChange, footer }: Props) {
+export function TextPane({ value, onChange, footer, markdown = [] }: Props) {
   const [help, setHelp] = useState(false);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
 
   const regions = useMemo(() => findMathRegions(value), [value]);
-  const segments = useMemo(() => highlightSegments(value, regions), [value, regions]);
+  const segments = useMemo(
+    () => highlightSegments(value, withMarkdownRegions(regions, markdown)),
+    [value, regions, markdown],
+  );
+  const mdSummary = conversionSummary(markdown);
   const colonCount = useMemo(() => regions.reduce((n, r) => n + r.colons.length, 0), [regions]);
 
   /** Fügt ein Snippet an der Cursorposition ein; `|` im Snippet markiert die Cursor-Zielposition. */
@@ -109,7 +122,8 @@ export function TextPane({ value, onChange, footer }: Props) {
             s.kind ? (
               <mark
                 key={`${i}:${s.text.length}`}
-                data-math={s.kind}
+                data-math={s.kind === "markdown" ? undefined : s.kind}
+                data-markdown={s.kind === "markdown" ? "" : undefined}
                 className={`rounded-sm text-transparent ${MARK_CLASS[s.kind]}`}
               >
                 {s.text}
@@ -149,6 +163,12 @@ export function TextPane({ value, onChange, footer }: Props) {
           </span>
         )}
       </p>
+      {mdSummary && (
+        <p data-testid="markdown-hint" role="status" className="text-small text-muted">
+          <mark className={`rounded-sm px-0.5 ${MARK_CLASS.markdown}`}>Hinweis</mark> {mdSummary}{" "}
+          (gelb markiert). Die Handschrift setzt nur einfachen Text.
+        </p>
+      )}
       {footer}
     </section>
   );

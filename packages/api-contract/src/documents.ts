@@ -1,6 +1,7 @@
 import { PageBackground, PaperSpec } from "@gng/ink-core";
 import { z } from "zod";
 import { DEFAULT_PEN, IsoDateTime, PageFormat, PenSpec, Uuid } from "./common.ts";
+import { DocumentLayout, emptyDocumentLayout } from "./layout.ts";
 
 /** Hintergrund beim Anlegen: Papier oder Arbeitsblatt (Seitenindex ergibt sich aus der Reihenfolge). */
 export const CreateDocumentBackground = z.discriminatedUnion("kind", [
@@ -14,6 +15,8 @@ export const CreateDocumentBody = z.object({
   title: z.string().trim().max(120).default(""),
   background: CreateDocumentBackground,
   pen: PenSpec.default(DEFAULT_PEN),
+  /** Schrift & Layout pro Dokument (Standard: leer = Profilwerte) */
+  layout: DocumentLayout.default(emptyDocumentLayout),
 });
 export type CreateDocumentBody = z.infer<typeof CreateDocumentBody>;
 
@@ -35,6 +38,11 @@ export const PatchDocumentBody = z.object({
   paper: PaperSpec.optional(),
   /** Seitenformat für alle Seiten */
   format: PageFormat.optional(),
+  /**
+   * Schrift & Layout, ersetzt das gespeicherte Layout als Ganzes (kein Merge: die UI sendet den
+   * vollständigen Stand). `null` oder `{}` = zurücksetzen auf Profilwerte; Feld weglassen = unverändert.
+   */
+  layout: DocumentLayout.nullable().optional(),
 });
 export type PatchDocumentBody = z.infer<typeof PatchDocumentBody>;
 
@@ -65,6 +73,8 @@ export const Document = z.object({
   fieldTexts: z.record(Uuid, z.string()),
   seed: z.number().int(),
   pen: PenSpec,
+  /** Schrift & Layout pro Dokument; `{}` bei Altdokumenten */
+  layout: DocumentLayout.default(emptyDocumentLayout),
   libraryId: Uuid.nullable(),
   /** Engine-Version des letzten Renderings (ADR-0008) */
   engineVersion: z.string().nullable(),

@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe) und Admin-Bereich umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe), Admin-Bereich und Schrift & Layout pro Dokument umgesetzt · **Stand:** 2026-11-27 · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -133,6 +133,7 @@ Drei Schritte mit Fortschrittspunkten: (1) Was die App macht, mit einer kurzen A
   - Format: A4/A5, Hoch/Quer
   - Stift: Farbe aus 6 Presets plus eigene, Breite S/M/L
   - **Neu würfeln** (⟳)
+  - **Schrift & Layout** (Regler-Symbol, öffnet das Panel, siehe unten)
   - **Export** (⤓)
 - Die Markup-Hilfe öffnet sich als Popover (`?`) mit Beispielen aus [03](03-texteingabe-und-markup.md).
 - **Mathe-Hilfe (Phase 2):**
@@ -140,6 +141,12 @@ Drei Schritte mit Fortschrittspunkten: (1) Was die App macht, mit einer kurzen A
   - Über dem Textfeld sitzt eine Einfüge-Leiste (Bruch, Potenz, Index, Wurzel, Malpunkt, Geteilt, ≤, ≥, `$…$`, Rechnen). Das Snippet landet am Cursor, Tippflächen ≥ 44 px.
   - Erkannte Mathe-Stellen sind im Textfeld blau hinterlegt (Hervorhebungsschicht hinter der Textarea). Ein Doppelpunkt, der als „geteilt“ gelesen wird (Kontextregel), ist gelb markiert, dazu ein Hinweis: Nur `12 : 4` mit Leerzeichen gilt als „geteilt“, `12:30` bleibt Text. Ein Ausnahme-Escape `\:` gibt es im Parser nicht (Spec 03 sieht `\` vor Sonderzeichen vor, offen).
   - Die Vorschau rendert Mathe über `layout()` der Engine und nutzt die Stil-Regler des Profils (wie der Export).
+- **Schrift & Layout (pro Dokument):**
+  - Im Querformat liegt das Panel über der Textspalte (mindestens 320 px breit), die Vorschau behält ihre Größe (Wunsch des Inhabers nach dem iPad-Test, 2026-11-28). Im Hochformat ist es ein Blatt am unteren Rand. Es ist nicht modal, die Vorschau bleibt sichtbar und aktualisiert sich beim Ziehen (150 ms Debounce).
+  - Gruppen: **Schrift & Zeilen** (je Papiertyp: leer/gepunktet x-Höhe + Zeilenabstand; kariert „Schrift über 1/2 Kästchen“ + „jede/jede zweite Zeile“; liniert nur „jede/jede zweite Zeile“ mit Hinweis „Größe gibt die Lineatur vor“), **Abstände** (Wort, Buchstabe, Absatz), **Ränder** (oben/unten/links/rechts, Erstzeilen-Einzug), **Stil** (Ordentlichkeit, Neigung, verbundene Schrift).
+  - Jedes Zahlenfeld hat Regler und Zahleneingabe mit Einheit (Komma erlaubt, 44-px-Flächen). Nicht gesetzte Felder zeigen den geerbten Wert („Profil: 4,0 mm“ bzw. „Standard: …“); gesetzte Felder haben „zurücksetzen“. Global: „Auf Profil-Standard zurücksetzen“. Ein Punkt am Toolbar-Knopf zeigt ein angepasstes Layout.
+  - Gespeichert wird über den bestehenden Autosave (`PATCH layout`, ersetzt als Ganzes; leeres Layout = `null`). Vorschau und Export nutzen dieselbe Misch-Funktion `resolveLayoutOptions` der Engine. Felder, die für das Papier nicht gelten, sind ausgeblendet; gesetzte, aber wirkungslose Werte meldet das Panel („… werden ignoriert“), zu große Ränder ebenfalls.
+- **Markdown-Hinweis:** Meldet der Parser Umwandlungen (`**fett**`, Link, Tabelle …), steht unter dem Textfeld „3 Markdown-Formatierungen wurden umgewandelt: fett, Link, Tabelle“, die Stellen sind gelb hinterlegt (gleiche Hervorhebungsschicht wie Mathe; Mathe hat Vorrang bei Überlappung).
 - Warnbereich unter dem Editor: fehlende Glyphen (anklickbar, führt direkt in den Recorder für genau diese Zeichen) und Text, der über die Seite läuft.
 - Die Vorschau unterstützt Pinch-Zoom und Doppeltipp für 100 % bzw. Seitenbreite.
 
@@ -199,6 +206,8 @@ Konto (E-Mail, Passkeys), Mitglieder (Phase 4), Datenschutz (Daten exportieren, 
 | REQ-UX-012 | Recorder und Profil bieten die Vorlagen-Sets „Mathe“ und „Griechisch“ mit Abdeckung je Set an. | MUSS | 2 |
 | REQ-UX-013 | Editor-Mathe-Hilfe: Syntax-Popover, Einfüge-Leiste, Hervorhebung erkannter Mathe-Stellen inklusive sichtbarer Doppelpunkt-Kontextregel. | MUSS | 2 |
 | REQ-UX-014 | Profil-Detail zeigt eine Stil-Vorschau mit Beispielsatz; Editor-Vorschau und Export nutzen dieselben Stil-Regler. | MUSS | 2 |
+| REQ-UX-015 | Editor-Panel „Schrift & Layout“ pro Dokument (Schrift & Zeilen, Abstände, Ränder, Stil) mit Platzhaltern aus dem Profil, Zurücksetzen je Feld und global; Vorschau und Export nutzen dieselbe Misch-Funktion. | MUSS | – |
+| REQ-UX-016 | Hinweis mit Hervorhebung, wenn Markdown-Formatierungen in einfachen Text umgewandelt wurden. | SOLL | – |
 
 ## Akzeptanzkriterien
 - [ ] **Gegeben** ein iPad (Querformat) in Safari, **wenn** im Editor getippt wird, **dann** aktualisiert sich die Vorschau sichtbar innerhalb von 300 ms nach der letzten Taste (150 ms Debounce + ≤ 150 ms Render).
@@ -229,7 +238,7 @@ Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck, Lint und `vite bui
 - **Frische Authentifizierung:** `withReauth()` (`src/lib/reauth.ts`) öffnet bei `auth.reauth_required` einen Dialog (Passkey oder Magic Link) und wiederholt die Aktion einmal. Gleichzeitige Anfragen teilen sich einen Dialog.
 - **Fehlermeldungen:** `quota.exceeded` (mit Ressource, Stand, Limit) und `rate_limited` (mit Wartezeit aus `retryAfterSeconds`) sowie `account.disabled`, `invitation.*`, Export-/Löschkonflikte werden im Klartext angezeigt. `consent.required` führt automatisch auf `/consent`.
 - **Einladungslink** `/invitations/<token>`: Der Token wird über die Anmeldung hinweg in `localStorage` gemerkt und nach dem Login wieder angesteuert.
-- **Datenschutzinfo und Nutzungsregeln** (`/privacy`, ohne Anmeldung erreichbar), deutlich als „Entwurf – vom Betreiber zu prüfen“ markiert, verlinkt von Login, Einladung, Einstellungen und Einwilligungsseite.
+- **Datenschutzinfo und Nutzungsregeln** (`/privacy`, ohne Anmeldung erreichbar) (Text vom Inhaber am 2026-11-28 freigegeben, Entwurfs-Hinweis entfernt), verlinkt von Login, Einladung, Einstellungen und Einwilligungsseite.
 - **Händigkeit** (links, rechts, keine Angabe) im Onboarding und auf der Profil-Detailseite.
 - **Smartphone:** Unter 640 px steht die Navigation als untere Leiste, ab 640 px bleibt es die Rail. Der Editor und der Recorder blieben unberührt (Vollflächen-Ansichten ohne Leiste).
 - **Abweichungen:**
@@ -249,6 +258,11 @@ Gebaut in `apps/web` (neue Dateien: `features/editor/{math-regions,MathHelp,Math
   - Das Abdeckungs-Raster zeigt weiter nur Lücken (rot/gelb), nicht alle Zeichen. Abdeckung je Set kommt aus `coverage.bySet`; die API rechnet seit Phase 2 mit den Sets bis Phase 2 (`computeCoverage(…, 2)`).
   - ~~Stil-Regler „Wortabstand“ (`spacingScale`) wirkt weder in der Vorschau noch im Export.~~ Behoben: `spacingScale` skaliert jetzt `wordSpacingMm` (gemessen aus den Kontrollsätzen, sonst 1,1 · x-Höhe), in Vorschau und Export gleich.
   - Vorher ignorierte die Editor-Vorschau die Stil-Regler des Profils, der Export nutzte sie. Beides geht jetzt über dieselbe Abbildung (`toEngineParams`).
+
+## Umsetzungsstand Schrift & Layout (Frontend, 2026-11-27)
+Neu in `apps/web/src/features/editor`: `LayoutPanel.tsx`, `layout-fields.ts` (Felder, Sichtbarkeit je Papier, Reset/Patch-Logik), `markdown-hint.ts`; geändert: `Editor.tsx`, `Toolbar.tsx`, `TextPane.tsx`, `engine.ts` (`toEngineParams` entfällt, `renderPreview` ruft `resolveLayoutOptions`), `autosave.ts` (`layout` im Patch), `math-regions.ts` (Markdown-Bereiche). Geprüft per Unit-Tests, Typecheck, Lint und `tests/e2e/layout.spec.ts` (Chromium + WebKit/iPad; Mock-API plus Flow-Test mit echter API und `validateGoodnotes`). **Nicht** geprüft: echtes iPad mit Pencil/Touch-Bedienung der Regler.
+- **Abweichungen:** Das Panel ist kein modaler Dialog, damit die Vorschau beim Einstellen sichtbar bleibt. Der Markdown-Hinweis liest die Umwandlungen über `extractConversions` (`ast.conversions` des Parsers), die Form hängt am Parser-Vertrag von `@gng/markup`.
+- Stabile `data-testid`s: `toolbar-layout`, `layout-customized`, `layout-panel`, `layout-close`, `layout-reset-all`, `layout-group-<text|spacing|margins|style>`, `layout-field-<gruppe>.<schlüssel>`, `layout-input-/slider-/reset-/hint-<gruppe>-<schlüssel>`, `layout-karoCells-<1|2>`, `layout-lineStep-<1|2>`, `layout-connected-<on|off>`, `layout-text-hint`, `layout-ignored-note`, `markdown-hint`.
 
 ## Umsetzungsstand Admin-Bereich (Frontend, 2026-11-27)
 Geprüft mit Unit-Tests, Typecheck, Lint und `tests/e2e/admin-flow.spec.ts` (Chromium + WebKit/iPad-Emulation, echte API). Nicht auf dem echten iPad und nicht mit einem echten Passkey geprüft.

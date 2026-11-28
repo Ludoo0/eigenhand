@@ -1,6 +1,6 @@
 # 05 – Seiten, Papier & Arbeitsblätter
 
-> **Status:** Entwurf, Papier umgesetzt (Phase 1/2) · **Stand:** 2026-11-27 (Phase 2) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
+> **Status:** Entwurf, Papier umgesetzt (Phase 1/2) · **Stand:** 2026-11-27 (Phase 2, Zeilenraster pro Dokument §3a) · **Verwandt:** [Render-Engine](04-render-engine.md) · [Export](06-export.md) · [UX Arbeitsblatt-Modus](01-ux-ui.md#55-arbeitsblatt-modus) · [Recherche 04 Arbeitsblätter](../research/04-arbeitsblaetter.md) · [Recherche 01 Dateiformat](../research/01-goodnotes-dateiformat.md) · [Datenmodell](08-datenmodell.md)
 
 ## 1. Pakete
 - `packages/paper`: Papierdefinitionen als **Geometrie** (Linien und Raster in mm) und als **PDF-Hintergrund** (`pdf-lib`). Isomorph.
@@ -55,6 +55,18 @@ Die Maße orientieren sich an deutschen Schulheft-Lineaturen. **Sie sind [U] uns
   ```
 - **REQ-PAP-004 (MUSS, 1):** Der PDF-Hintergrund wird aus derselben Geometrie erzeugt: Linienfarbe `#9BB5E0` (Karo/Linien), Mittelband `#E8EEF9`, Linienstärke 0,2 mm, Rand-Linie `#E99` 0,3 mm. Es gibt keine GoodNotes-internen Vorlagen (siehe [Recherche 01 §1.4](../research/01-goodnotes-dateiformat.md)).
 - **REQ-PAP-005 (SOLL, 1):** Papierfarbe weiß oder „Recycling“ (`#F7F3E8`).
+
+## 3a. Zeilenraster pro Dokument
+- **REQ-PAP-006 (MUSS, 2):** Schrift und Zeilenraster lassen sich pro Dokument einstellen (`DocumentLayout.text`, Engine: `PaperTarget.rows`), abhängig vom Papiertyp. Nicht anwendbare Felder werden ignoriert und gemeldet.
+
+| Papier | wirkt | ignoriert |
+|---|---|---|
+| leer | x-Höhe (1,5–8 mm), Zeilenabstand-Faktor (×0,7–3 auf max(9 mm, 2,8 · x-Höhe)), Absatzabstand frei in mm | `karoCells`, `lineStep` |
+| gepunktet | x-Höhe, Zeilenabstand; Grundlinie bleibt auf einer Punktreihe: Schritt = max(1, round(Basis · Faktor / Punktabstand)) Punkte, Basis = max(2 Punkte, 2,8 · x-Höhe) bei gesetzter x-Höhe, sonst 2 Punkte; Absatzabstand auf ganze Punkte gerundet | `karoCells`, `lineStep` |
+| kariert | `karoCells` 1 = x-Höhe 0,6 · Kästchen (bisher), 2 = x-Höhe 1 Kästchen (Schulschrift); Zeilenabstand (karoCells + 1 + freie Kästchen) · `lineStep` Kästchen, also 3/6 bzw. 4/8 Kästchen; Grundlinie immer auf einer Kästchenlinie, schriftliches Rechnen bleibt im Kästchenraster; Absatzabstand auf ganze Kästchen gerundet | `xHeightMm`, `lineSpacing` |
+| liniert | `lineStep` 2 = jede zweite Papierlinie; Größe aus Lineatur bzw. Profil; Absatzabstand auf ganze Linien gerundet | `xHeightMm`, `lineSpacing`, `karoCells` |
+
+Ränder (`margins.*`) gelten auf jedem Papier statt `defaultMarginsMm`; der Heftrand (`marginMm`) und das Einrasten des linken Textbeginns auf eine Kästchenlinie bleiben. Seitenumbruch und Überlauf funktionieren mit allen Kombinationen (Grenzwerte getestet). [U] Ob 2 Kästchen = x-Höhe 1 Kästchen dem Schulgebrauch entspricht, ist am Heft zu prüfen.
 
 ## 4. Arbeitsblatt-Import
 

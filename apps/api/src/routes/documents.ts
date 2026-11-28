@@ -2,7 +2,9 @@ import {
   AddPageBody,
   type CreateDocumentBackground,
   CreateDocumentBody,
+  DocumentLayout,
   IdParam,
+  isLayoutEmpty,
   ListDocumentsQuery,
   PageParams,
   PatchDocumentBody,
@@ -64,6 +66,7 @@ async function documentOut(db: Db, accountId: string, d: DocRow) {
     title: d.title,
     source: d.source,
     fieldTexts: d.fieldTexts,
+    layout: DocumentLayout.parse(d.layout ?? {}),
     seed: d.seed,
     pen: d.pen,
     libraryId: d.libraryId,
@@ -95,6 +98,10 @@ function toBackground(bg: CreateDocumentBackground): PageBackground {
     );
   return { kind: "paper", paper: bg.paper };
 }
+
+/** Leeres/zurückgesetztes Layout wird immer als `{}` gespeichert (Spec 07). */
+const storedLayout = (l: DocumentLayout | null | undefined): DocumentLayout =>
+  isLayoutEmpty(l) ? ({} as DocumentLayout) : (l as DocumentLayout);
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]! % 2 ** 31;
 
@@ -172,6 +179,7 @@ documentsRoutes.post("/documents", async (c) => {
         title: body.title,
         seed: randomSeed(),
         pen: body.pen,
+        layout: storedLayout(body.layout),
         libraryId: profile.activeLibraryId,
       })
       .returning();
@@ -210,6 +218,7 @@ documentsRoutes.patch("/documents/:id", async (c) => {
       ...(body.fieldTexts !== undefined && { fieldTexts: body.fieldTexts }),
       ...(body.seed !== undefined && { seed: body.seed }),
       ...(body.pen !== undefined && { pen: body.pen }),
+      ...(body.layout !== undefined && { layout: storedLayout(body.layout) }),
     })
     .where(
       inAccount(documents, accountId, eq(documents.id, id), eq(documents.revision, body.revision)),
@@ -277,6 +286,7 @@ documentsRoutes.post("/documents/:id/duplicate", async (c) => {
         fieldTexts: src.fieldTexts,
         seed: src.seed,
         pen: src.pen,
+        layout: src.layout,
         libraryId: src.libraryId,
       })
       .returning();

@@ -4,7 +4,7 @@
  * Reine Funktion ohne DB/S3, dadurch ohne Docker testbar. Der Worker ruft sie auf.
  */
 import { createHash } from "node:crypto";
-import type { ExportWarning } from "@gng/api-contract";
+import type { DocumentLayout, ExportWarning } from "@gng/api-contract";
 import {
   exportFilename,
   inkDocumentToGoodnotes,
@@ -14,11 +14,13 @@ import {
 } from "@gng/goodnotes";
 import {
   type EngineParams,
+  type LayoutFieldPath,
   type LayoutResult,
   layout,
   loadMathSupport,
   type ProfileMetrics,
   profileMetricsToParams,
+  resolveLayoutOptions,
 } from "@gng/handwriting-engine";
 import type { GlyphLibrary, InkDocument, PageBackground, PageSize } from "@gng/ink-core";
 import { parse } from "@gng/markup";
@@ -44,6 +46,8 @@ export interface ExportInput {
     spacingScale: number;
     fatigue: number;
   };
+  /** Layout des Dokuments (Snapshot); leer = Profil-/Engine-Standard */
+  layout?: DocumentLayout;
   pages: ExportPageInput[];
   library: GlyphLibrary;
   requestedFormat: "goodnotes" | "pdf";
@@ -64,6 +68,7 @@ export interface ExportOutput {
   /** Dieselben Warnungen im Vertragsformat (`unsupported_tex` → `math_unsupported`) */
   exportWarnings: ExportWarning[];
   overflow: LayoutResult["overflow"];
+  layoutNotes: { ignored: LayoutFieldPath[]; adjusted: LayoutFieldPath[] };
 }
 
 /** Deterministische UUID aus Seed und Index (für angehängte leere Seiten). */
@@ -126,6 +131,8 @@ export function buildEngineParams(
 export async function renderInk(input: ExportInput): Promise<{
   ink: InkDocument;
   warnings: LayoutResult["warnings"];
+  /** Layout-Felder ohne Wirkung auf dem Papier bzw. angepasste Felder (nur Job-Ausgabe, kein Vertrag) */
+  layoutNotes: { ignored: LayoutFieldPath[]; adjusted: LayoutFieldPath[] };
   overflow: LayoutResult["overflow"];
 }> {
   const first = input.pages[0];
@@ -138,11 +145,19 @@ export async function renderInk(input: ExportInput): Promise<{
 
   // Wie die Vorschau: Mathe-Unterstützung (MathJax) vor dem Layout laden, sonst wird TeX als Text gesetzt.
   await loadMathSupport();
+  const resolved = resolveLayoutOptions({
+    library: input.library,
+    profileStyle: input.renderParams,
+    documentLayout: input.layout,
+    paper,
+    size: first.format,
+    pen: { color: input.pen.color, widthMm: PEN_WIDTH_MM[input.pen.width] },
+  });
   const result = layout(
     parse(input.source),
-    { kind: "paper", paper, size: first.format },
+    resolved.target,
     input.library,
-    buildEngineParams(input),
+    resolved.params,
     input.seed,
   );
   const ink = result.doc;
@@ -165,12 +180,13 @@ export async function renderInk(input: ExportInput): Promise<{
     ink: { ...ink, title: input.title, pages },
     warnings: result.warnings,
     overflow: result.overflow,
+    layoutNotes: { ignored: resolved.ignored, adjusted: resolved.adjusted },
   };
 }
 
 /** Pipeline inkl. Fallback-Entscheidung (Spec 06, REQ-EXP-051/063), nutzt den Adapter aus @gng/goodnotes. */
 export async function runExport(input: ExportInput & { exportId: string }): Promise<ExportOutput> {
-  const { ink, warnings, overflow } = await renderInk(input);
+  const { ink, warnings, overflow, layoutNotes } = await renderInk(input);
   const exportWarnings = toExportWarnings(warnings);
   const writerProfile = `engine:${ENGINE_VERSION};gn-schema:${SCHEMA_VERSION}`;
   const backgrounds = await resolveBackgrounds(ink);
@@ -198,6 +214,7 @@ export async function runExport(input: ExportInput & { exportId: string }): Prom
         warnings,
         exportWarnings,
         overflow,
+        layoutNotes,
       };
     reason = r.fallbackReason;
     filename = r.filename;
@@ -215,5 +232,6 @@ export async function runExport(input: ExportInput & { exportId: string }): Prom
     warnings,
     exportWarnings,
     overflow,
+    layoutNotes,
   };
 }

@@ -2,7 +2,7 @@
  * Autosave-Logik (REQ-RMP-017): Debounce, serialisierte Speicherung (nie parallel),
  * Revision-Nachführung und Konflikt-Behandlung. Rein, mit injizierbarer save-Funktion.
  */
-import type { PageFormat, PenSpec } from "@gng/api-contract";
+import type { DocumentLayout, PageFormat, PenSpec } from "@gng/api-contract";
 import type { PaperSpec } from "@gng/ink-core";
 
 export interface SavePatch {
@@ -12,6 +12,8 @@ export interface SavePatch {
   pen?: PenSpec;
   paper?: PaperSpec;
   format?: PageFormat;
+  /** Schrift & Layout; ersetzt als Ganzes, `null` = zurücksetzen */
+  layout?: DocumentLayout | null;
 }
 
 export type AutosaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";

@@ -8,14 +8,38 @@ import { findMathRegions, type MathRegion } from "@gng/markup";
 export { findMathRegions, type MathRegion };
 export type MathRegionKind = MathRegion["kind"];
 
+/** Bereich der Hervorhebungsschicht: Mathe oder umgewandeltes Markdown. */
+export interface HighlightRegion {
+  start: number;
+  end: number;
+  kind: MathRegionKind | "markdown";
+  colons: number[];
+}
+
+/** Mathe-Bereiche plus Markdown-Stellen; Markdown, das Mathe oder eine frühere Stelle überlappt, entfällt. */
+export function withMarkdownRegions(
+  math: readonly MathRegion[],
+  md: readonly { start: number; end: number }[],
+): HighlightRegion[] {
+  const out: HighlightRegion[] = math.map((r) => ({ ...r, colons: [...r.colons] }));
+  for (const m of md) {
+    if (out.some((r) => m.start < r.end && m.end > r.start)) continue;
+    out.push({ start: m.start, end: m.end, kind: "markdown", colons: [] });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
 export interface HighlightSegment {
   text: string;
   /** null = normaler Text */
-  kind: MathRegionKind | "colon" | null;
+  kind: MathRegionKind | "markdown" | "colon" | null;
 }
 
 /** Zerlegt den Text in Segmente (Text, Mathe, Doppelpunkt-als-geteilt) für die Hervorhebungsschicht. */
-export function highlightSegments(text: string, regions: MathRegion[]): HighlightSegment[] {
+export function highlightSegments(
+  text: string,
+  regions: readonly HighlightRegion[],
+): HighlightSegment[] {
   const out: HighlightSegment[] = [];
   let pos = 0;
   for (const r of regions) {
