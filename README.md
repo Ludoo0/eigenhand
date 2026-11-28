@@ -38,6 +38,12 @@ bun run dev                   # api :3000, worker, web https://localhost:5173
 
 Für den Test auf dem iPad braucht die Seite HTTPS im LAN (Secure Context für Pencil-Events).
 
+## Betrieb (Produktion)
+Eigenhand läuft als Docker-Stack auf einem eigenen Server – per `docker compose` mit Let's Encrypt oder über [Dokploy](https://dokploy.com). Fertige Images entstehen nach grüner CI in der GitHub Container Registry. Anleitung: [docs/process/deploy.md](docs/process/deploy.md), Entscheidung: [ADR-0020](docs/architecture/decisions/ADR-0020-produktion-docker-dokploy.md).
+
+## Projektstatus
+Eigenhand ist ein privates Projekt für den eigenen Kreis (Familie und Freunde), das offen geteilt wird. Es gibt keinen öffentlichen Dienst und keine Supportzusage. Issues und Pull Requests sind willkommen, werden aber nach Zeit und Interesse bearbeitet. Sicherheitslücken bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+
 ## Dokumentation
 Alles Weitere steht in [`docs/`](docs/README.md): Specs mit Anforderungs-IDs, Architekturentscheidungen (ADRs), Recherche zum Dateiformat und der aktuelle [Stand](docs/STATUS.md). Die Arbeitsweise im Projekt steht im [Runbook](docs/process/hypervisor-runbook.md) und in [`CLAUDE.md`](CLAUDE.md).
 

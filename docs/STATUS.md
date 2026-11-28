@@ -1,8 +1,9 @@
 # Projektstatus
 
-> **Stand:** 2026-11-28 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
+> **Stand:** 2026-11-29 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
+- **Gesamtstand (2026-11-29):** Phasen 0–4 abgeschlossen, Produktionsbetrieb gebaut ([ADR-0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md)). Der Inhaber hat Eigenhand per Dokploy deployt, es läuft. Repo `Ludoo0/eigenhand` auf GitHub, für die Veröffentlichung vorbereitet ([ADR-0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md): alle Bedingungen erfüllt, `SECURITY.md`).
 - **Phase 2 (Mathe) und Phase 4 (Multi-User & Betrieb): abgeschlossen.** Gemergt am 2026-11-27 (`6feac83`). Der iPad-Test ist bestanden, die drei Befunde aus Phase 4 sind behoben (`d5d1986`, siehe Verlauf 9).
   - Dazu kommen Admin-Bereich, geschlossene Registrierung und Einmal-Code ([ADR-0016](architecture/decisions/ADR-0016-admin-bereich-geschlossene-registrierung.md), beschlossen).
   - `bun run check` ist laut letztem Lauf grün (734 Tests, ein bekannter Flake, siehe unten).
@@ -46,7 +47,7 @@
     - Der Cache für Datenschlüssel hält 10 min, ein laufender Prozess kann ein gelöschtes Konto so lange noch lesen.
     - Arbeitsblatt-Objekte (`worksheets/`) sind nicht verschlüsselt.
   - **Neu aufgefallen:** Die E2E-API nutzt den MinIO-Bucket aus der `.env`, also `gng`. Die E2E-Objekte landen damit im Dev-Bucket. Es fehlt ein `E2E_S3_BUCKET`.
-- **Phase 3 (Arbeitsblätter): abgeschlossen** (2026-11-28). iPad-Test bestanden, signierter Commit `8a47dac` (fasst die unsignierten Zwischenstände und die UX-Überarbeitung zusammen, gleicher Tree), Merge `6b8a2b1` in `main`. Noch kein Remote, nichts gepusht.
+- **Phase 3 (Arbeitsblätter): abgeschlossen** (2026-11-28). iPad-Test bestanden, signierter Commit `8a47dac` (fasst die unsignierten Zwischenstände und die UX-Überarbeitung zusammen, gleicher Tree), Merge `6b8a2b1` in `main`.
   - **Entscheidungen:**
     - [ADR-0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md): Analyse im Worker, Sandbox-Container `worksheet-worker`, HEIC wandelt der Browser um, alle Arbeitsblatt-Objekte sind verschlüsselt.
     - `distributeFieldTexts` ist kanonisch in `@gng/markup`.
@@ -101,7 +102,7 @@
   - iPad-Test pro Phase.
   - Betrieb nur lokal per Docker, kein Server.
 
-## Was es gibt (Stand Phase 2 + 4)
+## Was es gibt (Stand Phase 2 + 4; Phase 3 und Betrieb in den letzten Zeilen)
 | Bereich | Stand |
 |---|---|
 | `packages/ink-core` | Schemas (u. a. `ProfileMetrics` in `GlyphLibrary.metrics.profile`), Einheiten, Seeded RNG |
@@ -115,35 +116,37 @@
 | `apps/web` | Phase 1 plus Mathe-Hilfe, Snippets, Hervorhebung, Stil-Vorschau, Proben-Sets-Karte, Einstellungen (Passkeys, Sessions, Mitglieder, Einwilligungen, Daten, Admin, Kontingente), `/consent`, `/invitations/$token`, `/privacy` (Entwurf), Händigkeit, Smartphone-Navigation. Haupt-Chunk 749 kB ohne pdf-lib, MathJax-Chunk 1,6 MB lazy |
 | `infra/` | Images per Digest gepinnt, gehärtete App-Container, Healthchecks, Caddy-Header/CSP. `bun run backup`, `restore`, `restore:test`, `monitor` ([ADR-0015](architecture/decisions/ADR-0015-lokaler-betrieb-backup-monitoring.md)). CI aktualisiert (nie auf GitHub gelaufen) |
 | Tests | `bun run check` grün. `e2e`, `e2e:flow`, `e2e:phase4`, `e2e:ratelimit` grün auf Chromium und WebKit/iPad. Mathe-E2E auch gegen den Produktions-Build (`vite preview`) |
+| Phase 3 Arbeitsblätter | `packages/worksheet` (Normalisierung, Rasterung, Entzerrung, Feldvorschläge), Engine 0.3.0 (Feldlayout), Upload/Analyse im Sandbox-Worker, Arbeitsblatt-Modus „Ausfüllen“/„Felder anpassen“, Export auf das Original ([ADR-0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md)) |
+| Produktion | `docker-compose.prod.yml` (+ `standalone`, `external-s3`), Caddy-Gateway, Backup-Container, GHCR-Images, SMTP mit TLS, Start-Prüfung, [Deploy-Anleitung](process/deploy.md) ([ADR-0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md)) |
+| Tests (2026-11-28) | `bun run check` 1189 grün; E2E inkl. Arbeitsblatt-Flows grün auf Chromium und WebKit/iPad; CI auf GitHub grün |
 
 ## Offene Punkte
 - **Braucht den Inhaber:**
-  - Papierfarben entscheiden.
-- **Noch nicht auf dem Gerät geprüft (aus Phase 1):** mehrere Seiten in einer Datei, ein Arbeitsblatt-Anhang mit vielen Seiten, eigenes Thumbnail. Sync (iCloud/Goodnotes Cloud) ist ungetestet (ADR-0010).
-- **Papier:** Die Lineatur-Maße und A5-Ränder sind [U] und an echten Heften nachzumessen. Die PDFs von L1–L3 sind nicht visuell geprüft.
-- **Mathe:**
-  - REQ-RMP-023 (parametrische Skizzen, SOLL) ist offen.
-  - Die Profil-Metriken sind nur mit synthetischen Daten getestet.
-  - Ob die Hervorhebungsschicht bei Zoom und langen Texten sauber sitzt, muss das iPad zeigen.
-  - ~~Ein eigener Parameter `wordSpacingScale` in der Engine wäre sauberer.~~ Erledigt mit „Schrift & Layout“ (2026-11-28).
+  - Papierfarben entscheiden (REQ-PAP-004).
+  - Im laufenden Betrieb bestätigen: Anmelde-Mail über den echten SMTP-Anbieter, Log „Sandbox-Isolation geprüft“ im `worksheet-worker`, Backup + `restore:test` im Container.
+- **Ungetestet im Betrieb:** Let's Encrypt per Caddy (Weg A), externer S3, Backup-Upload zu einem S3-Ziel, Remote-Retention.
+- **Noch nicht auf dem Gerät geprüft:**
+  - Aus Phase 1: mehrere Seiten in einer Datei, Arbeitsblatt-Anhang mit vielen Seiten, eigenes Thumbnail, Sync (iCloud/Goodnotes Cloud, ADR-0010).
+  - Aus Phase 3: echte Kamera-Fotos, HEIC aus der Mediathek, Pencil und Gesten im Feld-Editor, `pageRange` gegen einen echten Goodnotes-Export [U].
+- **Papier:** Lineatur-Maße und A5-Ränder sind [U] und an echten Heften nachzumessen. Die PDFs von L1–L3 sind nicht visuell geprüft.
+- **Arbeitsblätter:** Zeichenrahmen ohne Aufzählung werden nicht als `free` erkannt; ein Sudoku-Gitter wird `grid_area` statt einzelner Zellen; Feldreihenfolge nur per Knopf, nicht per Drag.
+- **Mathe:** REQ-RMP-023 (parametrische Skizzen, SOLL) offen. Profil-Metriken nur mit synthetischen Daten getestet. Hervorhebung bei Zoom und langen Texten auf dem iPad prüfen.
 - **Konten und Betrieb:**
-  - Die Löschung lässt sich noch nicht per Mail-Link zurücknehmen.
-  - Inaktive Konten werden noch nicht nach 12 Monaten gelöscht, Crypto-Shredding (REQ-ACC-063) fehlt.
-  - Die Upload-Rate-Regel kommt erst mit Phase 3.
+  - Die Kontolöschung lässt sich nicht per Mail-Link zurücknehmen.
   - Randfall: Eine Mitglieder-Einladung in ein volles Konto kann bei `OPEN_SIGNUP=false` ein eigenes Konto anlegen.
-  - Alarme für 5xx-Rate, Queue-Wartezeit und Zertifikat fehlen, ebenso ein Offsite-Backup (Kopie von Hand).
+  - Alarme für 5xx-Rate, Queue-Wartezeit und Zertifikatsablauf fehlen (heute: Healthchecks und `monitor`).
   - Kein externer Pentest und kein 4-Wochen-Test mit Familien (Exit-Kriterien Phase 4).
-  - `exportWarnings` mit `pageIndex` werden noch nicht gespeichert.
-- **Erste `infra:up`** nach dem Image-Pinning erstellt postgres, minio und mailpit neu. Die Volumes bleiben erhalten.
-- **Tests:** `apps/web/.../autosave.test.ts` („debounce fasst schnelle Änderungen zusammen“) ist unter Last ein Flake, etwa 1 von 5 vollen Läufen. Der Test ist unverändert seit Phase 1, sein Timing ist zu knapp (40 ms).
-- **DB `gng`:** Sie hat die Migration `0002` aus Track 4 schon vor dem Merge bekommen (additiv, Daten geprüft, Hash identisch). Siehe Runbook-Fallstrick.
+  - Das MinIO-Image `bitnamilegacy/minio` ist eingefroren (keine Sicherheitsupdates); mittelfristig ersetzen.
+- **Tests:** `apps/web/.../autosave.test.ts` („debounce fasst schnelle Änderungen zusammen“) ist unter Last ein Flake (Timing 40 ms zu knapp).
+- **Erledigt seit Phase 4** (früher hier offen): inaktive Konten und Crypto-Shredding (ADR-0017), Upload-Rate-Regel und `exportWarnings` mit `pageIndex`/`fieldId` (Phase 3), Offsite-Backup (Backup-Container mit S3-Upload, ADR-0020).
 
 ## Nächste Phasen (Roadmap `specs/11-roadmap.md`)
-| Phase | Inhalt | Beteiligte Leads |
-|---|---|---|
-| **3 Arbeitsblätter** | PDF-/Foto-Import, Entzerrung per 4 Punkte, Feldvorschläge (pdfjs-Vektoren, opencv-js), Feld-Editor, Text pro Feld, Layout in Feld-Boxen (Feld-ID an `overflow`), Export auf das Original-Blatt; bisher lehnt die API Arbeitsblatt-Dokumente mit 422 ab | Documents (`packages/worksheet`), Backend (Upload-/Analyse-Jobs), Frontend (Arbeitsblatt-Modus), Engine (Feldlayout) |
+Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandidaten nur nach eigener Entscheidung mit ADR: weitere Stifttypen, Vorlagen und Stapel-Export, englische UI, Mitgliedschaft in mehreren Konten.
 
 ## Verlauf
+- **2026-11-29:**
+  - Deploy per Dokploy durch den Inhaber, läuft.
+  - Repo für die Veröffentlichung vorbereitet: `SECURITY.md`, README (Betrieb, Projektstatus), Image-Workflow nur für Pushes im eigenen Repo, STATUS aufgeräumt. Scan der gesamten Historie (25 Commits) ohne Befund.
 - **2026-11-28:**
   - Produktionsbetrieb ([ADR-0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md), [Deployment](process/deploy.md)): `docker-compose.prod.yml` (Dokploy) + `docker-compose.standalone.yml` (eigener Server, Let's Encrypt) + optional `docker-compose.external-s3.yml`; Caddy-Gateway; Backup-Container (lokal + optional S3, Remote-Shredding); Images bauen oder aus GHCR (`images.yml`); SMTP mit Auth/TLS; Start-Prüfung in Produktion; fälschungssichere Client-IP (`TRUST_PROXY_HOPS`); Sandbox-Selbsttest (`SANDBOX_REQUIRE_ISOLATION`). Getestet: kompletter Stack lokal inkl. E2E (Chromium + WebKit), Sandbox ohne Netz und Gegentest, Backup/Restore-Test, `check` 1189 grün. Ungetestet: Dokploy, ACME, echter SMTP, externer S3, `images.yml` auf GitHub.
   - Projekt in **Eigenhand** umbenannt (ADR-0019 Punkt 2): GitHub-Repo `eigenhand` (privat), App-Titel, Passkey-Name, Mails, Datenexport, PDF-Producer. Interne Kürzel `@gng/*`, DB `gng` und der lokale Ordner bleiben.

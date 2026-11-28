@@ -200,7 +200,7 @@ services:
     environment:
       <<: *core-env
       WORKER_QUEUES: worksheet
-      # Selbsttest des Workers: Start verweigern, wenn er nach außen kommt (Name vorläufig, Backend bestätigt)
+      # Selbsttest des Workers: Start verweigern, wenn er nach außen kommt
       SANDBOX_REQUIRE_ISOLATION: ${SANDBOX_REQUIRE_ISOLATION:-true}
       SMTP_HOST: ""
       WORKSHEET_CONCURRENCY: ${WORKSHEET_CONCURRENCY:-1}

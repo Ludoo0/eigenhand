@@ -55,7 +55,7 @@ Dokploy übernimmt TLS und Routing (Traefik). Das Gateway spricht nur HTTP auf P
 - **Update:** Auto-Deploy per Webhook oder „Deploy“ im UI. Mit `pull_policy: build` wird jedes Mal gebaut (Layer-Cache), mit GHCR-Images nur gezogen.
 - Die Compose-Datei hat keine `ports:` (Traefik braucht 80/443 selbst) und keine Bind-Mounts auf Repo-Dateien (die Gateway-Konfiguration steckt im Image). Daten liegen in benannten Volumes.
 - **Nach dem ersten Deploy** immer „Sandbox prüfen“ ausführen (Dokploy-Terminal oder Server-Shell).
-- Zusätzlich prüft der `worksheet-worker` beim Start selbst (`SANDBOX_REQUIRE_ISOLATION`, Standard true; Name vorläufig): Hat er eine Verbindung nach außen, startet er nicht. Nur `docker-compose.external-s3.yml` setzt es bewusst auf `false`.
+- Zusätzlich prüft der `worksheet-worker` beim Start selbst (`SANDBOX_REQUIRE_ISOLATION`, Standard true): Hat er eine Verbindung nach außen, startet er nicht. Nur `docker-compose.external-s3.yml` setzt es bewusst auf `false`.
 
 ## Images bauen oder aus GHCR ziehen
 Jeder App-Dienst hat `build:` **und** `image: ${EIGENHAND_IMAGE_REGISTRY}/<dienst>:${EIGENHAND_IMAGE_TAG}`, gesteuert über `EIGENHAND_PULL_POLICY`:
