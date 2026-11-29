@@ -17,9 +17,10 @@ import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
-import { env } from "../env.ts";
+import { appOrigins, env } from "../env.ts";
 import { conflict, notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
+import { deletionRequestedMail, invitationMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireAdmin } from "../middleware/session.ts";
 import { inviteLink, newInviteToken, sha256Hex } from "../services/accounts.ts";
@@ -218,11 +219,13 @@ adminRoutes.post("/admin/users/:id/deletion", async (c) => {
     ip: clientIp(c),
   });
   const effectiveAt = new Date(now.getTime() + ACCOUNT_LIMITS.deletionGraceDays * 86_400_000);
-  await sendMail(
-    u.email,
-    "Löschung deines Kontos beantragt",
-    `Dein Konto wird am ${iso(effectiveAt).slice(0, 10)} endgültig gelöscht.\nBis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen.\n`,
-  ).catch((err) => console.error("deletion mail failed", String(err)));
+  const delMail = deletionRequestedMail({
+    effectiveAt,
+    settingsUrl: `${appOrigins(env)[0]}/settings`,
+  });
+  await sendMail(u.email, delMail.subject, delMail.text, delMail.html).catch((err) =>
+    console.error("deletion mail failed", String(err)),
+  );
   return c.json({ requestedAt: iso(now), effectiveAt: iso(effectiveAt) }, 202);
 });
 
@@ -372,12 +375,10 @@ adminRoutes.post("/admin/invitations", async (c) => {
     .returning();
   if (!row) throw new Error("insert failed");
   const link = inviteLink(token);
-  if (email && body.sendMail !== false)
-    await sendMail(
-      email,
-      "Einladung",
-      `Du wurdest eingeladen, einen Zugang anzulegen. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${link}\n`,
-    );
+  if (email && body.sendMail !== false) {
+    const mail = invitationMail({ link, ttlDays: ACCOUNT_LIMITS.invitationTtlDays });
+    await sendMail(email, mail.subject, mail.text, mail.html);
+  }
   await audit(db, {
     actorUserId: admin.userId,
     action: "admin.account_invitation_created",

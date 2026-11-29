@@ -84,7 +84,7 @@ describe.skipIf(!url)("Inaktive Konten (Postgres)", () => {
     expect(r1.notices).toBe(1);
     expect(mails.map((m) => m.to)).toEqual([email(stale)]);
     expect(mails[0]?.text).toContain("https://app.test");
-    expect(mails[0]?.text).toMatch(/\d{2}\.\d{2}\.\d{4}/);
+    expect(mails[0]?.text).toMatch(/\d{1,2}\. [A-Za-zä]+ \d{4}/);
     expect((await userRow(stale))?.inactivityNoticeAt).toBeInstanceOf(Date);
     expect((await userRow(fresh))?.inactivityNoticeAt).toBeNull();
     // zweiter Lauf: keine zweite Mail

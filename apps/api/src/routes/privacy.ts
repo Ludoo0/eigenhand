@@ -6,8 +6,10 @@ import type { AppEnv } from "../app.ts";
 import { openObject } from "../crypto/index.ts";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
+import { appOrigins, env } from "../env.ts";
 import { notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody } from "../http.ts";
+import { deletionRequestedMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireFreshAuth, requireMemberLoose } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
@@ -296,12 +298,12 @@ privacyRoutes.post("/account/deletion", requireMemberLoose, requireFreshAuth, as
     ip: clientIp(c),
   });
   // Keine Profilnamen oder Inhalte in der Mail (REQ-ACC-014).
+  const mail = deletionRequestedMail({
+    effectiveAt: new Date(d.effectiveAt),
+    settingsUrl: `${appOrigins(env)[0]}/settings`,
+  });
   await deps
-    .sendMail(
-      ctx.email,
-      "Löschung deines Kontos beantragt",
-      `Dein Konto wird am ${d.effectiveAt.slice(0, 10)} endgültig gelöscht.\nBis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen.\n`,
-    )
+    .sendMail(ctx.email, mail.subject, mail.text, mail.html)
     .catch((err) => console.error("deletion mail failed", String(err)));
   return c.json(d, 202);
 });

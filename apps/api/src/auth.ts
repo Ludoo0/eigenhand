@@ -12,6 +12,7 @@ import type { Env } from "./env.ts";
 import { adminEmails, appOrigins, secureCookies } from "./env.ts";
 import { invitationRegisterPlugin } from "./invitation-register-plugin.ts";
 import { loginCodePlugin } from "./login-code-plugin.ts";
+import { magicLinkMail } from "./mail/render.ts";
 import {
   isSignupAllowed,
   mayReceiveMagicLink,
@@ -38,7 +39,7 @@ export const SESSION_COOKIE_HOST = "__Host-gng_session";
 export function createAuth(
   db: Db,
   e: Env,
-  sendMail: (to: string, subject: string, text: string) => Promise<void>,
+  sendMail: (to: string, subject: string, text: string, html?: string) => Promise<void>,
 ) {
   const secure = secureCookies(e);
   return betterAuth({
@@ -103,11 +104,8 @@ export function createAuth(
           const invite =
             typeof metadata?.invite === "string" ? (metadata.invite as string) : undefined;
           if (!(await mayReceiveMagicLink(db, e, email, invite))) return;
-          await sendMail(
-            email,
-            "Dein Anmelde-Link",
-            `Hier anmelden (15 Minuten gültig, einmal verwendbar):\n\n${url}\n`,
-          );
+          const mail = magicLinkMail({ url });
+          await sendMail(email, mail.subject, mail.text, mail.html);
         },
       }),
       passkey({

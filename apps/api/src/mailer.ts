@@ -1,7 +1,11 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
+import { logoAttachments } from "./mail/logo.ts";
 import type { SmtpConfig } from "./smtp-env.ts";
 
-export type SendMail = (to: string, subject: string, text: string) => Promise<void>;
+/** `html` optional: dann `multipart/alternative` (text + html) mit eingebettetem Logo (CID). */
+export type SendMail = (to: string, subject: string, text: string, html?: string) => Promise<void>;
+
+type Transport = Pick<Transporter, "sendMail">;
 
 /** Nodemailer-Optionen aus der SMTP-Konfiguration (einzeln testbar). */
 export function smtpTransportOptions(e: SmtpConfig) {
@@ -25,11 +29,19 @@ export function smtpTransportOptions(e: SmtpConfig) {
  * SMTP-Versand. Fehler werden ohne Empfänger und Inhalt protokolliert (REQ-NFR-040) und weitergereicht,
  * damit Aufrufer (z. B. der Inaktivitäts-Job) den Versand wiederholen können.
  */
-export function createMailer(e: SmtpConfig): SendMail {
-  const transport = nodemailer.createTransport(smtpTransportOptions(e));
-  return async (to, subject, text) => {
+export function createMailer(
+  e: SmtpConfig,
+  transport: Transport = nodemailer.createTransport(smtpTransportOptions(e)),
+): SendMail {
+  return async (to, subject, text, html) => {
     try {
-      await transport.sendMail({ from: e.SMTP_FROM, to, subject, text });
+      await transport.sendMail({
+        from: e.SMTP_FROM,
+        to,
+        subject,
+        text,
+        ...(html ? { html, attachments: logoAttachments() } : {}),
+      });
     } catch (err) {
       const f = err as { code?: unknown; responseCode?: unknown; command?: unknown };
       console.error(

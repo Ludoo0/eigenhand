@@ -7,6 +7,7 @@
  */
 import { and, eq, lt } from "drizzle-orm";
 import { type Db, schema } from "../db/index.ts";
+import { inactivityNoticeMail } from "../mail/render.ts";
 import type { Storage } from "../storage.ts";
 import { purgeAccount } from "./account-purge.ts";
 import { audit } from "./audit.ts";
@@ -28,7 +29,7 @@ export const ACTIVITY_TOUCH_INTERVAL_MS = DAY;
 export interface InactivityDeps {
   db: Db;
   storage: Storage;
-  sendMail(to: string, subject: string, text: string): Promise<void>;
+  sendMail(to: string, subject: string, text: string, html?: string): Promise<void>;
   /** Kleingeschriebene Admin-Adressen (ausgenommen). */
   adminEmails: string[];
   /** Öffentliche App-Adresse für den Link in der Mail. */
@@ -52,40 +53,6 @@ export interface InactivityResult {
   usersDeleted: number;
   /** Erinnerungsmails, die nicht rausgingen (neuer Versuch am nächsten Tag) */
   mailErrors: number;
-}
-
-const fmtDate = (d: Date) =>
-  d.toLocaleDateString("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "Europe/Berlin",
-  });
-
-/** Text der Erinnerungsmail (Deutsch). */
-export function noticeMail(args: { appOrigin: string; deleteOn: Date; hasAccount: boolean }): {
-  subject: string;
-  text: string;
-} {
-  return {
-    subject: "Du hast dich lange nicht angemeldet",
-    text: [
-      "Hallo,",
-      "",
-      "du hast dich seit über einem Jahr nicht mehr bei Eigenhand angemeldet.",
-      "",
-      `Anmelden genügt, dann bleibt alles, wie es ist: ${args.appOrigin}`,
-      "",
-      `Meldest du dich bis zum ${fmtDate(args.deleteOn)} nicht an, wird dein Zugang gelöscht.`,
-      args.hasAccount
-        ? "Dann werden auch alle Handschriftproben, Dokumente und Exporte deines Kontos gelöscht."
-        : "",
-      "",
-      "Diese Nachricht wird nur einmal verschickt.",
-    ]
-      .filter((l, i, a) => l !== "" || a[i - 1] !== "")
-      .join("\n"),
-  };
 }
 
 /**
@@ -137,13 +104,13 @@ export async function runInactivityJob(
     }
     if (!noticeAt) {
       if (now.getTime() - u.lastActiveAt.getTime() < noticeMs) continue;
-      const mail = noticeMail({
+      const mail = inactivityNoticeMail({
         appOrigin: deps.appOrigin,
         deleteOn: new Date(now.getTime() + graceMs),
         hasAccount: accountOf.has(u.id),
       });
       try {
-        await deps.sendMail(u.email, mail.subject, mail.text);
+        await deps.sendMail(u.email, mail.subject, mail.text, mail.html);
       } catch (err) {
         result.mailErrors++;
         console.error(

@@ -44,7 +44,7 @@ export interface Deps {
   getSession(headers: Headers): Promise<SessionUser | null>;
   /** Handler für `/api/auth/*` (better-auth). */
   authHandler?: (req: Request) => Promise<Response>;
-  sendMail(to: string, subject: string, text: string): Promise<void>;
+  sendMail(to: string, subject: string, text: string, html?: string): Promise<void>;
   config?: Partial<AppConfig>;
 }
 

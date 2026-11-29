@@ -14,6 +14,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { newId } from "./db/ids.ts";
 import { type Db, schema } from "./db/index.ts";
+import { emailCodeMail } from "./mail/render.ts";
 import {
   bindInvitationEmail,
   findInvitationByToken,
@@ -48,7 +49,7 @@ const codeInvalid = () =>
 export function invitationRegisterPlugin(opts: {
   db: Db;
   secret: string;
-  sendMail: (to: string, subject: string, text: string) => Promise<void>;
+  sendMail: (to: string, subject: string, text: string, html?: string) => Promise<void>;
 }) {
   const { db, secret } = opts;
   /** Gesendete Codes je Einladung im Speicher (eine API-Instanz, wie die übrigen Rate Limits). */
@@ -107,11 +108,8 @@ export function invitationRegisterPlugin(opts: {
               emailCodeAttempts: 0,
             })
             .where(eq(schema.invitations.id, inv.id));
-          await opts.sendMail(
-            email,
-            "Dein Bestätigungscode",
-            `Dein Bestätigungscode: ${code}\n\nEr ist ${EMAIL_CODE_MINUTES} Minuten gültig. Wenn du ihn nicht angefordert hast, ignoriere diese Mail.\n`,
-          );
+          const mail = emailCodeMail({ code, minutes: EMAIL_CODE_MINUTES });
+          await opts.sendMail(email, mail.subject, mail.text, mail.html);
           await audit(db, {
             actorUserId: null,
             action: "invitation.email_code_sent",

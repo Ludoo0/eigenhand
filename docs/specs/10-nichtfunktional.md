@@ -1,6 +1,6 @@
 # Spec 10 – Nichtfunktionale Anforderungen
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Plattform- und Browser-Unterstützung
 
@@ -138,3 +138,10 @@ Testdaten: Eine **synthetische Test-Handschrift** (selbst geschriebene Entwickle
 |---|---|
 | REQ-NFR-030 | Migrationen im Container ohne drizzle-kit: `bun apps/api/scripts/migrate.ts` (Journal kompatibel zu `drizzle-kit migrate`, idempotent). `/healthz` = Prozess lebt (Liveness), `/readyz` = Datenbank und Speicher erreichbar, sonst 503 (Readiness). |
 | REQ-API-040 | Client-IP für Rate Limits: `TRUST_PROXY_HOPS` (Standard 1) wählt den Eintrag von rechts in `X-Forwarded-For`; ein vom Client mitgeschicktes Präfix ist wirkungslos. Traefik → Caddy → API: 2. |
+
+### Mails (2026-11-29)
+Systemmails (Einladung, Bestätigungscode, Anmelde-Link, Löschung beantragt, Inaktivitätshinweis) werden in `apps/api/src/mail/render.ts` gerendert und als `multipart/alternative` (Text + HTML) verschickt. Der Text-Teil sagt dasselbe in Klartext (Links ausgeschrieben, Code als 6 Ziffern am Stück).
+- **Aufbau:** Tabellen-Layout (max. 600 px), Inline-Styles, System-Schriftstack (Manrope/Inter nur vorangestellt, nie geladen), „bulletproof“-Button, versteckter Preheader, `lang="de"`. Reines TS, keine Template-Engine.
+- **Dunkler Modus:** `color-scheme`-Meta und `<style>`-Block mit `prefers-color-scheme: dark` sowie `[data-ogsc]`/`[data-ogsb]` (Outlook.com); Tinte `#8EA2FF`, Hintergründe `#0C0C0E`/`#16161A`. Clients, die Farben selbst invertieren, dürfen abweichen.
+- **Keine externen Bilder, kein Tracking.** Das „e“-Zeichen hängt als CID-Anhang an (`cid:eigenhand-mark`, `cid:eigenhand-mark-dark`, PNG 68×68, als Base64-Konstante in `mail/mark-png.ts`, damit Worker und API ohne Dateipfade auskommen); im dunklen Modus wird die helle Variante aus- und die dunkle eingeblendet.
+- **Sicherheit:** Alle eingesetzten Werte werden HTML-escaped; URLs nur `http(s)://` oder `/`-relativ, sonst wird der Versand mit Fehler abgebrochen.
