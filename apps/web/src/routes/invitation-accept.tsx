@@ -302,7 +302,8 @@ function Check({
         onChange={(e) => onChange(e.target.checked)}
         className="mt-0.5 size-6 shrink-0 accent-[var(--color-accent,currentColor)]"
       />
-      <Label htmlFor={id} className="min-h-6 text-body font-normal leading-6">
+      {/* block statt flex (shadcn-Label): sonst zerfällt der Satz mit Link in Spalten. */}
+      <Label htmlFor={id} className="block min-h-6 text-body font-normal leading-6">
         {children}
       </Label>
     </div>
