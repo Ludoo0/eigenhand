@@ -4,7 +4,7 @@
 
 Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** in die **eigene Handschrift** des Nutzers umsetzt und als **`.goodnotes`-Datei mit echten, editierbaren Strichen** ausgibt. Das Ziel ist eine leere, linierte oder karierte Seite oder ein importiertes Arbeitsblatt. Es gibt keine KI ([ADR-0004](architecture/decisions/ADR-0004-keine-ki.md)).
 
-**Stack:** Bun + TypeScript · React + Vite + Tailwind + shadcn/ui · Hono · Postgres · MinIO · Docker Compose. Details: [Architektur](architecture/overview.md).
+**Stack:** Bun + TypeScript · React + Vite + Tailwind + shadcn/ui · Hono · Postgres · RustFS (S3) · Docker Compose. Details: [Architektur](architecture/overview.md).
 
 ## Wegweiser
 

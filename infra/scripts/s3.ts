@@ -85,6 +85,17 @@ export async function removeBucket(t: S3Target, bucket: string): Promise<void> {
     throw new Error(`Bucket ${bucket} löschen: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
 }
 
+/** Zusatzargument für GNU tar unter Windows (Git Bash): sonst deutet es `C:\…` als Host `C`. */
+let tarFlags: Promise<string[]> | undefined;
+function tarExtra(): Promise<string[]> {
+  tarFlags ??= (async () => {
+    if (process.platform !== "win32") return [];
+    const v = await run(["tar", "--version"], { allowFail: true });
+    return /GNU tar/.test(v.stdout) ? ["--force-local"] : [];
+  })();
+  return tarFlags;
+}
+
 function safeKey(key: string): string {
   if (key.startsWith("/") || key.split("/").includes(".."))
     throw new Error(`unsicherer Schlüssel: ${key}`);
@@ -102,7 +113,7 @@ export async function mirrorToTar(t: S3Target, workDir: string, destTar: string)
     await mkdir(dirname(path), { recursive: true });
     await Bun.write(path, c.file(key));
   }
-  await run(["tar", "-C", root, "-cf", destTar, "."]);
+  await run(["tar", ...(await tarExtra()), "-C", root, "-cf", destTar, "."]);
   return keys.length;
 }
 
@@ -124,7 +135,7 @@ export async function restoreFromTar(
 ): Promise<number> {
   const dir = join(workDir, "extract");
   await mkdir(dir, { recursive: true });
-  await run(["tar", "-C", dir, "-xf", tarPath]);
+  await run(["tar", ...(await tarExtra()), "-C", dir, "-xf", tarPath]);
   const c = client(t);
   for (const f of await walk(dir)) {
     await c.write(relative(dir, f).split("\\").join("/"), Bun.file(f));

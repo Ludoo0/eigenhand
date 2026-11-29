@@ -22,7 +22,7 @@ Getippten oder eingefügten Text, inkl. Mathe, auf leeren, linierten oder karier
                 └────────┬─────────┘
           ┌──────────────┼───────────────┐
    ┌──────▼──────┐  ┌────▼─────┐   ┌─────▼──────┐
-   │ apps/api    │  │ Postgres │   │  MinIO (S3)│
+   │ apps/api    │  │ Postgres │   │ RustFS (S3)│
    │ Bun + Hono  │◄─►│ + pg-boss│◄─►│ PDFs, Bilder,│
    └──────┬──────┘  └────▲─────┘   │ Exporte    │
           │ Jobs          │         └─────▲──────┘
@@ -80,14 +80,14 @@ Texteingabe ─► markup.parse() ─► BlockAST
           ─► InkDocument  ── SVG-Vorschau im Browser (live, < 100 ms/Seite)
 Export ─► POST /documents/:id/exports ─► pg-boss Job ─► worker:
           Engine erneut (gleicher Seed, gleiche Bibliotheksversion) ─► goodnotes.write() ─► goodnotes.validate()
-          ├─ ok   ─► MinIO ─► Download-URL (.goodnotes)
-          └─ Fehler ─► pdf-export ─► MinIO ─► Download-URL (.pdf) + Hinweis
+          ├─ ok   ─► S3 ─► Download-URL (.goodnotes)
+          └─ Fehler ─► pdf-export ─► S3 ─► Download-URL (.pdf) + Hinweis
 ```
 Der Server rendert neu, statt dem Client-InkDocument zu vertrauen. Das verhindert manipulierte Eingaben und hält eine einzige Wahrheit. Determinismus garantieren Seed, Engine-Version und Bibliotheksversion.
 
 ### 5.3 Arbeitsblatt
 ```
-Upload PDF/Foto ─► MinIO ─► worker: (Foto: EXIF, Entzerrung mit Nutzer-Ecken) ─► Seiten-PDF
+Upload PDF/Foto ─► S3 ─► worker: (Foto: EXIF, Entzerrung mit Nutzer-Ecken) ─► Seiten-PDF
                           ─► worksheet.suggestFields() ─► fields (vorgeschlagen)
 Editor: Felder bestätigen/ändern, Text pro Feld ─► Engine layoutet in Feld-Boxen ─► Export wie 5.2
 ```
@@ -99,7 +99,7 @@ Editor: Felder bestätigen/ändern, Text pro Feld ─► Engine layoutet in Feld
 | Mandantentrennung | Jede Query wird über `account_id` gescoped (Drizzle-Helper), Tests dafür |
 | API-Vertrag | zod-Schemas in `api-contract`, Hono-RPC-Client im Web, OpenAPI generiert ([Spec 07](../specs/07-api.md)) |
 | Jobs | pg-boss (Postgres-basiert, kein Redis), Retries, Idempotenz-Keys |
-| Dateien | MinIO über `Bun.s3`, kurzlebige presigned URLs |
+| Dateien | S3 (RustFS) über `Bun.s3`, kurzlebige presigned URLs |
 | Versionierung | `engine_version` (semver) und `library_version` am Dokument → reproduzierbare Exporte |
 | Observability | strukturierte JSON-Logs (pino-kompatibel), `/healthz`, Metriken optional (Prometheus) |
 | Tests | `bun test` (Unit, Golden Files), Playwright (E2E, iPad-Viewport), visuelle Regression der Engine-SVGs ([Spec 10](../specs/10-nichtfunktional.md)) |

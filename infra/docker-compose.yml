@@ -1,5 +1,5 @@
 # Lokaler Betrieb (ADR-0003). Start nur der Infrastruktur für die Entwicklung:
-#   docker compose -f infra/docker-compose.yml --env-file .env up -d postgres minio minio-init
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d postgres s3 s3-init
 # Vollständiger Betrieb inkl. App-Container und Caddy:
 #   docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d --build
 name: gng
@@ -32,42 +32,42 @@ services:
       timeout: 3s
       retries: 20
 
-  minio:
-    # Hinweis: Die offiziellen minio/minio-Images sind auf Docker Hub/Quay nicht mehr abrufbar (Stand 2026-11);
-    # bitnamilegacy/minio ist ein eingefrorenes, funktionsfähiges Abbild (mc enthalten).
-    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
+  # S3-Speicher (ADR-0023): RustFS, S3-API auf 9000, Web-Konsole auf 9001 (nur 127.0.0.1).
+  # Login der Konsole: S3_ACCESS_KEY / S3_SECRET_KEY. Der Dienst hieß früher `minio`.
+  s3:
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c # RustFS 1.0.7
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-gng}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-gng-dev-secret}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-gng}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-gng-dev-secret}
+      # leer = Logs nach stdout (docker logs), kein Schreiben nach /logs
+      RUSTFS_OBS_LOG_DIRECTORY: ""
     networks: [default, sandbox]
     ports:
-      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "127.0.0.1:${S3_PORT:-${MINIO_PORT:-9000}}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-${MINIO_CONSOLE_PORT:-9001}}:9001"
     volumes:
-      - miniodata:/bitnami/minio/data
+      - s3data:/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  # Legt den Bucket einmalig an und beendet sich.
-  minio-init:
-    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
+  # Legt den Bucket einmalig über die S3-API an und beendet sich (infra/scripts/s3-init.ts, kein mc).
+  s3-init:
+    image: oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
     depends_on:
-      minio:
+      s3:
         condition: service_healthy
     environment:
+      S3_ENDPOINT: http://s3:9000
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-gng}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-gng-dev-secret}
       S3_BUCKET: ${S3_BUCKET:-gng}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY &&
-      mc mb --ignore-existing local/$$S3_BUCKET &&
-      echo bucket ready
-      "
+    volumes:
+      - ./scripts:/scripts:ro
+    command: ["bun", "/scripts/s3-init.ts"]
     restart: "no"
 
   # Mailpit als Dev-Mailer (Magic Link): Web-UI auf :8025, SMTP auf :1025
@@ -100,7 +100,7 @@ services:
     env_file: ../.env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3:9000
       SMTP_HOST: mailpit
       DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
     # Nur lokal gebunden: für Monitoring (bun run monitor) und /metrics; Caddy blockt /metrics nach außen
@@ -124,7 +124,7 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
 
   worker:
@@ -136,7 +136,7 @@ services:
     env_file: ../.env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3:9000
       DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
       # Erinnerungsmail inaktiver Konten (Job account.inactivity): Mailpit im Compose-Netz
       SMTP_HOST: mailpit
@@ -163,12 +163,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
 
   # Sandbox für fremde Dateien (ADR-0018, REQ-NFR-022): parst Arbeitsblätter (pdfjs, opencv, sharp).
   # Nur im Netz `sandbox` (internal: kein Internet, kein Mailpit, kein Zugriff auf andere Dienste außer
-  # postgres und minio), ohne Root, read-only, ohne Capabilities, mit Speicher- und CPU-Grenze.
+  # postgres und s3), ohne Root, read-only, ohne Capabilities, mit Speicher- und CPU-Grenze.
   worksheet-worker:
     profiles: [app]
     build:
@@ -178,7 +178,7 @@ services:
     env_file: ../.env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-gng}:${POSTGRES_PASSWORD:-gng}@postgres:5432/${POSTGRES_DB:-gng}
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3:9000
       DATA_MASTER_KEY: ${DATA_MASTER_KEY:-}
       # Nur diese Queues; Backend wertet WORKER_QUEUES im Worker aus (Allow-List, Komma-getrennt)
       WORKER_QUEUES: worksheet
@@ -207,7 +207,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
 
   web:
@@ -256,6 +256,6 @@ networks:
 
 volumes:
   pgdata:
-  miniodata:
+  s3data:
   caddy_data:
   caddy_config:

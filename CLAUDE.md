@@ -15,7 +15,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
   - `apps/web`: React + Vite + Tailwind + shadcn/ui
   - `apps/api`: Hono + Drizzle + better-auth
   - `apps/worker`: pg-boss
-  - Postgres, MinIO, Docker Compose
+  - Postgres, RustFS (S3), Docker Compose
   - Kein Python im Produkt ([ADR-0001](docs/architecture/decisions/ADR-0001-bun-typescript.md)–[0003](docs/architecture/decisions/ADR-0003-postgres-docker-minio.md))
 - **Handschrift = Glyphenbibliothek** aus echten Strichen, kein ML ([ADR-0005](docs/architecture/decisions/ADR-0005-glyphen-bibliothek.md)).
 - **Export:** eigener TS-Writer für `.goodnotes`, konservativ (nur Kugelschreiber, eine Breite pro Strich). Jede Datei wird vor dem Download geprüft, bei Fehlern gibt es ein PDF ([ADR-0006](docs/architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md)).
@@ -58,7 +58,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 - Test auf dem iPad mit Safari ≥ 18.2: Die Pencil-Testseite braucht **HTTPS im LAN** (Secure Context für `getCoalescedEvents`).
 
 ## Befehle
-Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur per `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres minio minio-init mailpit`.
+Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur per `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres s3 s3-init mailpit`.
 
 | Befehl | Zweck |
 |---|---|
@@ -70,7 +70,7 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run db:generate` / `db:migrate` | Drizzle-Migrationen (apps/api, Ordner `apps/api/drizzle`) |
 | `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
 | `bun run e2e:invitation` | Einladung per Formular mit Passkey/Code (ADR-0024), wie `e2e:flow` nur mit `E2E_DATABASE_URL` auf eine Wegwerf-DB |
-| `bun run infra:up` / `infra:down` / `stack:up` | Postgres+MinIO+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
+| `bun run infra:up` / `infra:down` / `stack:up` | Postgres+RustFS+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
 | `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
 | `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |
 | `bun run lab` | Pencil-Lab (HTTPS, LAN) |

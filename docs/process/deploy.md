@@ -1,13 +1,13 @@
 # Deployment (Produktion)
 
-> **Stand:** 2026-11-28 · Gilt für `docker-compose.prod.yml`. Lokale Entwicklung und der lokale Docker-Stack bleiben wie in [infra/README.md](../../infra/README.md). Erprobt: Stack ohne Domain (HTTP und HTTPS auf localhost), Backup, Restore, Remote-Upload. **Ungetestet:** Let's Encrypt (ACME) und Dokploy selbst, siehe Abschnitt „Teststand“.
+> **Stand:** 2026-11-29 · Gilt für `docker-compose.prod.yml`. Lokale Entwicklung und der lokale Docker-Stack bleiben wie in [infra/README.md](../../infra/README.md). Erprobt: Stack ohne Domain (HTTP und HTTPS auf localhost), Backup, Restore, Remote-Upload. **Ungetestet:** Let's Encrypt (ACME) und Dokploy selbst, siehe Abschnitt „Teststand“.
 
 ## Überblick
 Ein Stack, zwei Wege. Alle Dienste laufen unter dem Compose-Projekt `eigenhand`, **ohne Host-Ports** (außer dem Gateway im Standalone-Betrieb):
 
 | Dienst | Aufgabe |
 |---|---|
-| `postgres`, `minio` (+ `minio-init`) | Datenbank und S3-Speicher (MinIO optional, externer S3 möglich) |
+| `postgres`, `s3` (+ `s3-init`) | Datenbank und S3-Speicher (RustFS, ADR-0023; optional, externer S3 möglich). `s3-init` legt den Bucket über die S3-API an |
 | `migrate` | Einmal-Job: Datenbankmigrationen (Image von `api`) |
 | `api`, `worker` | HTTP-API, Hintergrundjobs |
 | `worksheet-worker` | Sandbox für fremde Arbeitsblätter (Netz `sandbox`, `internal: true`, kein Internet, ADR-0018) |
@@ -21,7 +21,7 @@ Kein Mailpit: Anmeldung läuft über Mail, dafür ist ein **externer SMTP-Server
 - Server mit Docker Engine ≥ 25 und Docker Compose v2 (≥ 2.24 wegen `required: false` bei `depends_on`), **RAM ≥ 4 GB** (Bauen der Images mit opencv/sharp; zur Laufzeit belegt der Sandbox-Worker bis 2 GB) und ca. 10 GB Platz für Images und Daten. Wer nur GHCR-Images zieht, braucht zum Bauen nichts, aber weiterhin ≥ 2 GB.
 - DNS: A/AAAA-Eintrag der Domain (z. B. `eigenhand.example.org`) zeigt auf den Server.
 - Externer SMTP-Zugang (Host, Port, Login) mit passendem Absender (SPF/DKIM).
-- Nur Weg A: Firewall erlaubt eingehend TCP 80 und 443 sowie UDP 443 (HTTP/3). Alles andere bleibt zu (Postgres, MinIO und API sind nie veröffentlicht).
+- Nur Weg A: Firewall erlaubt eingehend TCP 80 und 443 sowie UDP 443 (HTTP/3). Alles andere bleibt zu (Postgres, S3 und API sind nie veröffentlicht).
 
 ## Konfiguration (beide Wege)
 1. `.env.production.example` kopieren (Weg A nach `.env`, Weg B: Werte in die Dokploy-Umgebung eintragen).
@@ -43,7 +43,13 @@ Ab jetzt geben wir die Dateien als Kurzform an: `dc` = `docker compose -f docker
 - **Status/Logs:** `dc ps`, `dc logs -f api worker`, `curl -s https://<domain>/healthz`. Ein Dienst im Status `unhealthy` zeigt `dc logs <dienst>`.
 - **Update:** `git pull && dc up -d --build` (Migrationen laufen im Dienst `migrate` automatisch vor der API). Alte Images aufräumen: `docker image prune`.
 - **Stoppen:** `dc down` (Daten bleiben in den Volumes). Nie `down -v`, das löscht Datenbank, Speicher und Backups.
-- **Externer S3 statt MinIO:** `COMPOSE_PROFILES=` leer lassen, `S3_*` setzen und `docker-compose.external-s3.yml` als dritte Datei anhängen. Achtung: Der Sandbox-Worker verliert dort seine Netz-Isolation (Datei erklärt warum). Entscheidung bewusst treffen.
+- **Externer S3 statt RustFS:** `COMPOSE_PROFILES=` leer lassen, `S3_*` setzen und `docker-compose.external-s3.yml` als dritte Datei anhängen. Achtung: Der Sandbox-Worker verliert dort seine Netz-Isolation (Datei erklärt warum). Entscheidung bewusst treffen.
+
+## Objektspeicher (RustFS)
+Der mitgelieferte S3-Speicher ist RustFS (Image per Digest festgenagelt, aktuell 1.0.7; ADR-0023). Profil `s3` (Standard in `.env.production.example`); der alte Name `minio` gilt als Alias, bestehende Dokploy-Umgebungen mit `COMPOSE_PROFILES=minio` starten also unverändert. `S3_ENDPOINT` ist standardmäßig `http://s3:9000`; das Netzwerk-Alias `minio` am Dienst `s3` hält auch ein ausdrücklich gesetztes `S3_ENDPOINT=http://minio:9000` am Laufen.
+- Daten: Volume `s3data` (`/data`, Nutzer 10001). Zugang: `S3_ACCESS_KEY` (Standard `eigenhand`) und `S3_SECRET_KEY`. Healthcheck: `GET /health/ready` auf Port 9000.
+- **Keine Host-Ports.** Die Web-Konsole (Port 9001, Login mit `S3_ACCESS_KEY`/`S3_SECRET_KEY`) ist nur im Compose-Netz erreichbar. Zum Ansehen: Container-IP auf dem Server ermitteln (`docker inspect -f "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}" <projekt>-s3-1`), dann vom eigenen Rechner `ssh -L 9001:<container-ip>:9001 <server>` und `http://127.0.0.1:9001/rustfs/console/` öffnen (ungetestet). Die Inhalte sind verschlüsselt (ADR-0017) und dort nicht lesbar.
+- Die Sandbox (`worksheet-worker`) erreicht `s3` wie bisher `minio` über das interne Netz `sandbox`.
 
 ## Weg B: Dokploy
 Dokploy übernimmt TLS und Routing (Traefik). Das Gateway spricht nur HTTP auf Port 80.
@@ -92,24 +98,61 @@ Der Dienst `backup` sichert täglich um `BACKUP_TIME` (Zeitzone `TZ`) und beim e
 - **Backups kopieren:** `docker run --rm -v eigenhand_backups:/b -v "$PWD":/out alpine tar -C /b -czf /out/backups.tgz .` (Volume-Name: `<projekt>_backups`).
 - **Monitoring:** `curl https://<domain>/healthz` (Liveness). Von außen sind `/readyz` und `/metrics` gesperrt. Gesamtprüfung (API, DB, S3, Fallback-Rate, Backup-Alter): `dc run --rm backup monitor` (nutzt `METRICS_TOKEN`; Exit 1 bei Alarm, per cron/Uptime-Monitor aufrufbar).
 
+## Umstieg MinIO → RustFS (ADR-0023)
+Einmalige Migration der Produktion (Dokploy, Projekt mit mitgeliefertem MinIO, Profil `minio`). Dauer: bei wenigen hundert Objekten etwa 15 Minuten, davon ca. 5 Minuten Wartung. **Nur ausführen, wenn gerade niemand die App braucht.** Das alte Volume wird nirgends gelöscht, der Rückweg bleibt bis zu deinem Schritt 9 offen.
+
+Platzhalter: `<projekt>` = Compose-Projektname in Dokploy (`docker ps` zeigt Container als `<projekt>-api-1`), `dc` = `docker compose -p <projekt> -f <Pfad>/docker-compose.prod.yml --env-file <Pfad>/.env` (Dokploy-Terminal oder Server-Shell; Pfad meist `/etc/dokploy/compose/<projekt>/code`, `.env` liegt dort neben der Compose-Datei). Die Zugangswerte `S3_ACCESS_KEY` (Standard `eigenhand`), `S3_SECRET_KEY`, `S3_BUCKET` (Standard `eigenhand`) stehen in der Dokploy-Umgebung und bleiben **unverändert**. Die Befehle lesen sie aus der Shell: vorher `set -a; . <Pfad>/.env; set +a` ausführen (setzt `S3_*` in die Shell, Standardwerte bei fehlenden Einträgen: `: "${S3_ACCESS_KEY:=eigenhand}" "${S3_BUCKET:=eigenhand}"`).
+
+1. **Backup und Test auf dem alten Stand.** `dc run --rm backup backup`, danach `dc run --rm backup restore:test latest`. Erwartet „RESTORE-TEST BESTANDEN“. Die Zeile „… N Objekte“ des Backups notieren (= Soll-Objektzahl). Das Backup-Verzeichnis (Volume `backups`) bleibt bis zum Schluss liegen.
+2. **Wartung beginnen.** In Dokploy unter Domains die Domain des Dienstes `gateway` entfernen oder `dc stop gateway`. Dann alles Schreibende stoppen und den alten Speicher entfernen (nur Container, die Volumes bleiben): `dc stop gateway api worker worksheet-worker backup` und `dc rm -sf minio minio-init`.
+3. **Alten Speicher als Einmal-Container starten** (mit dem alten Volume, im Netz des Projekts, unter dem Namen `minio-old`):
+   ```
+   docker run -d --name minio-old --network <projekt>_default \
+     -v <projekt>_miniodata:/bitnami/minio/data \
+     -e MINIO_ROOT_USER="$S3_ACCESS_KEY" -e MINIO_ROOT_PASSWORD="$S3_SECRET_KEY" \
+     bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
+   ```
+   Prüfen (nach ca. 10 Sekunden): `docker exec minio-old curl -fsS -o /dev/null http://localhost:9000/minio/health/live` antwortet ohne Fehler (Exit 0). Der Container hat bewusst keine Portfreigabe.
+4. **Neue Version deployen.** In Dokploy den Stand mit ADR-0023 auswählen (Branch/Commit), in der Umgebung `COMPOSE_PROFILES=s3` setzen (`minio` funktioniert als Alias auch, `.env.production.example` nennt jetzt `s3`), „Deploy“. Der erste Deploy baut/zieht die Images und startet den neuen Dienst `s3` samt `s3-init` (legt den leeren Bucket an). **Sofort danach** wieder anhalten, damit die App nicht in den leeren Bucket schreibt: `dc stop gateway api worker worksheet-worker backup`. Prüfen: `dc ps s3 s3-init` zeigt `s3` healthy und `s3-init` beendet mit Exit 0; `dc logs s3-init` enthält „bucket ready“.
+5. **Objekte kopieren** (beide Seiten über die S3-API; Ziel = neuer `s3`, Quelle = `minio-old`):
+   ```
+   dc run --rm --no-deps \
+     -e SRC_S3_ENDPOINT=http://minio-old:9000 -e SRC_S3_ACCESS_KEY="$S3_ACCESS_KEY" \
+     -e SRC_S3_SECRET_KEY="$S3_SECRET_KEY" -e SRC_S3_BUCKET="$S3_BUCKET" \
+     backup s3-copy
+   ```
+   Erwartet am Ende „KOPIE VOLLSTÄNDIG“ und gleiche Zahl und Bytes bei Quelle und Ziel; die Objektzahl der Zeile „Vergleich“ muss der Soll-Zahl aus Schritt 1 entsprechen (nur wenn zwischen Backup und Wartung noch etwas geschrieben wurde, ist sie größer). Bei Fehlern den Befehl einfach wiederholen (idempotent: Vorhandenes wird übersprungen). Das Skript löscht nie etwas, die Quelle bleibt unverändert.
+6. **Alten Einmal-Container entfernen:** `docker rm -f minio-old`. Das Volume `<projekt>_miniodata` bleibt.
+7. **Starten und prüfen.** `dc up -d` (alle Dienste), Domain in Dokploy wieder eintragen bzw. `dc start gateway`. Dann:
+   - `dc ps`: alle Dienste healthy, `migrate` und `s3-init` beendet (Exit 0).
+   - `dc run --rm backup monitor` meldet keinen Alarm (u. a. `gng_storage_up` = S3 erreichbar); `/readyz` intern: `dc exec api bun -e "fetch('http://localhost:3000/readyz').then(async r => console.log(r.status, await r.text()))"` → 200.
+   - **Stichprobe:** im Browser anmelden, ein Profil öffnen, eine bestehende Datei (Export oder Arbeitsblatt) herunterladen und öffnen; einen neuen Export erzeugen und herunterladen.
+   - `dc run --rm backup backup` und `dc run --rm backup restore:test latest`: „RESTORE-TEST BESTANDEN“, Objektzahl gleich der Soll-Zahl. Das neue Backup enthält `objects.tar.enc` (alte Backups mit `minio.tar.enc` bleiben wiederherstellbar, die neuen liest allerdings nur der neue Backup-Container).
+8. **Rückweg** (bei Problemen bis einschließlich Schritt 7, Daten im alten Volume sind unverändert): Wartung wie in Schritt 2 (`dc stop gateway api worker worksheet-worker backup`, `dc rm -sf s3 s3-init`), in Dokploy `COMPOSE_PROFILES=minio` und den **alten** Commit/Tag wählen (bei GHCR: `EIGENHAND_IMAGE_TAG` auf den alten Tag), „Deploy“. Der alte Stand liest das Volume `<projekt>_miniodata` wie zuvor. Das Zurückschalten ist erprobt. Was seit Schritt 7 neu geschrieben wurde (Objekte), fehlt im alten Speicher (bei Bedarf `s3-copy` in Gegenrichtung nach demselben Muster). Das neue Volume `<projekt>_s3data` bleibt zum Auswerten liegen.
+9. **Aufräumen, erst nach Bestätigung** (z. B. nach 14 Tagen Betrieb und einem erfolgreichen Restore-Test auf dem neuen Stand): `docker volume rm <projekt>_miniodata`. Das entscheidest du, nicht wir. Danach entfällt auch der Rückweg.
+
+Umgebung nach der Migration: `COMPOSE_PROFILES=s3`, `S3_ENDPOINT` leer lassen oder `http://s3:9000` (ein bestehendes `http://minio:9000` funktioniert über das Netzwerk-Alias weiter). Sonst ändert sich nichts.
+
 ## Sandbox prüfen
 Nach jedem Deploy und jeder Änderung an Netzen oder Domains (Weg B: `docker compose -p <dokploy-projektname> …` oder Container-Terminal im UI):
 ```
 dc exec worksheet-worker bun -e "fetch('https://example.com').then(() => console.log('INTERNET!'), () => console.log('kein Internet (ok)'))"
 ```
 
-## Teststand (2026-11-28)
+## Teststand (2026-11-28, ergänzt 2026-11-29)
 Getestet auf Docker Desktop mit Projekt `eigenhand-test`, Wegwerf-Secrets, Test-Mailpit (nur im Test, nie in Produktion):
 - alle Dienste healthy, Migration, `/healthz`, API über Gateway, Header (CSP, HSTS), `/metrics` und `/readyz` extern 404;
 - HTTPS mit Caddy-interner CA auf `localhost`, E2E `phase1-flow` und `worksheet-flow` (Chromium und WebKit/iPad) grün über `tests/e2e/playwright.stack.config.ts`;
-- Sandbox: kein Internet, kein Mailpit, kein API-Zugriff, aber postgres und minio;
+- Sandbox: kein Internet, kein Mailpit, kein API-Zugriff, aber postgres und s3 (zuvor minio);
 - Rate-Limit-Schlüssel: Standalone-Modus ignoriert gefälschte `X-Forwarded-For`-Header, Traefik-Modus (2 Hops) trennt Clients nach dem ersten Eintrag;
 - Backup im Container, Restore-Test inkl. Schlüsselbund und Stichprobe, Remote-Upload mit Shredding, Monitor;
 - Images aus einer lokalen Registry (`pull_policy: always`).
 
+**Teststand RustFS (2026-11-29, ADR-0023, Image 1.0.7):** Projekt `eigenhand-rustfs-test` mit Wegwerf-Secrets: alle Dienste healthy, `s3-init` Exit 0, Sandbox erreicht `s3` und über das Alias `minio`, E2E `phase1-flow` und `worksheet-flow` (Chromium und WebKit/iPad) grün, Backup mit 30 Objekten, `restore:test` und `monitor` grün. Die Umstiegsanleitung ist an einem Projekt mit altem Stand (MinIO, 31 Objekte) durchgespielt, einschließlich Rückweg (siehe Abschnitt „Umstieg“). Ungetestet bleiben die Web-Konsole hinter SSH-Tunnel und Dokploy selbst.
+
 **Ungetestet:** echtes Let's Encrypt (ACME), Dokploy (nur Compose-Kompatibilität: keine Host-Ports, `.env` neben der Compose-Datei), echter SMTP-Server mit TLS/Login, `images.yml` auf GitHub, Remote-Retention mit alten Backups, externer S3 (nur Konfiguration geprüft).
 
 ## Risiken
-- **MinIO-Image:** `bitnamilegacy/minio` ist eingefroren (Stand 2025-05), ohne Sicherheitsupdates. Mittelfristig auf externen S3 oder ein neues Image wechseln; MinIO ist nie veröffentlicht.
+- **RustFS ist jung** (1.0 seit 2026-09). Image per Digest festgenagelt; Updates (Dependabot-PR) erst nach `restore:test` und einem Lauf der Export-Flows übernehmen. Die Daten liegen im RustFS-eigenen Format im Volume `s3data`: Das Backup (`objects.tar`) bleibt die verlässliche Kopie, nicht das Volume. Der Speicher ist nie veröffentlicht.
 - **RAM:** Bauen braucht ≥ 4 GB; sonst GHCR-Images nutzen.
 - **Verlust von `DATA_MASTER_KEY` oder `BACKUP_PASSPHRASE`** ist nicht behebbar.

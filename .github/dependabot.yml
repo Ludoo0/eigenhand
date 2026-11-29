@@ -72,8 +72,10 @@ updates:
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
-      # Eingefrorenes Legacy-Abbild, es gibt keine Updates (ADR-0020)
-      - dependency-name: "bitnamilegacy/minio"
+      # RustFS (ADR-0023): nur stabile Versionen (1.0.x); Updates wie bei postgres per PR prüfen. Vorabversionen
+      # (…-preview.N) hat Dependabot ohnehin nicht als Update-Ziel.
+      - dependency-name: "rustfs/rustfs"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions in den Workflows
   - package-ecosystem: "github-actions"

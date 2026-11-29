@@ -23,7 +23,7 @@ x-hardened: &hardened
 x-core-env: &core-env
   NODE_ENV: production
   DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
-  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
   S3_BUCKET: ${S3_BUCKET:-eigenhand}
@@ -59,7 +59,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-eigenhand}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}
       POSTGRES_DB: ${POSTGRES_DB:-eigenhand}
-    # sandbox: der Arbeitsblatt-Worker erreicht nur postgres und minio (ADR-0018)
+    # sandbox: der Arbeitsblatt-Worker erreicht nur postgres und s3 (ADR-0018)
     networks: [default, sandbox]
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -69,44 +69,53 @@ services:
       timeout: 3s
       retries: 20
 
-  # Mitgelieferter S3-Speicher. Nur aktiv mit COMPOSE_PROFILES=minio (Standard in .env.production.example);
-  # für externen S3 das Profil weglassen und S3_ENDPOINT setzen (docs/process/deploy.md).
-  minio:
-    profiles: [minio]
-    # Hinweis: Die offiziellen minio/minio-Images sind nicht mehr abrufbar (Stand 2026-11);
-    # bitnamilegacy/minio ist ein eingefrorenes Abbild ohne Sicherheitsupdates (siehe Doku, Risiken).
-    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
+  # Mitgelieferter S3-Speicher (ADR-0023: RustFS, Nachfolger von MinIO). Nur aktiv mit COMPOSE_PROFILES=s3
+  # (Standard in .env.production.example; der alte Profilname `minio` bleibt als Alias gültig). Für externen S3
+  # das Profil weglassen und S3_ENDPOINT setzen (docs/process/deploy.md). Keine Host-Ports: S3-API (9000) und
+  # Web-Konsole (9001) sind nur im Compose-Netz erreichbar (Konsole: SSH-Tunnel, siehe deploy.md).
+  s3:
+    profiles: [s3, minio]
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c # RustFS 1.0.7
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-eigenhand}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
-    networks: [default, sandbox]
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
+      # leer = Logs nach stdout (docker logs), kein Schreiben nach /logs
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    # sandbox: der Arbeitsblatt-Worker erreicht nur postgres und s3 (ADR-0018). Alias `minio` für Konfigurationen,
+    # die S3_ENDPOINT=http://s3:9000 ausdrücklich gesetzt haben.
+    networks:
+      default:
+        aliases: [minio]
+      sandbox:
+        aliases: [minio]
     volumes:
-      - miniodata:/bitnami/minio/data
+      - s3data:/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  # Legt den Bucket einmalig an und beendet sich.
-  minio-init:
-    profiles: [minio]
-    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c # MinIO 2025-05-24
+  # Legt den Bucket einmalig über die S3-API an und beendet sich (infra/scripts/s3-init.ts, Image von backup).
+  s3-init:
+    profiles: [s3, minio]
+    # Kein eigener build: das Image baut der Dienst backup (siehe migrate)
+    image: ${EIGENHAND_IMAGE_REGISTRY:-ghcr.io/ludoo0/eigenhand}/backup:${EIGENHAND_IMAGE_TAG:-latest}
+    pull_policy: ${EIGENHAND_PULL_POLICY:-build}
+    command: ["s3-init"]
     depends_on:
-      minio:
+      s3:
         condition: service_healthy
     environment:
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
       S3_BUCKET: ${S3_BUCKET:-eigenhand}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 $$S3_ACCESS_KEY $$S3_SECRET_KEY &&
-      mc mb --ignore-existing local/$$S3_BUCKET &&
-      echo bucket ready
-      "
+      S3_REGION: ${S3_REGION:-us-east-1}
+      TMPDIR: /tmp
     restart: "no"
+    <<: *hardened
 
   # Wendet die Drizzle-Migrationen einmalig an (gleiches Image wie api).
   migrate:
@@ -161,7 +170,7 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
         required: false
 
@@ -184,12 +193,12 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
         required: false
 
   # Sandbox für fremde Dateien (ADR-0018, REQ-NFR-022): parst Arbeitsblätter (pdfjs, opencv, sharp).
-  # Nur im Netz `sandbox` (internal: kein Internet, kein SMTP, kein Gateway), erreicht nur postgres und minio.
+  # Nur im Netz `sandbox` (internal: kein Internet, kein SMTP, kein Gateway), erreicht nur postgres und s3.
   # ACHTUNG: Dieser Dienst bekommt NIE eine Domain und NIE zusätzliche Netze (auch nicht per Dokploy-
   # "Isolated Deployments", das ein nicht-internes Netz an jeden Dienst hängt). Sonst entfällt REQ-NFR-022.
   worksheet-worker:
@@ -217,7 +226,7 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
         required: false
 
@@ -284,7 +293,7 @@ services:
     environment:
       TZ: ${TZ:-Europe/Berlin}
       DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
-      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
       S3_BUCKET: ${S3_BUCKET:-eigenhand}
@@ -321,7 +330,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
         required: false
 
@@ -333,7 +342,7 @@ networks:
 
 volumes:
   pgdata:
-  miniodata:
+  s3data:
   caddy_data:
   caddy_config:
   backups:

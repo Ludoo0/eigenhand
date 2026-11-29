@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { loadCfg, pgToolArgs, psqlArgs, redactArgs, run } from "./lib.ts";
+import { loadCfg, objectsTarName, pgToolArgs, psqlArgs, redactArgs, run } from "./lib.ts";
 
 const PW = "s3cr3t-pw-xyz";
 const env = (mode: string) => ({
@@ -41,4 +41,12 @@ test("redactArgs maskiert PASS/SECRET/KEY/TOKEN", () => {
   expect(
     redactArgs(["env", "PGPASSWORD=a", "API_KEY=b", "X_TOKEN=c", "MY_SECRET=d", "A=b"]),
   ).toEqual(["env", "PGPASSWORD=***", "API_KEY=***", "X_TOKEN=***", "MY_SECRET=***", "A=b"]);
+});
+
+test("objectsTarName: neues und altes Archiv (ADR-0023)", () => {
+  expect(objectsTarName({ "db.dump": 1, "objects.tar": 1 })).toBe("objects.tar");
+  expect(objectsTarName({ "db.dump.enc": 1, "objects.tar.enc": 1 })).toBe("objects.tar");
+  expect(objectsTarName({ "db.dump.enc": 1, "minio.tar.enc": 1 })).toBe("minio.tar");
+  expect(objectsTarName({ "minio.tar": 1 })).toBe("minio.tar");
+  expect(() => objectsTarName({ "db.dump": 1 })).toThrow();
 });

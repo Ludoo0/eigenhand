@@ -1,9 +1,10 @@
 /**
- * Backup: Postgres-Dump (pg_dump -Fc im Container) + MinIO-Spiegel (mc im Container, als tar),
+ * Backup: Postgres-Dump (pg_dump -Fc im Container) + S3-Spiegel (über die S3-API, als tar),
  * optional AES-256-GCM-verschlüsselt (BACKUP_PASSPHRASE), mit Manifest (Hashes, Zeilenzahlen) und
  * Aufbewahrung (BACKUP_RETENTION_DAYS). Aufruf: bun run backup
  *
- * Ergebnis: <BACKUP_DIR>/<YYYYMMDD-HHMMSS>/{db.dump[.enc], minio.tar[.enc], keys.json[.enc], manifest.json}
+ * Ergebnis: <BACKUP_DIR>/<YYYYMMDD-HHMMSS>/{db.dump[.enc], objects.tar[.enc], keys.json[.enc], manifest.json}
+ * (Backups vor ADR-0023 heißen minio.tar[.enc]; der Restore liest beide.)
  * keys.json = Inhalt von account_keys (ADR-0017), getrennt vom Dump; geshredderte Konten werden bei jedem
  * Lauf aus allen Backups entfernt. Ohne BACKUP_PASSPHRASE: Warnung, Bund im Klartext (nur DEKs, mit dem
  * Master-Key umhüllt, der nie im Backup liegt); BACKUP_REQUIRE_PASSPHRASE=1 verweigert das Backup stattdessen.
@@ -39,8 +40,6 @@ import {
 import { remoteRetention, remoteShred, uploadBackup } from "./remote.ts";
 import { mirrorToTar } from "./s3.ts";
 
-const MIRROR = "/tmp/gng-backup-mirror";
-
 async function dumpPostgres(cfg: Cfg, pg: string, dest: string) {
   await run(
     pgToolArgs(cfg, pg, "pg_dump", [
@@ -52,35 +51,6 @@ async function dumpPostgres(cfg: Cfg, pg: string, dest: string) {
     ]),
     { stdoutFile: dest },
   );
-}
-
-/** Spiegelt den Bucket im MinIO-Container, liefert die Objektzahl und schreibt ein tar. */
-async function mirrorMinio(cfg: Cfg, minio: string, dest: string): Promise<number> {
-  if (cfg.mode === "direct") return mirrorToTar(cfg.s3, tmpdir(), dest);
-  const exec = (script: string, out?: string) =>
-    run(
-      [
-        "docker",
-        "exec",
-        "-e",
-        `MC_HOST_local=http://${encodeURIComponent(cfg.s3Key)}:${encodeURIComponent(cfg.s3Secret)}@localhost:9000`,
-        minio,
-        "sh",
-        "-c",
-        script,
-      ],
-      out ? { stdoutFile: out } : {},
-    );
-  try {
-    await exec(
-      `rm -rf ${MIRROR} && mkdir -p ${MIRROR} && mc mirror --quiet local/${cfg.bucket} ${MIRROR} 1>&2`,
-    );
-    const n = await exec(`find ${MIRROR} -type f | wc -l`);
-    await exec(`tar -C ${MIRROR} -cf - .`, dest);
-    return Number(n.stdout.trim());
-  } finally {
-    await exec(`rm -rf ${MIRROR}`).catch(() => {});
-  }
 }
 
 async function applyRetention(cfg: Cfg): Promise<string[]> {
@@ -107,7 +77,7 @@ async function main() {
   const name = stamp();
   const tmp = join(root, `${name}.partial`);
   try {
-    const { pg, minio } = await resolveTargets(cfg);
+    const { pg } = await resolveTargets(cfg);
     if (cfg.remote && !cfg.passphrase)
       throw new Error(
         "BACKUP_S3_* gesetzt, aber BACKUP_PASSPHRASE fehlt: Upload unverschlüsselter Backups ist verboten",
@@ -117,7 +87,7 @@ async function main() {
 
     const rows = await rowCounts(cfg, pg, cfg.dbName);
     await dumpPostgres(cfg, pg, join(tmp, "db.dump"));
-    const objects = await mirrorMinio(cfg, minio, join(tmp, "minio.tar"));
+    const objects = await mirrorToTar(cfg.s3, tmpdir(), join(tmp, "objects.tar"));
 
     // Schlüsselbund NACH dem Dump lesen: ein zwischenzeitlich angelegter Schlüssel fehlt sonst im Bund
     // (Handschrift nicht lesbar); ein Schlüssel ohne Konto im Dump wird beim Restore übersprungen.
@@ -147,7 +117,7 @@ async function main() {
         "WARNUNG: Tabelle account_keys fehlt (Migration 0005 nicht angewendet), kein Schlüsselbund im Backup.",
       );
     }
-    for (const f of ["db.dump", "minio.tar"]) {
+    for (const f of ["db.dump", "objects.tar"]) {
       let path = join(tmp, f);
       if (cfg.passphrase) {
         await encryptFile(path, `${path}.enc`, cfg.passphrase);

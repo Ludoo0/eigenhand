@@ -20,8 +20,8 @@ export interface Cfg {
   retentionDays: number;
   passphrase: string | undefined;
   /**
-   * `docker` (Standard, Entwicklung): pg_dump/psql/mc laufen per `docker exec` in den Compose-Containern.
-   * `direct` (Backup-Container in Produktion): pg_dump/psql/pg_restore und Bun.S3Client direkt über das Netz.
+   * `docker` (Standard, Entwicklung): pg_dump/psql laufen per `docker exec` im Postgres-Container; Objekte immer über die S3-API (ADR-0023).
+   * `direct` (Backup-Container in Produktion): pg_dump/psql/pg_restore direkt über das Netz.
    */
   mode: "docker" | "direct";
   pgHost: string;
@@ -71,11 +71,10 @@ export function loadCfg(env: Record<string, string | undefined> = process.env): 
   };
 }
 
-/** Ziele der Sicherung: Container-IDs im Dockermodus, leer im Direktmodus. */
-export async function resolveTargets(cfg: Cfg): Promise<{ pg: string; minio: string }> {
-  if (cfg.mode === "direct") return { pg: "", minio: "" };
-  const [pg, minio] = await Promise.all([containerOf("postgres"), containerOf("minio")]);
-  return { pg, minio };
+/** Ziel der Sicherung: Postgres-Container-ID im Dockermodus, leer im Direktmodus (Objekte laufen immer über die S3-API). */
+export async function resolveTargets(cfg: Cfg): Promise<{ pg: string }> {
+  if (cfg.mode === "direct") return { pg: "" };
+  return { pg: await containerOf("postgres") };
 }
 
 /** Findet den laufenden Compose-Container eines Dienstes (Projekt „gng“). */
@@ -325,4 +324,12 @@ export function stampToDate(s: string): Date {
     Number(s.slice(11, 13)),
     Number(s.slice(13, 15)),
   );
+}
+
+/** Basisname des Objekt-tars im Backup: objects.tar (neu) oder minio.tar (Backups vor ADR-0023). */
+export function objectsTarName(files: Record<string, unknown>): string {
+  for (const base of ["objects.tar", "minio.tar"]) {
+    if (base in files || `${base}.enc` in files) return base;
+  }
+  throw new Error("Backup enthält kein Objekt-tar (objects.tar / minio.tar)");
 }

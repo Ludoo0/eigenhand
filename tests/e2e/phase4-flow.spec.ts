@@ -2,7 +2,7 @@
  * Phase-4-Ablauf (Konten, Datenschutz, Sicherheit): Datenexport, Kontolöschung beantragen/abbrechen, Passkey (nur Chromium, virtueller Authenticator),
  * Sicherheits-Header der API und Rate Limit.
  *
- * Läuft nur mit `E2E_FLOW=1` (`bun run e2e:phase4`); braucht `bun run infra:up` (Postgres, MinIO, Mailpit)
+ * Läuft nur mit `E2E_FLOW=1` (`bun run e2e:phase4`); braucht `bun run infra:up` (Postgres, RustFS, Mailpit)
  * und eine migrierte Datenbank. API und Worker startet die Playwright-Konfiguration selbst.
  * Das Rate-Limit-Szenario braucht eingeschaltete Limits: `bun run e2e:ratelimit` (E2E_RATE_LIMIT=1).
  */

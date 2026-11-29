@@ -59,9 +59,11 @@ jobs:
           DATA_MASTER_KEY=Z25nLWUyZS10ZXN0LW1hc3Rlci1rZXktMzJieXRlcyE=
           BACKUP_PASSPHRASE=ci-dummy
           SMTP_HOST=smtp.example.org
-          COMPOSE_PROFILES=minio
+          COMPOSE_PROFILES=s3
           ENV
           docker compose -f docker-compose.prod.yml --env-file .env.ci config -q
+          # Alter Profilname bleibt als Alias gültig (Dokploy-Umgebungen aus der MinIO-Zeit)
+          COMPOSE_PROFILES=minio docker compose -f docker-compose.prod.yml --env-file .env.ci config --services | grep -qx s3
           docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env.ci config -q
           docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml -f docker-compose.external-s3.yml --env-file .env.ci config -q
           for site in ":80" "eigenhand.example.org"; do
@@ -82,7 +84,7 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium webkit
-      # Smoke-Tests gegen den Vite-Dev-Server; die Flows (phase1/phase4) brauchen Postgres, MinIO und
+      # Smoke-Tests gegen den Vite-Dev-Server; die Flows (phase1/phase4) brauchen Postgres, RustFS und
       # Mailpit und laufen nur lokal (bun run e2e:flow, bun run e2e:phase4).
       - run: bun run e2e
       - uses: actions/upload-artifact@v7

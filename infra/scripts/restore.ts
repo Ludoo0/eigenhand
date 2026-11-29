@@ -2,7 +2,8 @@
  * Restore und Restore-Test.
  *
  *   bun run restore:test [<Backup-Ordner>|latest]
- *     Prüft Hashes, stellt den Dump in die Wegwerf-DB „gng_restore_test“ und das MinIO-tar in den
+ *     Prüft Hashes, stellt den Dump in die Wegwerf-DB „gng_restore_test“ und das Objekt-tar (objects.tar, bei alten
+ *     Backups minio.tar) in den
  *     Wegwerf-Bucket „gng-restore-test“ wieder her, vergleicht Zeilen- und Objektzahlen mit dem
  *     Manifest und räumt wieder auf. Exit-Code 1 bei Abweichung (REQ-NFR-033).
  *
@@ -19,6 +20,7 @@ import {
   decryptFile,
   loadCfg,
   type Manifest,
+  objectsTarName,
   pgToolArgs,
   psqlArgs,
   resolveTargets,
@@ -61,44 +63,16 @@ async function restoreDb(cfg: Cfg, pg: string, db: string, dumpPath: string) {
   );
 }
 
+/** Stellt das Objekt-tar über die S3-API in den Bucket wieder her (kein mc, ADR-0023). */
 async function restoreBucket(
   cfg: Cfg,
-  minio: string,
   bucket: string,
   tarPath: string,
   work: string,
 ): Promise<number> {
-  if (cfg.mode === "direct") {
-    const target = { ...cfg.s3, bucket };
-    await ensureBucket(target);
-    return restoreFromTar(target, work, tarPath);
-  }
-  const dir = "/tmp/gng-restore-extract";
-  const exec = (script: string, stdin?: string) =>
-    run(
-      [
-        "docker",
-        "exec",
-        ...(stdin ? ["-i"] : []),
-        "-e",
-        `MC_HOST_local=http://${encodeURIComponent(cfg.s3Key)}:${encodeURIComponent(cfg.s3Secret)}@localhost:9000`,
-        minio,
-        "sh",
-        "-c",
-        script,
-      ],
-      stdin ? { stdin: Bun.file(stdin) } : {},
-    );
-  try {
-    await exec(`rm -rf ${dir} && mkdir -p ${dir} && tar -C ${dir} -xf -`, tarPath);
-    await exec(
-      `mc mb --ignore-existing local/${bucket} && mc mirror --quiet ${dir} local/${bucket} 1>&2`,
-    );
-    const n = await exec(`mc ls -r local/${bucket} | wc -l`);
-    return Number(n.stdout.trim());
-  } finally {
-    await exec(`rm -rf ${dir}`).catch(() => {});
-  }
+  const target = { ...cfg.s3, bucket };
+  await ensureBucket(target);
+  return restoreFromTar(target, work, tarPath);
 }
 
 /**
@@ -146,7 +120,7 @@ async function main() {
   console.log(
     `Backup: ${dir} (${manifest.createdAt}, DB ${manifest.db}, verschlüsselt: ${manifest.encrypted})`,
   );
-  const { pg, minio } = await resolveTargets(cfg);
+  const { pg } = await resolveTargets(cfg);
   const work = await mkdtemp(join(tmpdir(), "gng-restore-"));
   let failed = false;
   try {
@@ -213,12 +187,12 @@ async function main() {
       if (diff > 0) failed = true;
     }
 
-    // 3) MinIO
+    // 3) Objekte (S3)
     if (bucket) {
-      const n = await restoreBucket(cfg, minio, bucket, await plain("minio.tar"), work);
+      const n = await restoreBucket(cfg, bucket, await plain(objectsTarName(manifest.files)), work);
       const ok = n === manifest.objects;
       console.log(
-        `MinIO-Bucket „${bucket}“: ${n} Objekte (Manifest ${manifest.objects}) ${ok ? "ok" : "DIFF"}`,
+        `S3-Bucket „${bucket}“: ${n} Objekte (Manifest ${manifest.objects}) ${ok ? "ok" : "DIFF"}`,
       );
       if (!ok) failed = true;
     }
@@ -233,24 +207,7 @@ async function main() {
           allowFail: true,
         },
       );
-      if (cfg.mode === "direct") {
-        await removeBucket(cfg.s3, TEST_BUCKET).catch(() => {});
-      } else {
-        await run(
-          [
-            "docker",
-            "exec",
-            "-e",
-            `MC_HOST_local=http://${encodeURIComponent(cfg.s3Key)}:${encodeURIComponent(cfg.s3Secret)}@localhost:9000`,
-            minio,
-            "mc",
-            "rb",
-            "--force",
-            `local/${TEST_BUCKET}`,
-          ],
-          { allowFail: true },
-        );
-      }
+      await removeBucket(cfg.s3, TEST_BUCKET).catch(() => {});
       console.log("Wegwerf-DB und -Bucket entfernt");
     }
     await rm(work, { recursive: true, force: true });

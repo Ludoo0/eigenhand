@@ -5,6 +5,8 @@
 #   restore <ordner|latest> --db <neue-db> [--bucket <name>]
 #   restore:test [ordner|latest]
 #   monitor            Gesundheitsprüfung (API, Backup-Alter)
+#   s3-init            Bucket über die S3-API anlegen (Dienst s3-init, ADR-0023)
+#   s3-copy            Objekte zwischen zwei Buckets kopieren (Umstieg MinIO -> RustFS, docs/process/deploy.md)
 #   shell              Shell im Container
 set -e
 mkdir -p "${TMPDIR:-/tmp}"
@@ -16,6 +18,8 @@ case "$cmd" in
   restore) exec bun /app/scripts/restore.ts "$@" ;;
   restore:test) exec bun /app/scripts/restore.ts --test "$@" ;;
   monitor) exec bun /app/scripts/monitor.ts "$@" ;;
+  s3-init) exec bun /app/scripts/s3-init.ts "$@" ;;
+  s3-copy) exec bun /app/scripts/s3-copy.ts "$@" ;;
   shell) exec sh "$@" ;;
-  *) echo "unbekannter Befehl: $cmd (daemon|backup|restore|restore:test|monitor|shell)" >&2; exit 2 ;;
+  *) echo "unbekannter Befehl: $cmd (daemon|backup|restore|restore:test|monitor|s3-init|s3-copy|shell)" >&2; exit 2 ;;
 esac

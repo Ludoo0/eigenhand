@@ -24,7 +24,7 @@ Tests mit echten Dateien laufen nur lokal. Lege die Dateien dafür in `fixtures/
 ```sh
 bun install
 cp .env.example .env
-bun run infra:up        # Postgres, MinIO, Mailpit per Docker
+bun run infra:up        # Postgres, RustFS (S3), Mailpit per Docker
 bun run db:migrate
 bun run dev
 ```

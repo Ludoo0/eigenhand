@@ -2,7 +2,7 @@
  * Lokales, schlankes Monitoring (REQ-NFR-041/042) ohne externe Dienste. Aufruf: bun run monitor
  * (einmal; per Aufgabenplanung z. B. alle 15 Minuten, siehe infra/schedule.ps1).
  *
- * Prüft: API /healthz + /readyz, Metriken (/metrics mit METRICS_TOKEN: Datenbank/MinIO, Fallback-Rate des
+ * Prüft: API /healthz + /readyz, Metriken (/metrics mit METRICS_TOKEN: Datenbank/S3, Fallback-Rate des
  * .goodnotes-Exports im Zeitfenster), Docker-Healthstatus der Dienste, Alter des letzten Backups.
  * Schreibt Zeilen nach ./logs/monitor.log (MONITOR_LOG) und endet mit Exit-Code 1 bei Alarm (WARN/ALERT).
  *
@@ -110,7 +110,7 @@ async function checkMetrics() {
   }
   for (const [name, label] of [
     ["gng_database_up", "Datenbank"],
-    ["gng_storage_up", "MinIO"],
+    ["gng_storage_up", "S3"],
   ] as const) {
     const v = metric(text, name);
     if (v === 1) add("OK", name, `${label} erreichbar`);
@@ -167,7 +167,7 @@ async function checkDocker() {
     if (lines.length === 0) return add("WARN", "docker", "keine gng-Container gefunden");
     for (const l of lines) {
       const [svc, state, status] = l.split("|");
-      if (svc === "migrate" || svc === "minio-init") continue; // Einmal-Jobs
+      if (svc === "migrate" || svc === "s3-init" || svc === "minio-init") continue; // Einmal-Jobs
       if (state !== "running") add("ALERT", `docker:${svc}`, `Zustand ${state} (${status})`);
       else if (/unhealthy/.test(status ?? ""))
         add("ALERT", `docker:${svc}`, `unhealthy (${status})`);

@@ -6,8 +6,8 @@ const PORT = 5180;
 // Eigener API-Port, damit eine evtl. laufende Dev-API (:3000, anderer APP_ORIGIN) nicht wiederverwendet wird.
 const API_PORT = 3100;
 const FLOW = process.env.E2E_FLOW === "1";
-// Eigener MinIO-Bucket für E2E-API und -Worker, damit keine Testobjekte im Dev-Bucket `gng` landen.
-// Angelegt wird er in global-setup.ts (mc mb --ignore-existing).
+// Eigener S3-Bucket für E2E-API und -Worker, damit keine Testobjekte im Dev-Bucket `gng` landen.
+// Angelegt wird er in global-setup.ts (S3-API, ensureBucket).
 const E2E_BUCKET = process.env.E2E_S3_BUCKET || "gng-e2e";
 
 // Master-Key (ADR-0017): E2E_DATA_MASTER_KEY > DATA_MASTER_KEY aus der Umgebung/.env (bestehende DEKs der

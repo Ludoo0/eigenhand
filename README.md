@@ -45,7 +45,7 @@ Eigenhand läuft als Docker-Stack auf einem eigenen Server:
 - per `docker compose`; Caddy holt dabei Zertifikate von Let's Encrypt
 - oder über [Dokploy](https://dokploy.com)
 
-Mitgeliefert sind Postgres, ein MinIO-Speicher und ein Backup-Container: tägliche, verschlüsselte Backups, optional auf ein S3-Ziel, mit Restore-Test. Die Images baust du auf dem Server, oder du ziehst sie fertig aus der GitHub Container Registry.
+Mitgeliefert sind Postgres, ein RustFS-Speicher (S3) und ein Backup-Container: tägliche, verschlüsselte Backups, optional auf ein S3-Ziel, mit Restore-Test. Die Images baust du auf dem Server, oder du ziehst sie fertig aus der GitHub Container Registry.
 
 ```sh
 cp .env.production.example .env     # Domain, Secrets, SMTP eintragen
@@ -60,7 +60,7 @@ Voraussetzungen: [Bun](https://bun.sh) 1.4 und Docker.
 ```sh
 bun install
 cp .env.example .env          # u. a. DATA_MASTER_KEY setzen (32 Byte, base64)
-bun run infra:up              # Postgres, MinIO, Mailpit
+bun run infra:up              # Postgres, RustFS (S3), Mailpit
 bun run db:migrate
 bun run dev                   # api :3000, worker, web https://localhost:5173
 ```

@@ -89,7 +89,7 @@ So wurde Phase 1 umgesetzt. Eine neue Sitzung, die weiterarbeiten soll, folgt di
 - **Flaky Test:** `autosave.test.ts` („debounce …“) fällt unter Last etwa einmal in fünf vollen Läufen. Vor einem Gate-Urteil wiederholen.
 
 ## 6. iPad-Testumgebung (Inhaber)
-- Docker Desktop muss laufen. Dann `bun run infra:up` (postgres, minio, mailpit), `bun run db:migrate` und `bun run dev`.
+- Docker Desktop muss laufen. Dann `bun run infra:up` (postgres, s3, mailpit), `bun run db:migrate` und `bun run dev`.
 - **iPad:** `https://<LAN-IP>:5173` (Zertifikatswarnung bestätigen, Windows-Firewall TCP 5173). **Magic Link:** Mailpit auf dem PC `http://localhost:8025`.
 - Stoppen: `bun run dev:stop`, Docker-Dienste mit `bun run infra:down`.
 - Testgerät: iPad 9. Gen., Goodnotes 7.1.36, No-Name-Stift ohne Druck (mit Neigung).
