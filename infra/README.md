@@ -58,6 +58,11 @@ Voraussetzung: `infra:up` läuft (Container `postgres`, `s3`). Alles nutzt nur d
 - Parallele Läufe mehrerer Worktrees: Sperre `mkdir <repo>/../.e2e-lock` (Ports 5180/3100).
 - App-Container neben der Dev-Umgebung testen: nur eigene Dienste starten, z. B. `docker compose ... --profile app up -d --no-deps api worker web caddy`, damit postgres/s3/mailpit nicht neu erstellt werden.
 
+## Landingpage und Demo (ADR-0025)
+- Produktion: `infra/Caddyfile.prod` (Gateway) wählt per `DEMO_MODE` die Routen (`import demo_<modus>`), füllt `landing.tpl.html` und `privacy.tpl.html` (`/privacy` ohne Session-Cookie, Caddy-`templates`, Delimiter `@@{ … }@@`, Werte aus `LANDING_*`, `LEGAL_IMPRINT_URL`, `DEMO_MAX_CHARS`, `PUBLIC_ORIGIN`) und liefert `robots.txt`/`sitemap.xml`. `infra/Dockerfile.web` erzeugt die Templates aus `apps/web/dist/landing.html` und `privacy.html` (`infra/scripts/landing-template.ts`, Build bricht ab, wenn eine fehlt oder ein unbekannter Platzhalter bleibt); `GET /api/v1/public/config` geht unverändert an die API. Details und Prüfung: docs/process/deploy.md.
+- Der lokale Stack (`infra/Caddyfile`) zeigt keine Landingpage (nur Sperre der Vorlage); im Dev-Server: `VITE_DEMO_MODE=showcase` & Co. (`.env.example`).
+- Tests: `bun run e2e:landing` (Vite-Dev-Server :5181/:5182, ohne API), `bun run e2e:landing-stack` (gegen Stack/Gateway, `STACK_URL`), `bun run lighthouse:landing` (`LH_URL` kommagetrennt, Standard `/` und `/privacy`; Lighthouse 13.6.0 per bunx mit Playwright-Chromium).
+
 ## Arbeitsblatt-Sandbox (`worksheet-worker`, ADR-0018)
 - Fremde Dateien (PDF, Fotos) werden nur im Worker geparst. Im Docker-Betrieb (`--profile app`) übernimmt das der eigene Dienst `worksheet-worker` (gleiches Image wie `worker`, `infra/Dockerfile.worker`).
 - **Netz:** nur das interne Netz `sandbox` (`internal: true`): kein Internet, kein Host, kein Mailpit, kein Caddy. Erreichbar sind nur `postgres` und `s3` (sie hängen zusätzlich im Netz `sandbox`). Ändert man das, werden postgres/s3 beim nächsten `up` neu erstellt (Daten bleiben in den Volumes).

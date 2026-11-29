@@ -13,3 +13,12 @@ export const Readiness = z.object({
   }),
 });
 export type Readiness = z.infer<typeof Readiness>;
+
+/** GET /api/v1/public/config (ohne Anmeldung, nur nicht geheime Werte; ADR-0025). */
+export const PublicConfig = z.object({
+  demoMode: z.enum(["off", "showcase"]),
+  imprintUrl: z.string().nullable(),
+  contactUrl: z.string().nullable(),
+  contactLabel: z.string(),
+});
+export type PublicConfig = z.infer<typeof PublicConfig>;

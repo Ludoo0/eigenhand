@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { KeyRound, MailCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { ImprintLink } from "@/components/ImprintLink";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -226,7 +227,7 @@ export function LoginPage() {
           </Button>
         ))}
 
-      <p className="text-center text-small text-muted">
+      <p className="flex flex-wrap items-center justify-center gap-x-5 text-center text-small text-muted">
         <Link
           to={"/privacy" as "/"}
           data-testid="login-privacy"
@@ -234,6 +235,7 @@ export function LoginPage() {
         >
           Datenschutzinfo und Nutzungsregeln
         </Link>
+        <ImprintLink testId="login-imprint" />
       </p>
     </section>
   );

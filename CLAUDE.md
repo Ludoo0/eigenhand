@@ -73,6 +73,7 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run infra:up` / `infra:down` / `stack:up` | Postgres+RustFS+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
 | `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
 | `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |
+| `bun run e2e:landing` / `e2e:landing-stack` / `lighthouse:landing` | Landingpage/Demo (ADR-0025): Dev-Server-E2E, Stack-Test (`STACK_URL`), Lighthouse mobil (`LH_URL`) |
 | `bun run lab` | Pencil-Lab (HTTPS, LAN) |
 | `bun run gn:dump`, `bun run spike:goodnotes` | Phase-0-Werkzeuge |
 

@@ -131,14 +131,16 @@ export function detectOverflow(ast: Pick<MarkupAst, "warnings">, ink: InkDocumen
  * `$…$`, `$$…$$` und Alltagsnotation brauchen sie, `rechnen`-Blöcke nicht. Ladefehler werden verschluckt:
  * die Vorschau läuft dann mit dem Text-Rückfall der Engine und zeigt dessen Warnung.
  */
-export async function ensureMathSupport(source: string): Promise<void> {
-  if (engineModule.isMathSupportLoaded()) return;
-  if (!findMathRegions(source).some((r) => r.kind !== "rechnen")) return;
+export async function ensureMathSupport(source: string): Promise<boolean> {
+  if (engineModule.isMathSupportLoaded()) return false;
+  if (!findMathRegions(source).some((r) => r.kind !== "rechnen")) return false;
   try {
     await engineModule.loadMathSupport();
+    return true; // gerade geladen: Aufrufer sollte neu rendern
   } catch (e) {
     // Der Text-Rückfall der Engine greift; Ursache in der Konsole festhalten (z. B. Chunk nicht erreichbar).
     console.warn("Mathe-Unterstützung konnte nicht geladen werden", e);
+    return false;
   }
 }
 

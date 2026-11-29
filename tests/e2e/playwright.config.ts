@@ -28,6 +28,8 @@ const MASTER_KEY = dataMasterKey();
 export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
+  // Landingpage-Specs brauchen eigene Server und Stacks: playwright.landing.config.ts bzw. playwright.landing-stack.config.ts
+  testIgnore: ["landing.spec.ts", "landing-stack.spec.ts"],
   outputDir: "./results",
   globalSetup: "./global-setup.ts",
   reporter: [["list"], ["html", { outputFolder: "./report", open: "never" }]],

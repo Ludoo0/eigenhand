@@ -31,6 +31,12 @@
 		respond 404
 	}
 
+	# Die Landingpage-Vorlage (ADR-0025) füllt nur das Produktions-Gateway (Caddyfile.prod); hier nie ausliefern
+	@tpl path /landing.html /landing.tpl.html /privacy.html /privacy.tpl.html
+	handle @tpl {
+		respond 404
+	}
+
 	# Die API setzt ihre eigenen Header (CSP default-src 'none'); nur HSTS wird auf den lokalen Wert gesetzt
 	handle /api/* {
 		reverse_proxy api:3000 {

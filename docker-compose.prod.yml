@@ -154,6 +154,12 @@ services:
       TRUST_PROXY: "true"
       # Traefik -> Caddy -> API = 2 (Dokploy, Standard); standalone setzt 1 (docker-compose.standalone.yml)
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
+      # Startseite und Demo (ADR-0025): Prüfung und Datenschutzseite der API
+      DEMO_MODE: ${DEMO_MODE:-off}
+      DEMO_MAX_CHARS: ${DEMO_MAX_CHARS:-600}
+      LANDING_CONTACT_URL: ${LANDING_CONTACT_URL:-}
+      LANDING_CONTACT_LABEL: ${LANDING_CONTACT_LABEL:-Zugang anfragen}
+      LEGAL_IMPRINT_URL: ${LEGAL_IMPRINT_URL:-}
     healthcheck:
       test:
         - CMD
@@ -257,6 +263,14 @@ services:
       GATEWAY_SITE_ADDRESS: ":80"
       GATEWAY_TRUSTED_PROXIES: private_ranges
       GATEWAY_HSTS: ${GATEWAY_HSTS:-max-age=31536000; includeSubDomains}
+      # Startseite und Demo (ADR-0025): Der Gateway wählt Routen, robots.txt/sitemap.xml und füllt die
+      # Landingpage (infra/Caddyfile.prod). DEMO_MODE außer off/showcase = der Gateway startet nicht.
+      DEMO_MODE: ${DEMO_MODE:-off}
+      PUBLIC_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt}
+      DEMO_MAX_CHARS: ${DEMO_MAX_CHARS:-600}
+      LANDING_CONTACT_URL: ${LANDING_CONTACT_URL:-}
+      LANDING_CONTACT_LABEL: ${LANDING_CONTACT_LABEL:-Zugang anfragen}
+      LEGAL_IMPRINT_URL: ${LEGAL_IMPRINT_URL:-}
     expose: ["80"]
     # Explizit: Dokploy ergänzt dokploy-network, das Gateway muss zusätzlich in default bleiben (api, web)
     networks: [default]

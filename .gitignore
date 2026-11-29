@@ -34,3 +34,6 @@ caddy-root.crt
 backups/
 logs/
 tests/e2e/results-stack/
+tests/e2e/results-landing/
+tests/e2e/results-landing-stack/
+lighthouse-report/

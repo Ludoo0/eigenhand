@@ -5,6 +5,7 @@ import { createDataCrypto, parseMasterKey } from "./crypto/index.ts";
 import { createDb } from "./db/index.ts";
 import { adminEmails, env } from "./env.ts";
 import { createMailer } from "./mailer.ts";
+import { publicConfigFromEnv } from "./public-config.ts";
 import { createPgBossQueue } from "./queue.ts";
 import { createS3Storage } from "./storage.ts";
 
@@ -42,6 +43,7 @@ const app = createApp({
     rateLimitEnabled: env.RATE_LIMIT_ENABLED,
     trustProxy: env.TRUST_PROXY,
     trustProxyHops: env.TRUST_PROXY_HOPS,
+    publicConfig: publicConfigFromEnv(env),
   },
 });
 

@@ -3,10 +3,11 @@ import tailwindcss from "@tailwindcss/vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { landingPrerender } from "./scripts/landing-plugin.ts";
 
 // HTTPS ist nötig: getCoalescedEvents() gibt es nur im Secure Context.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), basicSsl()],
+  plugins: [react(), tailwindcss(), basicSsl(), landingPrerender()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
@@ -25,6 +26,16 @@ export default defineConfig({
       "input/tex/ams/AmsConfiguration.js",
       "input/tex/gensymb/GensymbConfiguration.js",
     ].map((m) => `@gng/handwriting-engine > mathjax-full/js/${m}`),
+  },
+  // Zweiter HTML-Einstieg: vorgerenderte Landingpage (dist/landing.html), siehe ADR-0025.
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
+        privacy: fileURLToPath(new URL("./privacy.html", import.meta.url)),
+      },
+    },
   },
   server: {
     host: true,

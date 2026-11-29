@@ -7,8 +7,12 @@ COPY apps/web ./apps/web
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/worker/package.json ./apps/worker/package.json
 COPY apps/pencil-lab/package.json ./apps/pencil-lab/package.json
+COPY infra/scripts/landing-template.ts ./infra/scripts/landing-template.ts
 RUN bun install --frozen-lockfile --filter @gng/web
 RUN cd apps/web && bunx vite build
+# Landingpage und Datenschutzseite (ADR-0025): *.html -> *.tpl.html (Caddy-Templates, die das Gateway zur
+# Laufzeit füllt). Bricht ab, wenn der Web-Build landing.html oder privacy.html nicht erzeugt hat.
+RUN bun infra/scripts/landing-template.ts apps/web/dist
 
 FROM nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 COPY infra/nginx.web.conf /etc/nginx/conf.d/default.conf

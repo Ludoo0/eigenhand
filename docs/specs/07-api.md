@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (Einladung ohne Anmeldung: `/api/auth/invitation/*`, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md); ein Nutzer, ein Konto: keine Mitglieder-, Rollen- und Konten-Endpunkte, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (öffentliche Konfiguration `/api/v1/public/config`, ADR-0025; Einladung ohne Anmeldung: `/api/auth/invitation/*`, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md); ein Nutzer, ein Konto: keine Mitglieder-, Rollen- und Konten-Endpunkte, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -118,6 +118,7 @@ Der Text pro Feld gehört zum Dokument (`documents.source.fields[fieldId]`) und 
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
+| GET | `/api/v1/public/config` | Öffentliche Konfiguration `{ demoMode, imprintUrl, contactUrl, contactLabel }` (ohne Anmeldung, `Cache-Control: public, max-age=300`; Env `DEMO_MODE`, `LEGAL_IMPRINT_URL`, `LANDING_CONTACT_URL`, `LANDING_CONTACT_LABEL`; URLs nur `https:`/`mailto:`, sonst `null`; [ADR-0025](../architecture/decisions/ADR-0025-demo-modus-landingpage.md)) | – |
 | GET | `/healthz` | Liveness | – |
 | GET | `/readyz` | Readiness (Datenbank und MinIO erreichbar; `checks.plaintextRows` = Zeilen mit unverschlüsselten Strichen, nur Warnung) | – (nur intern über Caddy) |
 | GET | `/metrics` | Prometheus-Metriken | intern |

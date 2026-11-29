@@ -57,6 +57,18 @@ const EnvSchema = z.object({
    * Die Client-IP ist der Eintrag `hops` von rechts. Nur Caddy: 1; Traefik -> Caddy -> API: 2.
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
+  /** Landingpage/Demo (ADR-0025): off (Standard) oder showcase; alles andere ist ein Startfehler. */
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === "" ? "off" : v.trim()))
+    .pipe(z.enum(["off", "showcase"])),
+  LANDING_CONTACT_URL: z.string().default(""),
+  LANDING_CONTACT_LABEL: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === "" ? "Zugang anfragen" : v.trim())),
+  LEGAL_IMPRINT_URL: z.string().default(""),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

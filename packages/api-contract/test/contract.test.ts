@@ -8,6 +8,7 @@ import {
   PatchDocumentBody,
   ProblemCode,
   ProblemDetails,
+  PublicConfig,
   parseCellKey,
   paths,
   problemType,
@@ -155,5 +156,23 @@ describe("parseCellKey", () => {
     expect(parseCellKey("char.s:12")).toEqual({ fieldKey: "char.s", variant: 12 });
     expect(parseCellKey("basis.a")).toBeNull();
     expect(parseCellKey("a b:1")).toBeNull();
+  });
+});
+
+describe("PublicConfig", () => {
+  test("Pfad, Endpunkt und Schema", () => {
+    expect(paths.publicConfig).toBe("/api/v1/public/config");
+    const ep = endpoints.find((e) => e.path === "/api/v1/public/config");
+    expect(ep?.method).toBe("GET");
+    expect(ep?.auth).toBe("none");
+    const ok = {
+      demoMode: "off" as const,
+      imprintUrl: null,
+      contactUrl: null,
+      contactLabel: "Zugang anfragen",
+    };
+    expect(PublicConfig.parse(ok)).toEqual(ok);
+    expect(PublicConfig.safeParse({ ...ok, demoMode: "x" }).success).toBe(false);
+    expect(PublicConfig.safeParse({ ...ok, imprintUrl: undefined }).success).toBe(false);
   });
 });

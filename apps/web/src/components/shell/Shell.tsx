@@ -1,11 +1,13 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { FileText, Settings, ShieldCheck, Users, WifiOff } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { LogoLink } from "@/components/brand/Logo";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountHost } from "@/features/account/AccountHost";
 import { useMe } from "@/lib/hooks";
+import { LANDING_TITLE, titleForPath, useDocumentTitle } from "@/lib/page-title";
+import { usePublicConfig } from "@/lib/public-config";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -30,6 +32,9 @@ const INVITATION_PATH = /^\/invitations\/[^/]+\/?$/;
 /** Einladungsformular (ADR-0024): ohne Anmeldung erreichbar. */
 export const isPublicPath = (pathname: string): boolean =>
   PUBLIC_PATHS.includes(pathname) || INVITATION_PATH.test(pathname);
+
+// Landingpage (ADR-0025): nur im Showcase-Modus und erst bei Bedarf laden (Engine steckt im Chunk).
+const LandingRoute = lazy(() => import("@/features/landing/LandingRoute"));
 
 /** Fokussierte Vollflächen-Ansichten ohne Rail. */
 export function isFocusedPath(pathname: string): boolean {
@@ -73,15 +78,28 @@ export function Shell(): React.JSX.Element {
   useEffect(() => {
     if (serverTheme) setTheme(serverTheme);
   }, [serverTheme, setTheme]);
-  const isPublic = isPublicPath(pathname);
   const signedIn = Boolean(me.data);
+  // Showcase: Besucher ohne Anmeldung sehen unter "/" die Landingpage statt der Weiterleitung zum Login.
+  // Der Modus kommt aus /api/v1/public/config (Rückfall: VITE_DEMO_MODE). Vor der Antwort wird nicht zum Login geleitet.
+  const { config, settled: configSettled } = usePublicConfig();
+  const landingPending = pathname === "/" && me.data === null && !configSettled;
+  const showLanding = config.demoMode === "showcase" && pathname === "/" && me.data === null;
+  const isPublic = isPublicPath(pathname) || showLanding;
+  useDocumentTitle(showLanding ? LANDING_TITLE : titleForPath(pathname));
 
   // Anmeldung erzwingen bzw. eingeloggte Nutzer von /login wegleiten.
   useEffect(() => {
-    if (me.isPending) return;
+    if (me.isPending || landingPending) return;
     if (me.data === null && !isPublic) void navigate({ to: "/login" });
     if (me.data && pathname === "/login") void navigate({ to: "/" });
-  }, [me.isPending, me.data, isPublic, pathname, navigate]);
+  }, [me.isPending, landingPending, me.data, isPublic, pathname, navigate]);
+
+  if (showLanding)
+    return (
+      <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
+        <LandingRoute />
+      </Suspense>
+    );
 
   let content: React.JSX.Element;
   if (isPublic) content = <Outlet />;

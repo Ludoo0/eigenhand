@@ -86,6 +86,7 @@ export const paths = {
     byId: (id: string) => v1(`/jobs/${id}`),
     events: (id: string) => v1(`/jobs/${id}/events`),
   },
+  publicConfig: v1("/public/config"),
   ops: {
     healthz: "/healthz",
     readyz: "/readyz",
@@ -129,4 +130,5 @@ export const routePatterns = {
   exportFile: "/exports/:id/file",
   jobById: "/jobs/:id",
   jobEvents: "/jobs/:id/events",
+  publicConfig: "/public/config",
 } as const;

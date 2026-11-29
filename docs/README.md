@@ -64,6 +64,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0022](architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) | Ein Nutzer, ein Konto (keine Mitglieder, keine Rollen) | Beschlossen |
 | [0023](architecture/decisions/ADR-0023-rustfs-statt-minio.md) | RustFS statt MinIO als Objektspeicher | Beschlossen |
 | [0024](architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md) | Einladung annehmen ohne Anmeldung: Formular mit Passkey | Beschlossen |
+| [0025](architecture/decisions/ADR-0025-demo-modus-landingpage.md) | Demo-Modus mit Landingpage | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

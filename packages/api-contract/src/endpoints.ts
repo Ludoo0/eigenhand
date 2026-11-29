@@ -45,7 +45,7 @@ import {
   PatchPageBody,
 } from "./documents.ts";
 import { AcceptedJob, CreateExportBody, CreateExportResponse, Export, Job } from "./exports.ts";
-import { Health, Readiness } from "./ops.ts";
+import { Health, PublicConfig, Readiness } from "./ops.ts";
 import { API_PREFIX, AUTH_PREFIX } from "./paths.ts";
 import {
   Coverage,
@@ -886,6 +886,15 @@ export const endpoints = [
   },
 
   // 3.7 Betrieb
+  {
+    method: "GET",
+    path: v1("/public/config"),
+    summary: "Öffentliche Konfiguration (Demo-Modus, Impressum, Kontakt)",
+    auth: "none",
+    phase: 4,
+    status: 200,
+    response: PublicConfig,
+  },
   {
     method: "GET",
     path: "/healthz",

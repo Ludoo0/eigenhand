@@ -17,7 +17,7 @@ export function safePaperGeometry(
 
 const LINE_STYLE = { stroke: "var(--color-paper-line)", strokeWidth: 0.15 } as const;
 
-function PaperLines({ geo, w, h }: { geo: PaperGeometry; w: number; h: number }) {
+export function PaperLines({ geo, w, h }: { geo: PaperGeometry; w: number; h: number }) {
   switch (geo.kind) {
     case "blank":
       return null;

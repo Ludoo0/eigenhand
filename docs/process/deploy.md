@@ -151,6 +151,37 @@ Platzhalter: `<projekt>` = Compose-Projektname in Dokploy (`docker ps` zeigt Con
 
 Umgebung nach der Migration: `COMPOSE_PROFILES=s3`, `S3_ENDPOINT` leer lassen oder `http://s3:9000` (ein bestehendes `http://minio:9000` funktioniert über das Netzwerk-Alias weiter). Sonst ändert sich nichts.
 
+## Startseite und Demo (ADR-0025)
+Optional: `DEMO_MODE=showcase` zeigt Besuchern ohne Anmeldung unter `/` eine öffentliche Landingpage mit Live-Demo (läuft im Browser, speichert nichts). Angemeldete Nutzer (Session-Cookie vorhanden) sehen weiter die App. Umsetzung: Der Web-Build erzeugt `landing.html` und `privacy.html`; `infra/scripts/landing-template.ts` macht daraus beim Image-Bau die Caddy-Templates `landing.tpl.html` und `privacy.tpl.html` (die Rohdateien werden entfernt; fehlt eine oder bleibt ein unbekannter Platzhalter, bricht der Build ab), die das **Gateway** zur Laufzeit füllt (Werte HTML-escaped). Dasselbe Gateway wählt die Route und liefert `robots.txt` und `sitemap.xml`. Der Web-Container bleibt reines nginx.
+
+| Variable | Standard | Wirkung |
+|---|---|---|
+| `DEMO_MODE` | `off` | `off`: alles wie bisher, überall `noindex`, `robots.txt` = `Disallow: /`. `showcase`: Landingpage, `robots.txt` erlaubt `/` und `/privacy`, `sitemap.xml` nennt beide. **Anderer Wert: das Gateway startet nicht** (`docker logs <projekt>-gateway-1`: „File to import not found: demo_<wert>“). |
+| `DEMO_MAX_CHARS` | `600` | Höchstlänge des Demo-Textes, 100 bis 2000; ungültig = 600. |
+| `LANDING_CONTACT_URL` | leer | `mailto:…` oder `https://…` (anderes gilt als nicht gesetzt). Leer: Knopf „Zugang anfragen“ und Kontakt im Fuß entfallen, die Seite sagt „Ein Zugang ist nur mit Einladung möglich.“ |
+| `LANDING_CONTACT_LABEL` | „Zugang anfragen“ | Beschriftung des Knopfes. |
+| `LEGAL_IMPRINT_URL` | leer | Link „Impressum“ im Fuß; leer: entfällt ohne Warnung. |
+
+Die absoluten URLs (canonical, Open Graph, JSON-LD, Sitemap) stammen aus `EIGENHAND_DOMAIN`. Dokploy: Variablen im Reiter „Environment“ setzen, neu deployen (das Gateway liest sie beim Start). Das Gateway braucht dafür kein neues Image, nur das Web-Image mit der Landingpage.
+`/privacy` wird bei `showcase` ohne Session-Cookie als vorgerenderte, befüllte Seite ausgeliefert (eigener Titel, `canonical` `<Domain>/privacy`, Impressum-Link nur mit `LEGAL_IMPRINT_URL`, lesbar ohne JavaScript, indexierbar); mit Cookie liefert das Gateway die App. Bei `off` ändert sich nichts.
+
+**Öffentliche Konfiguration:** `GET /api/v1/public/config` (ohne Anmeldung, `Cache-Control: public, max-age=300`) liefert `{ demoMode, imprintUrl, contactUrl, contactLabel }`; die SPA liest daraus zur Laufzeit den Impressum-Link. Das gibt die API aus `DEMO_MODE`, `LANDING_CONTACT_URL`, `LANDING_CONTACT_LABEL` und `LEGAL_IMPRINT_URL`; `docker-compose.prod.yml` reicht alle vier an die API **und** das Gateway durch (dieselben Werte, eine Quelle in `.env`). Das Gateway lässt den Pfad unverändert durch (API-Antworten tragen `X-Robots-Tag: noindex`, das ist hier gewollt).
+
+Header: Landingpage `Cache-Control: public, max-age=300` und `Vary: Cookie`, gehashte Assets weiter ein Jahr. Alle übrigen Antworten (App, API, Assets) tragen `X-Robots-Tag: noindex`; Landingpage, `/privacy`, `robots.txt` und `sitemap.xml` nicht (bei `off` überall `noindex`). Die CSP bleibt unverändert (JSON-LD ist ein Datenblock, kein Skript). `/landing.html`, `/landing.tpl.html`, `/privacy.html` und `/privacy.tpl.html` liefern 404.
+
+**Prüfung nach dem Deploy** (Domain einsetzen):
+```
+curl -sI https://<domain>/            # showcase: 200, Cache-Control public, kein X-Robots-Tag; off: noindex
+curl -s  https://<domain>/ | grep -c "__LANDING_|LANDING:IF"   # muss 0 sein
+curl -s  https://<domain>/privacy | grep -c "__LANDING_|LANDING:IF"   # muss 0 sein; Titel und canonical prüfen
+curl -s  https://<domain>/api/v1/public/config   # {"demoMode":"showcase","imprintUrl":…}
+curl -s  https://<domain>/robots.txt ; curl -s https://<domain>/sitemap.xml
+curl -sI https://<domain>/login       # X-Robots-Tag: noindex
+STACK_URL=https://<domain> STACK_EXPECT_ORIGIN=https://<domain> bun run e2e:landing-stack   # optional, siehe unten
+LH_URL=https://<domain>/,https://<domain>/privacy bun run lighthouse:landing                   # mobil, alle Kategorien >= 95 (Standard: STACK_URL und STACK_URL/privacy)
+```
+Stack-Test lokal: Compose-Projekt mit Wegwerf-Secrets und einer Override-Datei, die `gateway` auf einen Host-Port legt (`ports: ["18080:80"]`), dazu `DEMO_MODE=showcase`, `EIGENHAND_DOMAIN=localhost`; `STACK_URL=http://localhost:18080 STACK_EXPECT_ORIGIN=https://localhost bun run e2e:landing-stack`. Erwartungen (Kontakt, Impressum, Modus) über `STACK_EXPECT_*`/`STACK_DEMO_MODE` (Kopf von `tests/e2e/landing-stack.spec.ts`). Danach nur dieses Testprojekt mit `down -v` entfernen.
+
 ## Sandbox prüfen
 Nach jedem Deploy und jeder Änderung an Netzen oder Domains (Weg B: `docker compose -p <dokploy-projektname> …` oder Container-Terminal im UI):
 ```

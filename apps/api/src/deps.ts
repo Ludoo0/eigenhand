@@ -1,3 +1,4 @@
+import type { PublicConfig } from "@gng/api-contract";
 import type { DataCrypto } from "./crypto/index.ts";
 import type { Db } from "./db/index.ts";
 import type { JobQueue } from "./queue.ts";
@@ -24,6 +25,8 @@ export interface AppConfig {
   trustProxy: boolean;
   /** Proxys vor der API (siehe TRUST_PROXY_HOPS); Standard 1. */
   trustProxyHops?: number;
+  /** Öffentliche Konfiguration (`GET /public/config`); Standard: Demo aus, keine Links. */
+  publicConfig?: PublicConfig;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {

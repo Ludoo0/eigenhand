@@ -9,6 +9,14 @@
 #                            Muss zu TRUST_PROXY_HOPS der API passen (Traefik -> Caddy -> API: 2, nur Caddy: 1);
 #                            beides setzen die Compose-Dateien gemeinsam.
 #   GATEWAY_HSTS             Wert des Strict-Transport-Security-Headers.
+#
+# Startseite und Demo (ADR-0025), alles über Umgebungsvariablen des Gateways:
+#   DEMO_MODE                "off" (Standard) oder "showcase". Anderer Wert: Das Gateway startet nicht
+#                            ("File to import not found: demo_<wert>", Import-Name unten).
+#   PUBLIC_ORIGIN            https://<Domain> (setzt docker-compose.prod.yml aus EIGENHAND_DOMAIN): absolute
+#                            URLs in canonical, Open Graph, JSON-LD, robots.txt und sitemap.xml.
+#   LANDING_CONTACT_URL, LANDING_CONTACT_LABEL, LEGAL_IMPRINT_URL, DEMO_MAX_CHARS: füllt das Template
+#                            landing.tpl.html (infra/scripts/landing-template.ts), nur im Modus showcase.
 {
 	servers {
 		trusted_proxies static {$GATEWAY_TRUSTED_PROXIES:private_ranges}
@@ -16,7 +24,8 @@
 }
 
 # Security-Header (REQ-NFR-023/024) für das Frontend; Quelle der CSP: apps/api/src/security.ts (WEB_CSP),
-# unverändert aus infra/Caddyfile übernommen.
+# unverändert aus infra/Caddyfile übernommen. Die Landingpage hält sich daran: JSON-LD ist ein Datenblock
+# (type="application/ld+json"), kein Skript, und braucht keine CSP-Ausnahme.
 (security_headers) {
 	header {
 		Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
@@ -31,6 +40,97 @@
 	}
 }
 
+# DEMO_MODE=off (Standard): alles wie bisher, die ganze Instanz ist privat (noindex, robots: Disallow /).
+(demo_off) {
+	handle /robots.txt {
+		import security_headers
+		header Content-Type "text/plain; charset=utf-8"
+		header X-Robots-Tag "noindex"
+		respond <<TXT
+			User-agent: *
+			Disallow: /
+
+			TXT 200
+	}
+	handle /sitemap.xml {
+		import security_headers
+		header X-Robots-Tag "noindex"
+		respond 404
+	}
+}
+
+# DEMO_MODE=showcase: Besucher ohne Session-Cookie sehen unter / die befüllte Landingpage, mit Cookie die App.
+# Cookie-Namen: __Host-gng_session (Produktion, apps/api/src/auth.ts SESSION_COOKIE_HOST) und
+# better-auth.session_token (nicht-sichere Umgebungen). Beides nur Existenzprüfung, kein Vertrauen.
+(demo_showcase) {
+	@landing {
+		path /
+		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
+	}
+	handle @landing {
+		import security_headers
+		header Cache-Control "public, max-age=300"
+		header Vary "Cookie"
+		rewrite * /landing.tpl.html
+		templates {
+			between "@@{" "}@@"
+		}
+		reverse_proxy web:80 {
+			header_down Content-Type "text/html; charset=utf-8"
+		}
+	}
+	handle /robots.txt {
+		import security_headers
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "public, max-age=300"
+		respond <<TXT
+			User-agent: *
+			Allow: /$
+			Allow: /privacy
+			Disallow: /api/
+			Disallow: /login
+			Disallow: /invitations/
+			Disallow: /profiles
+			Disallow: /documents
+			Disallow: /settings
+			Disallow: /admin
+
+			Sitemap: {$PUBLIC_ORIGIN}/sitemap.xml
+
+			TXT 200
+	}
+	handle /sitemap.xml {
+		import security_headers
+		header Content-Type "application/xml; charset=utf-8"
+		header Cache-Control "public, max-age=300"
+		respond <<XML
+			<?xml version="1.0" encoding="UTF-8"?>
+			<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+			  <url><loc>{$PUBLIC_ORIGIN}/</loc></url>
+			  <url><loc>{$PUBLIC_ORIGIN}/privacy</loc></url>
+			</urlset>
+			XML 200
+	}
+	# Datenschutzseite: indexierbar, KEIN noindex
+	# Ohne Session-Cookie: vorgerenderte, befüllte Datenschutzseite (privacy.tpl.html); mit Cookie die App.
+	@privacy {
+		path /privacy /privacy/
+		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
+	}
+	handle @privacy {
+		import security_headers
+		header Cache-Control "public, max-age=300"
+		header Vary "Cookie"
+		rewrite * /privacy.tpl.html
+		templates {
+			between "@@{" "}@@"
+		}
+		reverse_proxy web:80 {
+			header_down Content-Type "text/html; charset=utf-8"
+		}
+	}
+}
+
 {$GATEWAY_SITE_ADDRESS::80} {
 	encode zstd gzip
 
@@ -40,19 +140,34 @@
 		respond 404
 	}
 
+	# Die Rohdateien/Templates der vorgerenderten Seiten (Platzhalter) ist nie öffentlich
+	@tpl path /landing.html /landing.tpl.html /privacy.html /privacy.tpl.html
+	handle @tpl {
+		respond 404
+	}
+
 	# Die API setzt ihre eigenen Header (CSP default-src 'none'); nur HSTS wird vereinheitlicht
 	handle /api/* {
+		header X-Robots-Tag "noindex"
 		reverse_proxy api:3000 {
 			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
 		}
 	}
 	handle /healthz {
+		header X-Robots-Tag "noindex"
 		reverse_proxy api:3000 {
 			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
 		}
 	}
+
+	# Modusabhängige Routen (Landingpage, robots.txt, sitemap.xml); unbekannter Wert in DEMO_MODE = Startfehler
+	import demo_{$DEMO_MODE:off}
+
+	# Alles übrige ist die App: nicht indexieren
 	handle {
 		import security_headers
+		header X-Robots-Tag "noindex"
+		header Vary "Cookie"
 		reverse_proxy web:80
 	}
 }
