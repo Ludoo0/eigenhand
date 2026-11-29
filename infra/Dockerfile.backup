@@ -1,7 +1,7 @@
 # Backup-Container (Direktmodus, ohne Docker-Socket). Build-Kontext: Repo-Root.
 # Basis: dasselbe Postgres-Image wie der Datenbankdienst (pg_dump/pg_restore/psql passen zur Major-Version 17,
 # tar ist enthalten); Bun wird aus dem offiziellen Bun-Image dazukopiert (gleiche Debian-Basis, glibc).
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS bun
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
 
 FROM postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
