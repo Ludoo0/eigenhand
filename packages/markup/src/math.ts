@@ -123,7 +123,6 @@ interface Tok {
 
 const FUNCS = new Set(["sin", "cos", "tan", "log", "ln"]);
 const RE_INT = /\d+/y;
-const RE_FRAC = /(\d+)\/(\d+)(?!\d)/y;
 const RE_NUM = /\d+(?:[.,]\d+)*/y;
 const RE_WORD = /\p{L}+/uy;
 const RE_ROOT = /root\(([^(),]*),([^()]*)\)/y;
@@ -150,12 +149,19 @@ function tokenize(src: string, opts: ParseOptions, depth: number): Tok[] {
     if (ch >= "0" && ch <= "9") {
       RE_INT.lastIndex = i;
       const ip = RE_INT.exec(src) as RegExpExecArray;
+      // Gemischte Zahl „2 1/3“: Ganzzahl, genau ein Leerzeichen, Zähler, „/“, Nenner (ohne Backtracking)
       if (src[i + ip[0].length] === " ") {
-        RE_FRAC.lastIndex = i + ip[0].length + 1;
-        const mx = RE_FRAC.exec(src);
-        if (mx) {
-          push("atom", `${ip[0]}\\frac{${mx[1]}}{${mx[2]}}`, ip[0].length + 1 + mx[0].length);
-          continue;
+        const j = i + ip[0].length + 1;
+        RE_INT.lastIndex = j;
+        const num = RE_INT.exec(src);
+        if (num && src[j + num[0].length] === "/") {
+          RE_INT.lastIndex = j + num[0].length + 1;
+          const den = RE_INT.exec(src);
+          if (den) {
+            const len = ip[0].length + 1 + num[0].length + 1 + den[0].length;
+            push("atom", `${ip[0]}\\frac{${num[0]}}{${den[0]}}`, len);
+            continue;
+          }
         }
       }
       RE_NUM.lastIndex = i;
