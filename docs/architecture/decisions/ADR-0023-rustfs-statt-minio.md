@@ -1,6 +1,6 @@
 # ADR-0023 – RustFS statt MinIO als Objektspeicher
 
-> **Status:** Beschlossen (Entscheidung des Inhabers vom 2026-11-29), umgesetzt 2026-11-29 (lokal; Produktionsmigration durch den Inhaber steht aus) · **Datum:** 2026-11-29 · **Ersetzt teilweise:** [ADR-0003](ADR-0003-postgres-docker-minio.md) (nur „MinIO“; Postgres, Docker Compose und `Bun.s3` gelten weiter) · **Verwandt:** [ADR-0015](ADR-0015-lokaler-betrieb-backup-monitoring.md), [ADR-0017](ADR-0017-crypto-shredding-aufbewahrung.md), [ADR-0018](ADR-0018-arbeitsblatt-pipeline.md), [ADR-0020](ADR-0020-produktion-docker-dokploy.md)
+> **Status:** Beschlossen (Entscheidung des Inhabers vom 2026-11-29), umgesetzt 2026-11-29, Produktion am selben Tag migriert (Inhaber) · **Datum:** 2026-11-29 · **Ersetzt teilweise:** [ADR-0003](ADR-0003-postgres-docker-minio.md) (nur „MinIO“; Postgres, Docker Compose und `Bun.s3` gelten weiter) · **Verwandt:** [ADR-0015](ADR-0015-lokaler-betrieb-backup-monitoring.md), [ADR-0017](ADR-0017-crypto-shredding-aufbewahrung.md), [ADR-0018](ADR-0018-arbeitsblatt-pipeline.md), [ADR-0020](ADR-0020-produktion-docker-dokploy.md)
 
 ## Kontext
 - Wir nutzen `bitnamilegacy/minio` (MinIO 2025-05-24), ein eingefrorenes Abbild ohne Sicherheitsupdates. Die offiziellen MinIO-Images sind nicht mehr abrufbar, das Open-Source-Repo ist archiviert [T] ([Bitdoze](https://www.bitdoze.com/rustfs-self-host/)).
