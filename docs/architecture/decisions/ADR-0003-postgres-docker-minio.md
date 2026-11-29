@@ -1,6 +1,6 @@
 # ADR-0003 – Postgres, Docker Compose, MinIO
 
-> **Status:** Beschlossen · **Datum:** 2026-11-26
+> **Status:** Beschlossen · **Datum:** 2026-11-26 · **Teilweise ersetzt durch:** [ADR-0023](ADR-0023-rustfs-statt-minio.md) (RustFS statt MinIO)
 
 ## Kontext
 Die App ist eine Multi-User-Web-App mit sensiblen Daten (Handschrift, ggf. von Kindern). Sie soll self-hosted in der EU laufen und mit wenig Betriebsaufwand auskommen.
