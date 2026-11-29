@@ -60,6 +60,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0018](architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md) | Arbeitsblatt-Pipeline: Analyse im Worker, Sandbox, Verschlüsselung | Beschlossen |
 | [0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md) | Veröffentlichung des Repos (Goodnotes-AGB, Marke) | Beschlossen |
 | [0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md) | Produktionsbetrieb per Docker Compose und Dokploy | Beschlossen |
+| [0021](architecture/decisions/ADR-0021-code-login-passkey-wiederherstellung.md) | Einmal-Code-Login darf einen Passkey anlegen | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

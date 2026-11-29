@@ -434,7 +434,31 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     expect(cookie).toContain("session_token");
     const su = await sessionFromAuth(auth, new Headers({ cookie }));
     expect(su?.userId).toBe(OTH);
-    expect(freshUntil({ authenticatedAt: su?.authenticatedAt })).toBeNull();
+    // ADR-0021: für die App nie frisch, für better-auth schon (Passkey anlegen nach Geräteverlust).
+    expect(su?.viaLoginCode).toBe(true);
+    expect(
+      freshUntil({ authenticatedAt: su?.authenticatedAt, viaLoginCode: su?.viaLoginCode }),
+    ).toBeNull();
+    expect(Date.now() - (su?.authenticatedAt?.getTime() ?? 0)).toBeLessThan(60_000);
+    const authGet = (path: string, init?: RequestInit) =>
+      auth.handler(
+        new Request(`${e.API_ORIGIN}/api/auth${path}`, {
+          ...init,
+          headers: {
+            cookie,
+            origin: e.APP_ORIGIN.split(",")[0] ?? "",
+            "content-type": "application/json",
+          },
+        }),
+      );
+    const regOpts = await authGet("/passkey/generate-register-options");
+    expect(regOpts.status).toBe(200);
+    const unlink = await authGet("/unlink-account", {
+      method: "POST",
+      body: JSON.stringify({ providerId: "credential" }),
+    });
+    expect(unlink.status).toBe(403);
+    expect(((await unlink.json()) as { code?: string }).code).toBe("SESSION_NOT_FRESH");
     const [al] = await db
       .select()
       .from(schema.auditLog)

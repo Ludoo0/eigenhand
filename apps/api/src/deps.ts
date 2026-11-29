@@ -11,6 +11,8 @@ export interface SessionUser {
   sessionId?: string;
   /** Zeitpunkt der Anmeldung (Session-Erstellung); Grundlage der frischen Authentifizierung. */
   authenticatedAt?: Date;
+  /** Per Einmal-Code angemeldet: zählt nie als frische Authentifizierung (ADR-0021). */
+  viaLoginCode?: boolean;
 }
 
 /** Laufzeit-Konfiguration der Middleware; Tests setzen nur, was sie brauchen. */
@@ -54,4 +56,5 @@ export interface AuthCtx {
   role: "owner" | "member";
   sessionId?: string;
   authenticatedAt?: Date;
+  viaLoginCode?: boolean;
 }

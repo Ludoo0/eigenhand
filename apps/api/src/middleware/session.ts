@@ -71,18 +71,20 @@ export const requireOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-/** Ende des Zeitfensters für frische Authentifizierung oder null (REQ-ACC-013). */
-export function freshUntil(
-  user: Pick<SessionUser, "authenticatedAt">,
-  now = Date.now(),
-): Date | null {
-  if (!user.authenticatedAt) return null;
+type FreshInput = Pick<SessionUser, "authenticatedAt" | "viaLoginCode">;
+
+/**
+ * Ende des Zeitfensters für frische Authentifizierung oder null (REQ-ACC-013).
+ * Einmal-Code-Sitzungen sind nie frisch (ADR-0016, ADR-0021).
+ */
+export function freshUntil(user: FreshInput, now = Date.now()): Date | null {
+  if (!user.authenticatedAt || user.viaLoginCode) return null;
   const until = user.authenticatedAt.getTime() + ACCOUNT_LIMITS.freshAuthMinutes * 60_000;
   return until > now ? new Date(until) : null;
 }
 
 /** Wirft 403 `auth.reauth_required`, wenn die Anmeldung älter als 10 Minuten ist. */
-export function assertFreshAuth(user: Pick<SessionUser, "authenticatedAt">): void {
+export function assertFreshAuth(user: FreshInput): void {
   if (!freshUntil(user)) throw reauthRequired();
 }
 

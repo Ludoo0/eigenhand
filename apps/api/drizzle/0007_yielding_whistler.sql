@@ -1,0 +1,1 @@
+ALTER TABLE "session" ADD COLUMN "via_login_code" boolean DEFAULT false NOT NULL;

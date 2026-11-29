@@ -20,7 +20,11 @@ interface PasskeyRow {
 const KEY = ["passkeys"] as const;
 
 /** better-auth meldet Fehler als { error } statt zu werfen. */
-function unwrap<T extends { error?: { message?: string } | null }>(r: T): T {
+function unwrap<T extends { error?: { message?: string; code?: string } | null }>(r: T): T {
+  if (r.error?.code === "SESSION_NOT_FRESH")
+    throw new Error(
+      "Deine Anmeldung ist zu lange her. Bitte melde dich neu an (Link per E-Mail oder Code vom Admin) und füge den Passkey dann innerhalb von 10 Minuten hinzu.",
+    );
   if (r.error) throw new Error(r.error.message ?? "Das hat nicht geklappt.");
   return r;
 }

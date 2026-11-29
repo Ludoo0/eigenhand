@@ -50,6 +50,13 @@
       "when": 1795867539750,
       "tag": "0006_young_wilson_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795964141034,
+      "tag": "0007_yielding_whistler",
+      "breakpoints": true
     }
   ]
 }

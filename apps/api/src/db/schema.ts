@@ -79,6 +79,8 @@ export const session = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** Per Einmal-Code entstanden: nie frisch für App-Aktionen, nur Passkey-Registrierung (ADR-0021). */
+    viaLoginCode: boolean("via_login_code").notNull().default(false),
   },
   (t) => [index("session_user_id_idx").on(t.userId)],
 );

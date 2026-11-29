@@ -77,6 +77,10 @@ export function createAuth(
       updateAge: 60 * 60 * 24,
       // Frische Anmeldung (REQ-ACC-013): auch für das Registrieren weiterer Passkeys.
       freshAge: ACCOUNT_LIMITS.freshAuthMinutes * 60,
+      // Einmal-Code-Sitzung (ADR-0021): für better-auth frisch (Passkey anlegen), für die App nie.
+      additionalFields: {
+        viaLoginCode: { type: "boolean", required: false, defaultValue: false, input: false },
+      },
     },
     rateLimit: {
       enabled: e.RATE_LIMIT_ENABLED,
@@ -190,5 +194,6 @@ export async function sessionFromAuth(auth: Auth, headers: Headers): Promise<Ses
     name: s.user.name,
     sessionId: s.session.id,
     authenticatedAt,
+    viaLoginCode: s.session.viaLoginCode === true,
   };
 }

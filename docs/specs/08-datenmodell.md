@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter, Migration 0006) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (Migration 0007: `session.via_login_code`) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -434,3 +434,6 @@ Migration `0006_young_wilson_fisk` (additiv, auf Wegwerf-DB erzeugt):
 - Index `pages_worksheet_idx` auf `(background->>'worksheetId')`
 
 `ExportSnapshot` kennt zusätzlich `fieldTexts`, `fieldOptions` und `fields`. Die Objekte unter `worksheets/<accountId>/<worksheetId>/` liegen verschlüsselt (ADR-0017/0018, AAD `obj:<key>`). Der Speicher-Zähler (`storageUsed`) enthält die Originalgrößen der Arbeitsblätter.
+
+## Migration 0007 (2026-11-29)
+`0007_yielding_whistler` (additiv): `session.via_login_code boolean not null default false`. Markiert Sitzungen aus einem Einmal-Code; sie sind für die App nie frisch ([ADR-0021](../architecture/decisions/ADR-0021-code-login-passkey-wiederherstellung.md)). In better-auth als `session.additionalFields.viaLoginCode` (`input: false`) eingetragen.

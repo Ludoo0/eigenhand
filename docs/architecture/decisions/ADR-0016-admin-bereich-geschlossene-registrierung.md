@@ -1,6 +1,6 @@
 # ADR-0016 – Admin-Bereich, geschlossene Registrierung, Anmelde-Codes
 
-> **Status:** Beschlossen (Entscheidungen des Inhabers vom 2026-11-27) · **Datum:** 2026-11-27 · **Ersetzt teilweise:** [ADR-0014](ADR-0014-konten-sicherheit-phase4.md) (Rechtstexte, Dev-Standard der Registrierung)
+> **Status:** Beschlossen (Entscheidungen des Inhabers vom 2026-11-27) · **Datum:** 2026-11-27 · **Ersetzt teilweise:** [ADR-0014](ADR-0014-konten-sicherheit-phase4.md) (Rechtstexte, Dev-Standard der Registrierung) · **Teilweise ersetzt durch:** [ADR-0021](ADR-0021-code-login-passkey-wiederherstellung.md) (Umsetzung der nicht frischen Code-Session: Passkey anlegen ist erlaubt)
 
 ## Kontext
 Die App ist für den engen Kreis gedacht (ADR-0009). Nach dem iPad-Test von Phase 4 wollte der Inhaber Folgendes:
@@ -27,7 +27,7 @@ Die App ist für den engen Kreis gedacht (ADR-0009). Nach dem iPad-Test von Phas
 - **Einmal-Code zum Anmelden** (zum Beispiel bei verlorenem Gerät):
   - 8 Zeichen, 15 Minuten gültig, nur einmal einlösbar.
   - Gespeichert nur als HMAC-SHA256, das Einlösen ist rate-limitiert. Ein neuer Code macht den alten ungültig.
-  - Die daraus entstehende Session ist **nicht frisch**. Datenexport oder Löschung brauchen danach eine eigene Anmeldung per Passkey oder Magic Link.
+  - Die daraus entstehende Session ist **nicht frisch**. Datenexport oder Löschung brauchen danach eine eigene Anmeldung per Passkey oder Magic Link. (Seit [ADR-0021](ADR-0021-code-login-passkey-wiederherstellung.md): einen neuen Passkey anlegen geht in den ersten 10 Minuten trotzdem.)
 - **Rechtstexte** (Nutzungsbedingungen und Datenschutzinfo) bestätigt **jede Person selbst**. Einwilligungen pro Profil (Speicherung der Handschrift, Forschung) und ihr Widerruf bleiben beim Owner, weil sie Kontodaten betreffen (REQ-ACC-002/003).
 - Migration `0003_admin_area` (additiv): `user.disabled_at`, `invitations.email_locked` und `created_at`, Tabelle `login_codes`.
 
