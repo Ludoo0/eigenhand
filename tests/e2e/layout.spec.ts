@@ -11,8 +11,7 @@ import {
   API,
   acceptTermsIfAsked,
   circle,
-  fetchMagicLink,
-  inviteOwner,
+  loginAsNewOwner,
   MAILPIT,
   need,
   penStroke,
@@ -299,12 +298,12 @@ test.describe("Schrift & Layout: Export (echte API)", () => {
     test.setTimeout(150_000);
     const email = `e2e-layout-${Date.now()}-${testInfo.project.name}@example.test`;
     await step("Konto per Einladung anlegen und anmelden", async () => {
-      await inviteOwner(browser, testInfo.project.use.baseURL ?? "https://localhost:5180", email);
-      await page.goto("/login");
-      await (await need(page, "login-email")).fill(email);
-      await (await need(page, "login-submit")).click();
-      await need(page, "login-sent");
-      await page.goto(await fetchMagicLink(email));
+      await loginAsNewOwner(
+        browser,
+        testInfo.project.use.baseURL ?? "https://localhost:5180",
+        page,
+        email,
+      );
     });
     await step("Profil anlegen", async () => {
       await acceptTermsIfAsked(page, "onboarding-profile-name");

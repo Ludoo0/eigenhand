@@ -11,6 +11,8 @@ export const paths = {
     passkey: `${AUTH_PREFIX}/passkey`,
     signOut: `${AUTH_PREFIX}/sign-out`,
     loginCodeRedeem: `${AUTH_PREFIX}/login-code/redeem`,
+    invitationEmailCode: `${AUTH_PREFIX}/invitation/email-code`,
+    invitationRegister: `${AUTH_PREFIX}/invitation/register`,
   },
   me: v1("/me"),
   sessions: {

@@ -11,6 +11,7 @@ import {
   acceptTermsIfAsked,
   adminLogin,
   createInvite,
+  fetchInviteCode,
   fetchMagicLink,
   loginAsNewOwner,
   loginWithMagicLink,
@@ -18,6 +19,7 @@ import {
   need,
   reachable,
   step,
+  submitInviteForm,
 } from "./helpers.ts";
 
 const RATE = process.env.E2E_RATE_LIMIT === "1";
@@ -64,22 +66,21 @@ test.describe("Admin-Bereich", () => {
     const pctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
     const page = await pctx.newPage();
     await step(
-      "Person öffnet den Link, sieht den Hinweis und fordert den Magic Link an",
+      "Person öffnet den Link und legt den Zugang per Formular an (Code-Bestätigung)",
       async () => {
         await page.goto(new URL(link).pathname);
-        await need(page, "login-invite-hint");
-        await (await need(page, "login-email")).fill(person);
-        await (await need(page, "login-submit")).click();
-        await need(page, "login-sent");
+        await need(page, "invite-form");
+        await (await need(page, "invite-email")).fill(person);
+        await (await need(page, "invite-send-code")).click();
+        await need(page, "invite-code-sent");
+        await (await need(page, "invite-code")).fill(await fetchInviteCode(person));
+        await submitInviteForm(page);
+        await need(page, "invite-passkey-step");
+        await (await need(page, "invite-passkey-later")).click();
+        await need(page, "onboarding-profile-name");
+        expect((await me(page)).status()).toBe(200);
       },
     );
-    await step("Magic Link, Rechtstexte, Rücksprung zur Annahme, Erfolg", async () => {
-      await page.goto(await fetchMagicLink(person));
-      await acceptTermsIfAsked(page, "page-invitation");
-      await (await need(page, "invitation-accept")).click();
-      await expect(await need(page, "invitation-success")).toContainText("Dein Zugang");
-      expect((await me(page)).status()).toBe(200);
-    });
     await pctx.close();
 
     await step("Der Link ist verbraucht: weder Info noch Einlösen durch andere", async () => {
@@ -92,7 +93,7 @@ test.describe("Admin-Bereich", () => {
       const other = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
       const op = await other.newPage();
       await op.goto(new URL(link).pathname);
-      await need(op, "login-invite-invalid");
+      await need(op, "invitation-error");
       await other.close();
     });
     await admin.ctx.close();

@@ -11,7 +11,9 @@ import {
   DataExportAccepted,
   type Deletion,
   DeletionStatus,
+  InvitationEmailCodeResponse,
   InvitationInfo,
+  InvitationRegisterResponse,
   LoginCodeIssued,
   paths,
   SessionList,
@@ -264,4 +266,26 @@ export const useInvitationInfo = (token: string | null) =>
         throw e;
       }
     },
+  });
+
+/** Code an die Adresse eines Einladungslinks ohne vorgegebene Adresse senden (ADR-0024). */
+export const useInvitationEmailCode = () =>
+  useMutation({
+    mutationFn: (v: { token: string; email: string }) =>
+      api(paths.auth.invitationEmailCode, {
+        method: "POST",
+        body: v,
+        schema: InvitationEmailCodeResponse,
+      }),
+  });
+
+/** Zugang aus der Einladung anlegen; setzt das Session-Cookie (ADR-0024). */
+export const useInvitationRegister = () =>
+  useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api(paths.auth.invitationRegister, {
+        method: "POST",
+        body,
+        schema: InvitationRegisterResponse,
+      }),
   });

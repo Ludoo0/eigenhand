@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (Migration 0008: ein Nutzer, ein Konto, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Migration 0007: `session.via_login_code`) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (Migration 0009: Code-Spalten an `invitations`, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md); zuvor Migration 0008: ein Nutzer, ein Konto, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Migration 0007: `session.via_login_code`) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -52,6 +52,10 @@ Seit [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) geh�
 | role | text | `member` (Altlast, ungenutzt) |
 | expires_at | timestamptz | 7 Tage |
 | accepted_at | timestamptz null | |
+| email_code_hash | text null | HMAC-SHA256 des 6-stelligen Bestätigungscodes (ADR-0024), nie der Klartext |
+| email_code_email | text null | Adresse (lower-case), für die der Code gilt |
+| email_code_expires_at | timestamptz null | 10 Minuten |
+| email_code_attempts | integer | Fehlversuche, Standard 0; ab 5 ist der Code verbraucht |
 
 Index: `(account_id)`, unique `(token_hash)`.
 
@@ -451,3 +455,13 @@ CREATE UNIQUE INDEX "account_members_user_id_uq" ON "account_members" USING btre
 - Mitglieds-Einladungen werden gelöscht. Mehrfach-Mitgliedschaften gibt es in den Daten nicht (vorab bereinigt); gäbe es sie, würde der Unique-Index scheitern.
 - Spalten bleiben bestehen (`account_members.role`, `invitations.kind/role/account_id`); sie fallen erst mit dem mittelfristigen Wegfall von `accounts` (ADR-0022).
 - Verschlüsselung (`dek:<accountId>`), Speicherpfade, Shredding und Backup sind unverändert, nichts wird umgeschlüsselt.
+
+## Migration 0009 (2026-11-29)
+`0009_unknown_serpent_society` ([ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md)), additiv, auf Wegwerf-DB angewendet:
+```sql
+ALTER TABLE "invitations" ADD COLUMN "email_code_hash" text;
+ALTER TABLE "invitations" ADD COLUMN "email_code_email" text;
+ALTER TABLE "invitations" ADD COLUMN "email_code_expires_at" timestamp with time zone;
+ALTER TABLE "invitations" ADD COLUMN "email_code_attempts" integer DEFAULT 0 NOT NULL;
+```
+- Die Spalten gehören zur Code-Bestätigung bei Einladungslinks ohne feste Adresse; nach erfolgreicher Annahme werden sie geleert.

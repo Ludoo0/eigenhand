@@ -69,6 +69,7 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run e2e` | Playwright (Chromium + WebKit/iPad) gegen den Vite-Dev-Server, Port 5180 |
 | `bun run db:generate` / `db:migrate` | Drizzle-Migrationen (apps/api, Ordner `apps/api/drizzle`) |
 | `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
+| `bun run e2e:invitation` | Einladung per Formular mit Passkey/Code (ADR-0024), wie `e2e:flow` nur mit `E2E_DATABASE_URL` auf eine Wegwerf-DB |
 | `bun run infra:up` / `infra:down` / `stack:up` | Postgres+MinIO+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
 | `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
 | `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |

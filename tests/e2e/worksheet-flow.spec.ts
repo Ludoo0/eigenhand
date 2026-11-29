@@ -13,8 +13,7 @@ import {
   API,
   acceptTermsIfAsked,
   circle,
-  inviteOwner,
-  loginWithMagicLink,
+  loginAsNewOwner,
   MAILPIT,
   need,
   penStroke,
@@ -81,8 +80,12 @@ test.describe("Phase 3: Arbeitsblätter", () => {
     const email = `e2e-ws-${Date.now()}-${testInfo.project.name}@example.test`;
 
     await step("Konto per Einladung anlegen und anmelden", async () => {
-      await inviteOwner(browser, testInfo.project.use.baseURL ?? "https://localhost:5180", email);
-      await loginWithMagicLink(page, email);
+      await loginAsNewOwner(
+        browser,
+        testInfo.project.use.baseURL ?? "https://localhost:5180",
+        page,
+        email,
+      );
     });
 
     const written: string[] = [];

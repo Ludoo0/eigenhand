@@ -25,6 +25,11 @@ const ADMIN_NAV_ITEM = {
 
 /** Öffentliche Pfade, die ohne Anmeldung erreichbar sind. */
 const PUBLIC_PATHS = ["/login", "/auth/callback", "/privacy"];
+const INVITATION_PATH = /^\/invitations\/[^/]+\/?$/;
+
+/** Einladungsformular (ADR-0024): ohne Anmeldung erreichbar. */
+export const isPublicPath = (pathname: string): boolean =>
+  PUBLIC_PATHS.includes(pathname) || INVITATION_PATH.test(pathname);
 
 /** Fokussierte Vollflächen-Ansichten ohne Rail. */
 export function isFocusedPath(pathname: string): boolean {
@@ -32,6 +37,7 @@ export function isFocusedPath(pathname: string): boolean {
     pathname === "/login" ||
     pathname === "/auth/callback" ||
     pathname === "/onboarding" ||
+    INVITATION_PATH.test(pathname) ||
     /^\/profiles\/[^/]+\/record\/?$/.test(pathname) ||
     /^\/documents\/[^/]+(\/|$)/.test(pathname)
   );
@@ -67,7 +73,7 @@ export function Shell(): React.JSX.Element {
   useEffect(() => {
     if (serverTheme) setTheme(serverTheme);
   }, [serverTheme, setTheme]);
-  const isPublic = PUBLIC_PATHS.includes(pathname);
+  const isPublic = isPublicPath(pathname);
   const signedIn = Boolean(me.data);
 
   // Anmeldung erzwingen bzw. eingeloggte Nutzer von /login wegleiten.

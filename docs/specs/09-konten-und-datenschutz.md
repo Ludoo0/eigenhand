@@ -1,6 +1,6 @@
 # Spec 09 – Konten und Datenschutz
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (Ein Nutzer, ein Konto: keine Mitglieder und Rollen, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Code-Login darf Passkey anlegen, ADR-0021) · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (Einladung annehmen per Formular mit Passkey, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md); Ein Nutzer, ein Konto: keine Mitglieder und Rollen, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Code-Login darf Passkey anlegen, ADR-0021) · **Verwandt:** [Recherche 05 – Datenschutz & Auth](../research/05-datenschutz-und-auth.md) · [00 Produkt](00-produkt.md) · [02 Handschriftproben](02-handschriftproben.md) · [07 API](07-api.md) · [08 Datenmodell](08-datenmodell.md) · [10 Nichtfunktional](10-nichtfunktional.md) · [ADR-0004 – Keine KI](../architecture/decisions/ADR-0004-keine-ki.md)
 
 > Hinweis: Diese Spec ist keine Rechtsberatung.
 
@@ -171,3 +171,9 @@ Entscheidung und Begründung: [ADR-0022](../architecture/decisions/ADR-0022-ein-
 - **Datenexport:** `account.json` enthält `user` (Name, E-Mail), `account` (ohne Kontonamen) und `consents`, keine Mitglieder.
 - **Tests:** Mandantentrennung (REQ-ACC-024) in `phase4.test.ts` und `integration.test.ts`; Unique-Index, Admin-Löschung pro Nutzer, Löschung mit `confirmEmail` und die Einladungsannahme ohne Mitglieder-Zweig in `admin.test.ts` und `phase4.test.ts`.
 - **Mittelfristig:** `accounts` ganz entfernen (alles an `user_id`), siehe ADR-0022 und Roadmap.
+
+## Einladung annehmen ohne Anmeldung (2026-11-29, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md))
+- **REQ-ACC-007 (Einladungen, ergänzt):** Der Link `/invitation/<token>` führt zu einem Formular statt zur Anmeldung. `POST /api/auth/invitation/register` legt Nutzer, Konto (ADR-0022), Einwilligungen `terms` und `privacy` (aktuelle Versionen, REQ-ACC-030; Bestätigung 18+ ist Pflichtfeld, REQ-ACC-001), eine normale Session an und verbraucht die Einladung (Audit `invitation.accepted` mit `via: "form"`, `consent.granted`). Danach legt die Seite per `passkey.addPasskey` einen Passkey an.
+- **Adresse:** Bei Einladungen mit Adresse muss sie übereinstimmen (`invitation.email_mismatch`), `emailVerified` = true. Bei Links ohne Adresse bestätigt ein 6-stelliger Code per Mail die Adresse (`POST /api/auth/invitation/email-code`, 10 Minuten, 5 Versuche, Audit `invitation.email_code_sent`); danach ist `emailVerified` = true. Hat die Adresse schon einen Zugang: `invitation.already_member` (409).
+- Magic Link und Einmal-Code bleiben als Anmeldewege; `POST /invitations/:token/accept` bleibt für den Magic-Link-Weg.
+- **Tests:** `apps/api/test/invitation-register.test.ts`.

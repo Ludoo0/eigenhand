@@ -39,6 +39,10 @@ describe("problemMessage", () => {
   test("weitere Codes", () => {
     expect(problemMessage(problem("account.disabled", {}, 403))).toContain("gesperrt");
     expect(problemMessage(problem("invitation.invalid", {}, 404))).toContain("abgelaufen");
+    expect(problemMessage(problem("invitation.code_invalid", {}, 400))).toContain("Code");
+    expect(problemMessage(problem("invitation.email_mismatch", {}, 400))).toContain(
+      "andere Adresse",
+    );
     expect(problemMessage(problem("data_export.in_progress", {}, 409))).toContain("läuft bereits");
   });
   test("unbekannte Codes und fehlendes Problem ergeben null", () => {

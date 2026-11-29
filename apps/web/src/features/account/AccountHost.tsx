@@ -41,7 +41,9 @@ export function AccountHost() {
   useEffect(() => {
     const token = inviteTokenFromPath(pathname);
     if (token) {
-      savePendingInvite(token);
+      // Nicht für Angemeldete (und nicht, solange unklar ist, ob jemand angemeldet ist): sonst führt der
+      // gemerkte Token nach dem Anlegen des Zugangs (ADR-0024) wieder auf die Einladungsseite zurück.
+      if (!signedIn && !me.isPending) savePendingInvite(token);
       return;
     }
     if (!signedIn) return;
@@ -49,7 +51,7 @@ export function AccountHost() {
     if (pending && (pathname === "/" || pathname === "/onboarding")) {
       void navigate({ to: "/invitations/$token", params: { token: pending } });
     }
-  }, [pathname, signedIn, navigate]);
+  }, [pathname, signedIn, me.isPending, navigate]);
 
   return (
     <>

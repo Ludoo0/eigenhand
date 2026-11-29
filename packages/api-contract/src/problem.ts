@@ -38,6 +38,10 @@ export const ProblemCode = {
   maintenance: "maintenance",
   invitationInvalid: "invitation.invalid",
   inviteRequired: "auth.invite_required",
+  /** Code falsch, abgelaufen oder verbraucht (400) */
+  invitationCodeInvalid: "invitation.code_invalid",
+  /** Adresse passt nicht zur vorgegebenen Adresse der Einladung (400) */
+  invitationEmailMismatch: "invitation.email_mismatch",
   adminSelfAction: "admin.self_action",
   loginCodeInvalid: "auth.login_code_invalid",
   reauthRequired: "auth.reauth_required",
@@ -115,6 +119,8 @@ export const problemStatus: Record<ProblemCode, number> = {
   [ProblemCode.maintenance]: 503,
   [ProblemCode.invitationInvalid]: 404,
   [ProblemCode.inviteRequired]: 403,
+  [ProblemCode.invitationCodeInvalid]: 400,
+  [ProblemCode.invitationEmailMismatch]: 400,
   [ProblemCode.adminSelfAction]: 403,
   [ProblemCode.loginCodeInvalid]: 400,
   [ProblemCode.reauthRequired]: 403,

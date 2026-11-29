@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (ein Nutzer, ein Konto: keine Mitglieder-, Rollen- und Konten-Endpunkte, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (Einladung ohne Anmeldung: `/api/auth/invitation/*`, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md); ein Nutzer, ein Konto: keine Mitglieder-, Rollen- und Konten-Endpunkte, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -283,7 +283,7 @@ Details und Begründung: [Spec 09](09-konten-und-datenschutz.md). Neue und geän
 | POST · DELETE | `/admin/users/:id/deletion` | Löschung des Nutzers mit Karenzzeit beantragen (frisch, Bestätigung `confirmEmail` = E-Mail des Nutzers) / abbrechen | Admin |
 | GET · POST | `/admin/invitations` | offene Einladungen auflisten / Einmal-Link für einen neuen Nutzer erzeugen (`{ email?, sendMail? }`, Antwort mit `link`) | Admin |
 | DELETE | `/admin/invitations/:id` | Einladung widerrufen | Admin |
-| GET | `/invitations/:token` | öffentliche Kurzinfo (`{ email, expiresAt }`), 404 bei ungültig; Rate Limit 60/10 min je IP | keine |
+| GET | `/invitations/:token` | öffentliche Kurzinfo (`{ email, emailLocked, expiresAt }`), 404 bei ungültig; Rate Limit 60/10 min je IP | keine |
 | POST | `/api/auth/login-code/redeem` | Einmal-Code einlösen (better-auth-Plugin); 10/10 min je IP, global 200/h | keine |
 
 - `GET /admin/accounts` liefert zusätzlich `profileCount`, `documentCount`, `storageBytes`.
@@ -346,3 +346,14 @@ Entscheidung: [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto
 - **Geändert:** `AuthLevel` = `none | session | user | admin`; `Me` ohne `role`; `Account` = `{ id, locale, quota, deletionRequestedAt, createdAt }`; `Quota` ohne `members`; `DeletionBody` = `{ confirmEmail }`; `AdminUser` mit `profileCount`, `documentCount`, `storageBytes`, `deletionRequestedAt` und ohne `accounts`; `AdminInvitation` ohne `kind`/`accountId`/`accountName`; `InvitationInfo` = `{ email, expiresAt }`; `AcceptInvitationResponse` = `{ ok: true }`. `POST /admin/invitations` ignoriert ein altes `accountId`.
 - **Fehlercodes:** `invitation.already_member` (409) steht jetzt für „diese Person hat schon einen Zugang“ (Einladung an vorhandene Adresse, Annahme durch jemanden mit Konto). `quota.exceeded` kennt `members` nicht mehr.
 - **Konsequenz:** Alle früheren `member`- und `owner`-Endpunkte (Profil löschen, Datenexport, Löschung, Einwilligungen) sind für jeden angemeldeten Nutzer offen, aber nur für dessen eigenes Konto (`ctx.accountId` stammt immer aus der Session).
+
+## Einladung ohne Anmeldung (2026-11-29, [ADR-0024](../architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md))
+Zwei Endpunkte in einem better-auth-Plugin (`apps/api/src/invitation-register-plugin.ts`), Pfade `paths.auth.invitationEmailCode` und `paths.auth.invitationRegister`. Fehler tragen den ProblemCode als `code` im Body (`{ code, message }`).
+| Methode | Pfad | Zweck | Fehler |
+|---|---|---|---|
+| POST | `/api/auth/invitation/email-code` | `{ token, email }` → Code (6 Ziffern) per Mail, Antwort `{ ok: true, expiresAt }`. Nur für Links ohne feste Adresse. | 404 `invitation.invalid`, 400 `validation.failed` (Adresse fest), 409 `invitation.already_member`, 429 `rate_limited` |
+| POST | `/api/auth/invitation/register` | `{ token, email, code?, displayName?, acceptTerms, acceptPrivacy, adult }` → legt Nutzer, Konto, Einwilligungen (terms/privacy, aktuelle Version) und eine normale Session an, setzt das Cookie, Antwort `{ ok: true }`. | 404 `invitation.invalid`, 400 `invitation.email_mismatch`, 400 `invitation.code_invalid`, 409 `invitation.already_member` |
+- **Rate Limits:** `email-code` 10/h je IP und 5 Codes/h je Einladung (Speicher); `register` 10/10 min je IP. Konstanten in `app.ts`, nicht im Vertrag.
+- **Code:** 6 Ziffern, 10 Minuten, höchstens 5 Fehlversuche (danach verbraucht), neuer Code ersetzt den alten; in der DB nur ein HMAC (Server-Geheimnis, Einladung, Adresse).
+- **Adresse gebunden (`emailLocked`):** `email` muss der Einladungsadresse entsprechen; `emailVerified` = true (ob die Einladung per Mail ging, ist nicht gespeichert).
+- Die Session ist normal (kein `viaLoginCode`) und für better-auth frisch, damit `passkey.addPasskey` direkt klappt. Der alte Magic-Link-Weg und `POST /invitations/:token/accept` bleiben unverändert.

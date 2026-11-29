@@ -37,11 +37,15 @@ export interface ApiOptions<T> {
   signal?: AbortSignal;
 }
 
-function toProblem(json: unknown, status: number): ProblemDetails | null {
+/** Erkennt Problem+JSON und die better-auth-Form `{ code, message }` (ohne `title`). */
+export function toProblem(json: unknown, status: number): ProblemDetails | null {
   if (!json || typeof json !== "object" || Array.isArray(json)) return null;
   const o = json as Record<string, unknown>;
-  if (typeof o.code !== "string" || typeof o.title !== "string") return null;
-  return { status, ...o } as ProblemDetails;
+  if (typeof o.code !== "string") return null;
+  if (typeof o.title === "string") return { status, ...o } as ProblemDetails;
+  if (typeof o.message !== "string") return null;
+  const { message, ...rest } = o;
+  return { status, ...rest, title: message, detail: message } as ProblemDetails;
 }
 
 export async function api<T = unknown>(path: string, options: ApiOptions<T> = {}): Promise<T> {

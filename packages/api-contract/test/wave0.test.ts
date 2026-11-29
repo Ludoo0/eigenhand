@@ -112,7 +112,12 @@ describe("Konto (ein Nutzer, ein Konto), Sessions", () => {
     expect(DeletionBody.safeParse({ confirmName: "Name" }).success).toBe(false);
   });
   test("Einladung: Info ohne kind/accountName, Annahme nur ok", () => {
-    const info = InvitationInfo.parse({ email: null, expiresAt: now, kind: "member" });
+    const info = InvitationInfo.parse({
+      email: null,
+      emailLocked: false,
+      expiresAt: now,
+      kind: "member",
+    });
     expect("kind" in info).toBe(false);
     expect(AcceptInvitationResponse.parse({ ok: true })).toEqual({ ok: true });
     expect(AcceptInvitationResponse.safeParse({ accountId: uuid }).success).toBe(false);

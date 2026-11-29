@@ -225,6 +225,12 @@ export const invitations = pgTable(
     emailLocked: boolean("email_locked").notNull().default(true),
     expiresAt: ts("expires_at").notNull(),
     acceptedAt: ts("accepted_at"),
+    /** ADR-0024: Code-Bestätigung der Adresse bei Links ohne feste Adresse (nur HMAC, nie der Klartext). */
+    emailCodeHash: text("email_code_hash"),
+    /** Adresse (lower-case), für die der Code gilt. */
+    emailCodeEmail: text("email_code_email"),
+    emailCodeExpiresAt: ts("email_code_expires_at"),
+    emailCodeAttempts: integer("email_code_attempts").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [

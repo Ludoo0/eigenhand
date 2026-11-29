@@ -48,6 +48,10 @@ export function problemMessage(p: ProblemDetails | null): string | null {
       return "Diese Einladung ist ungültig oder abgelaufen. Bitte frage nach einer neuen.";
     case ProblemCode.invitationAlreadyMember:
       return "Für diese Adresse gibt es schon einen Zugang oder eine offene Einladung.";
+    case ProblemCode.invitationCodeInvalid:
+      return "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.";
+    case ProblemCode.invitationEmailMismatch:
+      return "Diese Einladung gilt für eine andere Adresse.";
     case ProblemCode.dataExportInProgress:
       return "Ein Datenexport läuft bereits. Warte, bis er fertig ist.";
     case ProblemCode.deletionPending:

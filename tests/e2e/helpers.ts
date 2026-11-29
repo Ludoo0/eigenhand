@@ -196,7 +196,46 @@ export async function createInvite(page: Page, body: { email?: string }): Promis
   return (await res.json()) as CreatedInvite;
 }
 
-/** Lädt `email` als neuen Nutzer ein (Admin-API, ADR-0022), damit der Magic-Link-Login dort ein Konto anlegt. */
+/** Pfad (ohne Origin) eines Einladungslinks. */
+export const invitePath = (link: string): string => new URL(link).pathname;
+
+/** Holt den 6-stelligen Bestätigungscode aus der neuesten Code-Mail an `email` (Mailpit, ADR-0024). */
+export async function fetchInviteCode(email: string, timeoutMs = 15000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
+    const list = (await res.json()) as { messages?: { ID: string; Subject?: string }[] };
+    for (const m of list.messages ?? []) {
+      if (!/Bestätigungscode/i.test(m.Subject ?? "")) continue;
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as {
+        Text?: string;
+      };
+      const code = (msg.Text ?? "").match(/(\d{6})/)?.[1];
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`keine Code-Mail an ${email} in Mailpit`);
+}
+
+/** Füllt Häkchen (Nutzungsregeln, Datenschutz, 18+) im Einladungsformular aus und klickt „Zugang anlegen“. */
+export async function submitInviteForm(page: Page): Promise<void> {
+  for (const id of ["invite-accept-terms", "invite-accept-privacy", "invite-adult"]) {
+    await (await need(page, id)).check();
+  }
+  await (await need(page, "invite-submit")).click();
+}
+
+/** Nimmt eine Einladung mit gebundener Adresse über das Formular an und wählt „Später in den Einstellungen“. */
+export async function acceptInviteViaForm(page: Page, link: string): Promise<void> {
+  await page.goto(invitePath(link));
+  await need(page, "invite-form");
+  await submitInviteForm(page);
+  await need(page, "invite-passkey-step");
+  await (await need(page, "invite-passkey-later")).click();
+}
+
+/** Lädt `email` als neuen Nutzer ein (Admin-API, ADR-0022). Annehmen: `acceptInviteViaForm`. */
 export async function inviteOwner(browser: Browser, baseURL: string, email: string) {
   const admin = await adminLogin(browser, baseURL);
   try {
@@ -206,13 +245,13 @@ export async function inviteOwner(browser: Browser, baseURL: string, email: stri
   }
 }
 
-/** Wie `loginWithMagicLink`, aber legt vorher per Admin-Einladung das Konto an (geschlossene Registrierung). */
+/** Legt per Admin-Einladung und Formular (ADR-0024) ein Konto an; `page` ist danach angemeldet, Rechtstexte sind akzeptiert. */
 export async function loginAsNewOwner(
   browser: Browser,
   baseURL: string,
   page: Page,
   email: string,
 ): Promise<void> {
-  await inviteOwner(browser, baseURL, email);
-  await loginWithMagicLink(page, email);
+  const inv = await inviteOwner(browser, baseURL, email);
+  await acceptInviteViaForm(page, inv.link);
 }

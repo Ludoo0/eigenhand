@@ -36,6 +36,19 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return d === 0;
 }
 
+const INVITATION_EMAIL_CODE_PER_IP = {
+  id: "invitation_email_code_ip",
+  max: 10,
+  windowSeconds: 3600,
+  by: "ip",
+} as const;
+const INVITATION_REGISTER_PER_IP = {
+  id: "invitation_register_ip",
+  max: 10,
+  windowSeconds: 600,
+  by: "ip",
+} as const;
+
 export function createApp(deps?: Deps) {
   const app = new Hono<AppEnv>();
   const limiter = createRateLimiter();
@@ -117,6 +130,11 @@ export function createApp(deps?: Deps) {
       enforceRateLimit(c, RATE_LIMITS.loginCodePerIp, clientIp(c));
       enforceRateLimit(c, RATE_LIMITS.loginCodeGlobal, "all");
     }
+    // Einladung ohne Anmeldung (ADR-0024): Codes 10/h je IP, Registrierung 10/10 min je IP.
+    if (c.req.method === "POST" && c.req.path === "/api/auth/invitation/email-code")
+      enforceRateLimit(c, INVITATION_EMAIL_CODE_PER_IP, clientIp(c));
+    if (c.req.method === "POST" && c.req.path === "/api/auth/invitation/register")
+      enforceRateLimit(c, INVITATION_REGISTER_PER_IP, clientIp(c));
     // Client-IP für better-auth (Rate Limit, Session-IP): immer selbst ermittelt, nie vom Client.
     const headers = new Headers(c.req.raw.headers);
     headers.delete(CLIENT_IP_HEADER);

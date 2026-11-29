@@ -210,6 +210,7 @@ meRoutes.get("/invitations/:token", async (c) => {
     );
   return c.json({
     email: inv.emailLocked ? inv.email : null,
+    emailLocked: inv.emailLocked,
     expiresAt: iso(inv.expiresAt),
   });
 });

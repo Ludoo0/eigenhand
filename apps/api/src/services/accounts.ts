@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { newId } from "../db/ids.ts";
@@ -13,6 +14,9 @@ export const sha256Hex = (s: string): string => createHash("sha256").update(s).d
 /** Neues Einmal-Token (256 Bit Zufall); in der DB steht nur der SHA-256 (REQ-ACC-004). */
 export const newInviteToken = (): string =>
   `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "");
+
+/** Wie die Einladung angenommen wird (Audit `via`); das Registrierungs-Plugin setzt "form" (ADR-0024). */
+export const invitationVia = new AsyncLocalStorage<"form">();
 
 export type InvitationRow = typeof schema.invitations.$inferSelect;
 
@@ -114,7 +118,7 @@ export async function provisionAccountRestricted(
       action: "invitation.accepted",
       subjectType: "invitation",
       subjectId: inv.id,
-      meta: { via: "signup" },
+      meta: { via: invitationVia.getStore() ?? "signup" },
     });
     return r;
   }

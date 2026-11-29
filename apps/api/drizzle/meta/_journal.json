@@ -64,6 +64,13 @@
       "when": 1795965598244,
       "tag": "0008_first_nightmare",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795967840684,
+      "tag": "0009_unknown_serpent_society",
+      "breakpoints": true
     }
   ]
 }

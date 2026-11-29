@@ -1,6 +1,6 @@
 # ADR-0016 – Admin-Bereich, geschlossene Registrierung, Anmelde-Codes
 
-> **Status:** Beschlossen (Entscheidungen des Inhabers vom 2026-11-27) · **Datum:** 2026-11-27 · **Ersetzt teilweise:** [ADR-0014](ADR-0014-konten-sicherheit-phase4.md) (Rechtstexte, Dev-Standard der Registrierung) · **Teilweise ersetzt durch:** [ADR-0021](ADR-0021-code-login-passkey-wiederherstellung.md) (Umsetzung der nicht frischen Code-Session: Passkey anlegen ist erlaubt)
+> **Status:** Beschlossen (Entscheidungen des Inhabers vom 2026-11-27) · **Datum:** 2026-11-27 · **Ersetzt teilweise:** [ADR-0014](ADR-0014-konten-sicherheit-phase4.md) (Rechtstexte, Dev-Standard der Registrierung) · **Teilweise ersetzt durch:** [ADR-0024](ADR-0024-einladung-ohne-anmeldung.md) (Annahme einer Einladung per Formular mit Passkey) · **Teilweise ersetzt durch:** [ADR-0021](ADR-0021-code-login-passkey-wiederherstellung.md) (Umsetzung der nicht frischen Code-Session: Passkey anlegen ist erlaubt)
 
 ## Kontext
 Die App ist für den engen Kreis gedacht (ADR-0009). Nach dem iPad-Test von Phase 4 wollte der Inhaber Folgendes:

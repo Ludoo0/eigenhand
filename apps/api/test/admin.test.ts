@@ -152,7 +152,11 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     // Öffentliche Info, ohne Anmeldung
     const info = await call(null, "GET", `/invitations/${token}`);
     expect(info.status).toBe(200);
-    expect(await json(info)).toEqual({ email: null, expiresAt: expect.any(String) });
+    expect(await json(info)).toEqual({
+      email: null,
+      emailLocked: false,
+      expiresAt: expect.any(String),
+    });
     // Magic Link: ohne Token an unbekannte Adresse geht keine Mail raus, mit Token schon (bindet)
     const env = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64 });
     expect(await mayReceiveMagicLink(db, env, email("newu"))).toBe(false);

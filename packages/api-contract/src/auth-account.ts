@@ -240,6 +240,40 @@ export type RedeemLoginCodeBody = z.infer<typeof RedeemLoginCodeBody>;
 export const InvitationInfo = z.object({
   /** Vorgegebene Adresse; null = frei wählbar. */
   email: z.string().nullable(),
+  /** true = Adresse vorgegeben; false = Link ohne Adresse, Code-Bestätigung nötig. */
+  emailLocked: z.boolean(),
   expiresAt: IsoDateTime,
 });
 export type InvitationInfo = z.infer<typeof InvitationInfo>;
+
+/** Code an die Adresse eines Einladungslinks ohne Adresse senden. */
+export const InvitationEmailCodeBody = z.object({
+  token: InvitationTokenParam.shape.token,
+  email: z.email().max(254),
+});
+export type InvitationEmailCodeBody = z.infer<typeof InvitationEmailCodeBody>;
+
+export const InvitationEmailCodeResponse = z.object({
+  ok: z.literal(true),
+  expiresAt: IsoDateTime,
+});
+export type InvitationEmailCodeResponse = z.infer<typeof InvitationEmailCodeResponse>;
+
+/** Zugang aus einer Einladung anlegen (Formular, danach Passkey). */
+export const InvitationRegisterBody = z.object({
+  token: InvitationTokenParam.shape.token,
+  email: z.email().max(254),
+  /** 6-stelliger Code aus der E-Mail (bei Links ohne vorgegebene Adresse). */
+  code: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
+  displayName: z.string().trim().min(1).max(60).optional(),
+  acceptTerms: z.literal(true),
+  acceptPrivacy: z.literal(true),
+  adult: z.literal(true),
+});
+export type InvitationRegisterBody = z.infer<typeof InvitationRegisterBody>;
+
+export const InvitationRegisterResponse = z.object({ ok: z.literal(true) });
+export type InvitationRegisterResponse = z.infer<typeof InvitationRegisterResponse>;

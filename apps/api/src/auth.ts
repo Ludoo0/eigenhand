@@ -10,6 +10,7 @@ import { schema } from "./db/index.ts";
 import type { SessionUser } from "./deps.ts";
 import type { Env } from "./env.ts";
 import { adminEmails, appOrigins, secureCookies } from "./env.ts";
+import { invitationRegisterPlugin } from "./invitation-register-plugin.ts";
 import { loginCodePlugin } from "./login-code-plugin.ts";
 import {
   isSignupAllowed,
@@ -115,6 +116,7 @@ export function createAuth(
         origin: appOrigins(e),
       }),
       loginCodePlugin({ db, secret: e.BETTER_AUTH_SECRET }),
+      invitationRegisterPlugin({ db, secret: e.BETTER_AUTH_SECRET, sendMail }),
     ],
     databaseHooks: {
       user: {
