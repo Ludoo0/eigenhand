@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { Block, Inline } from "../src/index.ts";
 import { htmlToText, normalize, parse } from "../src/index.ts";
 
@@ -178,4 +178,23 @@ test("REQ-MKP-015: parse() < 5 ms für 5.000 Zeichen (Median)", () => {
   const median = times[25] as number;
   console.log(`parse median: ${median.toFixed(3)} ms`);
   expect(median).toBeLessThan(5);
+});
+
+describe("htmlToText: linear und gründlich", () => {
+  test("viele unterminierte Kommentarstarts sind schnell", () => {
+    const t = performance.now();
+    htmlToText("<!--".repeat(20000));
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+  test("verschachtelte script-Konstrukte hinterlassen kein <script", () => {
+    const out = htmlToText("a<scr<script>x</script>ipt>alert(1)</script>b");
+    expect(out.toLowerCase()).not.toContain("<script");
+  });
+  test("unterminierter Kommentar und Block entfernen den Rest", () => {
+    expect(htmlToText("<p>vor</p><!-- nie zu")).toBe("vor");
+    expect(htmlToText("<p>vor</p><style>p{}")).toBe("vor");
+  });
+  test("Kommentar und style werden entfernt", () => {
+    expect(htmlToText("<p>a<!-- x -->b<style>p{}</style>c</p>")).toBe("abc");
+  });
 });

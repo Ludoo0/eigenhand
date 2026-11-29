@@ -64,7 +64,7 @@ export function TextPane({ value, onChange, footer, markdown = [], overflow }: P
   const insert = (snippet: string) => {
     const el = areaRef.current;
     const caret = snippet.indexOf("|");
-    const text = caret >= 0 ? snippet.replace("|", "") : snippet;
+    const text = caret >= 0 ? snippet.slice(0, caret) + snippet.slice(caret + 1) : snippet;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
     onChange(value.slice(0, start) + text + value.slice(end));

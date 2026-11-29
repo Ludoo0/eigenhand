@@ -100,14 +100,42 @@ export interface RunResult {
   stderr: string;
 }
 
+/** Befehl samt Umgebungsvariablen (Geheimnisse gehören hierher, nie in die Argumente). */
+export interface Cmd {
+  cmd: string[];
+  env?: Record<string, string>;
+}
+
+const SECRET_ARG_RE = /^([A-Za-z0-9_]*(?:PASS|SECRET|KEY|TOKEN)[A-Za-z0-9_]*)=.*$/is;
+
+/** Maskiert `NAME=wert`-Argumente mit geheimen Namen und bekannte Geheimwerte in Freitext. */
+export function redact(text: string, secrets: string[] = []): string {
+  let out = text;
+  for (const s of secrets) if (s.length >= 3) out = out.split(s).join("***");
+  return out;
+}
+
+export function redactArgs(cmd: string[]): string[] {
+  return cmd.map((a) => a.replace(SECRET_ARG_RE, "$1=***"));
+}
+
 export async function run(
-  cmd: string[],
-  opts: { stdin?: Bun.BunFile; stdoutFile?: string; allowFail?: boolean } = {},
+  cmdOrSpec: string[] | Cmd,
+  opts: {
+    stdin?: Bun.BunFile;
+    stdoutFile?: string;
+    allowFail?: boolean;
+    env?: Record<string, string>;
+  } = {},
 ): Promise<RunResult> {
+  const spec: Cmd = Array.isArray(cmdOrSpec) ? { cmd: cmdOrSpec } : cmdOrSpec;
+  const cmd = spec.cmd;
+  const env = { ...spec.env, ...opts.env };
   const proc = Bun.spawn(cmd, {
     stdin: opts.stdin ?? "ignore",
     stdout: opts.stdoutFile ? Bun.file(opts.stdoutFile) : "pipe",
     stderr: "pipe",
+    env: { ...process.env, ...env },
   });
   const [stdout, stderr, code] = await Promise.all([
     opts.stdoutFile ? Promise.resolve("") : new Response(proc.stdout as ReadableStream).text(),
@@ -115,8 +143,10 @@ export async function run(
     proc.exited,
   ]);
   if (code !== 0 && !opts.allowFail) {
+    const secrets = Object.values(env);
+    const head = redactArgs(cmd).slice(0, 4).join(" ");
     throw new Error(
-      `${cmd.slice(0, 4).join(" ")} … endete mit ${code}: ${stderr.trim().slice(0, 500)}`,
+      `${redact(head, secrets)} … endete mit ${code}: ${redact(stderr.trim().slice(0, 500), secrets)}`,
     );
   }
   return { code, stdout, stderr };
@@ -124,7 +154,8 @@ export async function run(
 
 /**
  * Ein Postgres-Werkzeug (psql, pg_dump, pg_restore): Dockermodus per `docker exec` im Postgres-Container,
- * Direktmodus lokal mit `-h/-p` (Passwort jeweils über PGPASSWORD). `stdin`: Eingabe wird durchgereicht.
+ * Direktmodus lokal mit `-h/-p`. Das Passwort steht nur in `env` (PGPASSWORD), nie in den Argumenten
+ * (Prozessliste, Fehlermeldungen). `stdin`: Eingabe wird durchgereicht.
  */
 export function pgToolArgs(
   cfg: Cfg,
@@ -132,33 +163,29 @@ export function pgToolArgs(
   tool: string,
   toolArgs: string[],
   opts: { stdin?: boolean } = {},
-): string[] {
+): Cmd {
+  const env = { PGPASSWORD: cfg.pgPassword };
   if (cfg.mode === "direct") {
-    return [
-      "env",
-      `PGPASSWORD=${cfg.pgPassword}`,
+    return {
+      cmd: [tool, "-h", cfg.pgHost, "-p", cfg.pgPort, "-U", cfg.pgUser, ...toolArgs],
+      env,
+    };
+  }
+  return {
+    cmd: [
+      "docker",
+      "exec",
+      ...(opts.stdin ? ["-i"] : []),
+      "-e",
+      "PGPASSWORD",
+      container,
       tool,
-      "-h",
-      cfg.pgHost,
-      "-p",
-      cfg.pgPort,
       "-U",
       cfg.pgUser,
       ...toolArgs,
-    ];
-  }
-  return [
-    "docker",
-    "exec",
-    ...(opts.stdin ? ["-i"] : []),
-    "-e",
-    `PGPASSWORD=${cfg.pgPassword}`,
-    container,
-    tool,
-    "-U",
-    cfg.pgUser,
-    ...toolArgs,
-  ];
+    ],
+    env,
+  };
 }
 
 /** psql; Passwort per Umgebung, nie in der Kommandozeile des Zielprozesses. */
@@ -168,7 +195,7 @@ export function psqlArgs(
   db: string,
   extra: string[],
   opts: { stdin?: boolean } = {},
-): string[] {
+): Cmd {
   return pgToolArgs(
     cfg,
     container,

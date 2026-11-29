@@ -122,10 +122,11 @@ interface Tok {
 }
 
 const FUNCS = new Set(["sin", "cos", "tan", "log", "ln"]);
-const RE_MIXED = /(\d+) (\d+)\/(\d+)(?!\d)/y;
+const RE_INT = /\d+/y;
+const RE_FRAC = /(\d+)\/(\d+)(?!\d)/y;
 const RE_NUM = /\d+(?:[.,]\d+)*/y;
 const RE_WORD = /\p{L}+/uy;
-const RE_ROOT = /root\(\s*([^(),]*?)\s*,\s*([^()]*?)\s*\)/y;
+const RE_ROOT = /root\(([^(),]*),([^()]*)\)/y;
 const MAX_DEPTH = 40;
 
 function tokenize(src: string, opts: ParseOptions, depth: number): Tok[] {
@@ -147,11 +148,15 @@ function tokenize(src: string, opts: ParseOptions, depth: number): Tok[] {
       continue;
     }
     if (ch >= "0" && ch <= "9") {
-      RE_MIXED.lastIndex = i;
-      const mx = RE_MIXED.exec(src);
-      if (mx) {
-        push("atom", `${mx[1]}\\frac{${mx[2]}}{${mx[3]}}`, mx[0].length);
-        continue;
+      RE_INT.lastIndex = i;
+      const ip = RE_INT.exec(src) as RegExpExecArray;
+      if (src[i + ip[0].length] === " ") {
+        RE_FRAC.lastIndex = i + ip[0].length + 1;
+        const mx = RE_FRAC.exec(src);
+        if (mx) {
+          push("atom", `${ip[0]}\\frac{${mx[1]}}{${mx[2]}}`, ip[0].length + 1 + mx[0].length);
+          continue;
+        }
       }
       RE_NUM.lastIndex = i;
       const m = RE_NUM.exec(src) as RegExpExecArray;
@@ -176,8 +181,8 @@ function tokenize(src: string, opts: ParseOptions, depth: number): Tok[] {
         RE_ROOT.lastIndex = i;
         const r = RE_ROOT.exec(src);
         if (r && depth < 3) {
-          const n = convert(r[1] as string, opts, depth + 1);
-          const x = convert(r[2] as string, opts, depth + 1);
+          const n = convert((r[1] as string).trim(), opts, depth + 1);
+          const x = convert((r[2] as string).trim(), opts, depth + 1);
           push("atom", `\\sqrt[${n}]{${x}}`, r[0].length);
         } else {
           push("atom", "\\text{root}", 4);

@@ -151,7 +151,7 @@ function worksheetPageMeta(w: Awaited<ReturnType<typeof getWorksheetOr404>>, pag
 const storedLayout = (l: DocumentLayout | null | undefined): DocumentLayout =>
   isLayoutEmpty(l) ? ({} as DocumentLayout) : (l as DocumentLayout);
 
-const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]! % 2 ** 31;
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1;
 
 documentsRoutes.get("/documents", async (c) => {
   const q = query(c, ListDocumentsQuery);

@@ -384,3 +384,23 @@ test("REQ-MKP-015: parse() mit Mathe-Text < 5 ms für 5.000 Zeichen (Median)", (
   console.log(`parse (Mathe) median: ${median.toFixed(3)} ms`);
   expect(median).toBeLessThan(5);
 });
+
+describe("ReDoS-Härtung", () => {
+  const ms = (f: () => unknown): number => {
+    const t = performance.now();
+    f();
+    return performance.now() - t;
+  };
+  test("root( mit vielen Leerzeichen läuft linear", () => {
+    expect(ms(() => simpleToTex(`root(${" ".repeat(50000)}`))).toBeLessThan(200);
+    expect(ms(() => simpleToTex(`root(${" ".repeat(200)}`.repeat(500)))).toBeLessThan(200);
+  });
+  test("root( trimmt beide Gruppen wie zuvor", () => {
+    expect(simpleToTex("root( 3 , x )")).toBe(simpleToTex("root(3,x)"));
+  });
+  test("lange Ziffernfolgen sind linear, gemischte Zahl bleibt", () => {
+    expect(ms(() => simpleToTex("9".repeat(100000)))).toBeLessThan(200);
+    expect(ms(() => simpleToTex(`${"9".repeat(100000)} `))).toBeLessThan(200);
+    expect(simpleToTex("2 1/3")).toBe("2\\frac{1}{3}");
+  });
+});

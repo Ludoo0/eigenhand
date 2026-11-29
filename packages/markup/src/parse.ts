@@ -687,16 +687,89 @@ const MARKER_TAGS: Record<string, string> = {
 };
 
 /**
+ * Entfernt Kommentare, `<![…]>`, Blöcke (style/script/head/title/xml, o:p) linear per indexOf.
+ * Wiederholt, bis sich nichts mehr ändert. Unterminierte Konstrukte entfernen den Rest (wie Browser).
+ */
+function stripHtmlBlocks(html: string): string {
+  let cur = html;
+  for (;;) {
+    const next = stripHtmlBlocksOnce(cur);
+    if (next === cur) return cur;
+    cur = next;
+  }
+}
+
+const BLOCK_NAMES = ["style", "script", "head", "title", "xml", "o:p"];
+
+function stripHtmlBlocksOnce(s: string): string {
+  const lower = s.toLowerCase();
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const lt = s.indexOf("<", i);
+    if (lt < 0) {
+      out += s.slice(i);
+      return out;
+    }
+    out += s.slice(i, lt);
+    i = lt;
+    if (s.startsWith("<!--", lt)) {
+      const end = s.indexOf("-->", lt + 4);
+      if (end < 0) return out;
+      i = end + 3;
+      continue;
+    }
+    if (s.startsWith("<![", lt)) {
+      const close = s.indexOf("]>", lt + 3);
+      const inner = close < 0 ? -1 : s.slice(lt + 3, close);
+      if (close >= 0 && !(inner as string).includes("]")) {
+        i = close + 2;
+        continue;
+      }
+    }
+    let handled = false;
+    for (const name of BLOCK_NAMES) {
+      if (!lower.startsWith(name, lt + 1)) continue;
+      const after = s[lt + 1 + name.length];
+      if (name === "o:p") {
+        if (after !== undefined && /[\w]/.test(after)) continue;
+        // selbstschließend <o:p/> bzw. <o:p />
+        const m = /^\s*\/>/.exec(s.slice(lt + 4, lt + 4 + 64));
+        if (m) {
+          i = lt + 4 + m[0].length;
+          handled = true;
+          break;
+        }
+      } else if (after !== undefined && /\w/.test(after)) {
+        continue;
+      }
+      const close = lower.indexOf(`</${name}`, lt + 1 + name.length);
+      if (close < 0) {
+        if (name === "o:p") continue;
+        return out;
+      }
+      const gt = s.indexOf(">", close);
+      if (gt < 0) {
+        // `</name` ohne `>`: Original-Regex bräuchte `\s*>`; nur Whitespace erlaubt
+        continue;
+      }
+      if (s.slice(close + 3 + name.length, gt).trim() !== "") continue;
+      i = gt + 1;
+      handled = true;
+      break;
+    }
+    if (handled) continue;
+    out += "<";
+    i = lt + 1;
+  }
+}
+
+/**
  * Wandelt HTML (z. B. aus der Zwischenablage, auch Word) in Markup-Text für `parse`.
  * Reiner String-Tokenizer, isomorph, ohne DOM.
  */
 export function htmlToText(html: string): string {
-  const cleaned = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<!\[[^\]]*\]>/g, "")
-    .replace(/<(style|script|head|title|xml)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<o:p\b[^>]*>[\s\S]*?<\/o:p\s*>/gi, "")
-    .replace(/<o:p\s*\/>/gi, "");
+  const cleaned = stripHtmlBlocks(html);
 
   let out = "";
   const lists: { ordered: boolean; count: number }[] = [];
