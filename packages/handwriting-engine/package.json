@@ -10,7 +10,7 @@
     "@gng/ink-core": "workspace:*",
     "@gng/markup": "workspace:*",
     "@gng/paper": "workspace:*",
-    "mathjax-full": "^3.2.1",
+    "mathjax-full": "^3.2.2",
     "zod": "^4.6.7"
   }
 }
