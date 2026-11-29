@@ -34,7 +34,7 @@ jobs:
       # fester Testwert (32 Byte base64), kein echter Schlüssel
       DATA_MASTER_KEY: Z25nLWUyZS10ZXN0LW1hc3Rlci1rZXktMzJieXRlcyE=
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -76,7 +76,7 @@ jobs:
     needs: check
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -85,7 +85,7 @@ jobs:
       # Smoke-Tests gegen den Vite-Dev-Server; die Flows (phase1/phase4) brauchen Postgres, MinIO und
       # Mailpit und laufen nur lokal (bun run e2e:flow, bun run e2e:phase4).
       - run: bun run e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
