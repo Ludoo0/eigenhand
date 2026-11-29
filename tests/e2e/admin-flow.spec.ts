@@ -40,7 +40,7 @@ test.describe("Admin-Bereich", () => {
     );
   });
 
-  test("Admin-Link (neues Konto): erzeugen, einlösen, Rücksprung, einmalig", async ({
+  test("Admin-Link (neuer Nutzer): erzeugen, einlösen, Rücksprung, einmalig", async ({
     browser,
   }, testInfo) => {
     test.setTimeout(150_000);
@@ -49,12 +49,11 @@ test.describe("Admin-Bereich", () => {
     const admin = await adminLogin(browser, baseURL);
 
     const link = await step(
-      "Admin erzeugt in der Oberfläche einen Link (neues Konto)",
+      "Admin erzeugt in der Oberfläche einen Link (neuer Nutzer)",
       async () => {
         await admin.page.goto("/admin");
         await need(admin.page, "page-admin");
         await (await need(admin.page, "admin-tab-invitations")).click();
-        await (await need(admin.page, "admin-invite-target-account")).check();
         await (await need(admin.page, "admin-invite-submit")).click();
         const text = await (await need(admin.page, "admin-invite-link")).innerText();
         expect(text).toContain("/invitations/");
@@ -78,9 +77,8 @@ test.describe("Admin-Bereich", () => {
       await page.goto(await fetchMagicLink(person));
       await acceptTermsIfAsked(page, "page-invitation");
       await (await need(page, "invitation-accept")).click();
-      await expect(await need(page, "invitation-success")).toContainText("Dein Konto");
-      const body = (await (await me(page)).json()) as { role: string };
-      expect(body.role).toBe("owner");
+      await expect(await need(page, "invitation-success")).toContainText("Dein Zugang");
+      expect((await me(page)).status()).toBe(200);
     });
     await pctx.close();
 
@@ -100,55 +98,102 @@ test.describe("Admin-Bereich", () => {
     await admin.ctx.close();
   });
 
-  test("Admin-Link als Mitglied in bestehendem Konto", async ({ browser }, testInfo) => {
+  test("Jeder Nutzer für sich: zweiter Nutzer per Admin-Einladung sieht keine fremden Profile", async ({
+    browser,
+  }, testInfo) => {
     test.setTimeout(150_000);
     const baseURL = testInfo.project.use.baseURL ?? "https://localhost:5180";
     const stamp = `${Date.now()}-${testInfo.project.name}`;
-    const owner = `adm-own-${stamp}@example.test`;
-    const member = `adm-mem-${stamp}@example.test`;
-    const octx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
-    const opage = await octx.newPage();
-    await loginAsNewOwner(browser, baseURL, opage, owner);
-    await acceptTermsIfAsked(opage, "onboarding-profile-name");
-    const acc = (await (await opage.request.get("/api/v1/account")).json()) as {
-      id: string;
-      name: string;
-    };
+    const first = `adm-one-${stamp}@example.test`;
+    const second = `adm-two-${stamp}@example.test`;
+    const ctx1 = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
+    const p1 = await ctx1.newPage();
+    await loginAsNewOwner(browser, baseURL, p1, first);
+    await acceptTermsIfAsked(p1, "onboarding-profile-name");
+    const created = await p1.request.post("/api/v1/profiles", {
+      data: { displayName: "Nur Eins" },
+    });
+    expect(created.status(), "Profil des ersten Nutzers").toBe(201);
+
+    const ctx2 = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
+    const p2 = await ctx2.newPage();
+    await loginAsNewOwner(browser, baseURL, p2, second);
+    await acceptTermsIfAsked(p2, "onboarding-profile-name");
+    await step("Zweiter Nutzer sieht die Profile des ersten nicht", async () => {
+      const list = (await (await p2.request.get("/api/v1/profiles")).json()) as {
+        items: { displayName: string }[];
+      };
+      expect(list.items.some((p) => p.displayName === "Nur Eins")).toBe(false);
+      const a1 = (await (await p1.request.get("/api/v1/account")).json()) as { id: string };
+      const a2 = (await (await p2.request.get("/api/v1/account")).json()) as { id: string };
+      expect(a1.id).not.toBe(a2.id);
+    });
+    await step(
+      "Entfernte Endpunkte (Mitglieder, Owner-Einladungen, Admin-Konten): 404",
+      async () => {
+        for (const path of ["/account/members", "/account/invitations"]) {
+          expect((await p1.request.get(`/api/v1${path}`)).status(), path).toBe(404);
+        }
+        const admin = await adminLogin(browser, baseURL);
+        expect((await admin.page.request.get("/api/v1/admin/accounts")).status()).toBe(404);
+        await admin.ctx.close();
+      },
+    );
+    await step("Wer schon ein Konto hat, kann keine weitere Einladung annehmen (409)", async () => {
+      const admin = await adminLogin(browser, baseURL);
+      const inv = await createInvite(admin.page, {});
+      const token = new URL(inv.link).pathname.split("/").pop() ?? "";
+      const res = await p2.request.post(`/api/v1/invitations/${token}/accept`, { data: {} });
+      expect(res.status()).toBe(409);
+      expect(((await res.json()) as { code: string }).code).toBe("invitation.already_member");
+      await admin.ctx.close();
+    });
+    await ctx1.close();
+    await ctx2.close();
+  });
+
+  test("Admin löscht einen Nutzer mit Karenzzeit und bricht die Löschung ab", async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    const baseURL = testInfo.project.use.baseURL ?? "https://localhost:5180";
+    const person = `adm-del-${Date.now()}-${testInfo.project.name}@example.test`;
+    const pctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
+    const ppage = await pctx.newPage();
+    await loginAsNewOwner(browser, baseURL, ppage, person);
+    await acceptTermsIfAsked(ppage, "onboarding-profile-name");
+    expect((await me(ppage)).status()).toBe(200);
 
     const admin = await adminLogin(browser, baseURL);
-    const link = await step("Admin wählt das Konto und erzeugt einen Link mit E-Mail", async () => {
+    const rowOf = () =>
+      admin.page.locator('li[data-testid^="admin-user-"]', { hasText: person }).first();
+    await step("Admin beantragt die Löschung im Nutzer-Tab (E-Mail-Bestätigung)", async () => {
       await admin.page.goto("/admin");
-      await (await need(admin.page, "admin-tab-invitations")).click();
-      await (await need(admin.page, "admin-invite-target-member")).check();
-      await admin.page.getByTestId("admin-invite-account").selectOption(acc.id);
-      await (await need(admin.page, "admin-invite-email")).fill(member);
-      // Link nur kopieren, nicht per Mail verschicken
-      await admin.page.getByTestId("admin-invite-sendmail").uncheck();
-      await (await need(admin.page, "admin-invite-submit")).click();
-      return (await (await need(admin.page, "admin-invite-link")).innerText()).trim();
+      await (await need(admin.page, "admin-users-search")).fill(person);
+      await expect(rowOf()).toBeVisible();
+      await rowOf().getByRole("button", { name: "Löschen" }).click();
+      await need(admin.page, "admin-delete-dialog");
+      const confirm = admin.page.getByTestId("admin-delete-dialog-confirm");
+      await expect(confirm).toBeDisabled();
+      await (await need(admin.page, "admin-delete-email")).fill(person.toUpperCase());
+      await expect(confirm).toBeEnabled();
+      await confirm.click();
+      await expect(rowOf().getByTestId("status-deletion")).toBeVisible({ timeout: 15_000 });
+      await expect(rowOf().getByRole("button", { name: "Löschung abbrechen" })).toBeVisible();
     });
-
-    const mctx = await browser.newContext({ ignoreHTTPSErrors: true, baseURL });
-    const mpage = await mctx.newPage();
-    await step("Mitglied löst den Link ein (vorgegebene Adresse)", async () => {
-      await mpage.goto(new URL(link).pathname);
-      await need(mpage, "login-invite-hint");
-      await expect(mpage.getByTestId("login-email")).toHaveValue(member);
-      await (await need(mpage, "login-submit")).click();
-      await need(mpage, "login-sent");
-      await mpage.goto(await fetchMagicLink(member));
-      await acceptTermsIfAsked(mpage, "page-invitation");
-      await (await need(mpage, "invitation-accept")).click();
-      await expect(await need(mpage, "invitation-success")).toContainText("Mitglied");
+    await step("Die Sitzung des Nutzers ist beendet", async () => {
+      await expect.poll(async () => (await me(ppage)).status(), { timeout: 15_000 }).toBe(401);
     });
-    await step("Owner sieht das neue Mitglied", async () => {
-      const members = (await (await opage.request.get("/api/v1/account/members")).json()) as {
-        items: { email: string; role: string }[];
-      };
-      expect(members.items.find((m) => m.email === member)?.role).toBe("member");
+    await step("Admin bricht die Löschung ab", async () => {
+      await rowOf().getByRole("button", { name: "Löschung abbrechen" }).click();
+      await expect(rowOf().getByTestId("status-deletion")).toHaveCount(0, { timeout: 15_000 });
+      await expect(rowOf().getByRole("button", { name: "Löschen" })).toBeVisible();
     });
-    await mctx.close();
-    await octx.close();
+    await step("Danach ist die Anmeldung wieder möglich", async () => {
+      await loginWithMagicLink(ppage, person);
+      await expect.poll(async () => (await me(ppage)).status(), { timeout: 15_000 }).toBe(200);
+    });
+    await pctx.close();
     await admin.ctx.close();
   });
 

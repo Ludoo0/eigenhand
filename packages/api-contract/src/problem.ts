@@ -75,7 +75,7 @@ export const ProblemDetails = z.object({
   /** quota.exceeded (422): betroffene Ressource mit Stand und Limit. */
   quota: z
     .object({
-      resource: z.enum(["profiles", "documents", "storageBytes", "members"]),
+      resource: z.enum(["profiles", "documents", "storageBytes"]),
       used: z.number().int().nonnegative(),
       limit: z.number().int().nonnegative(),
     })

@@ -117,11 +117,7 @@ export function LoginPage() {
           data-testid="login-invite-hint"
           className="rounded-md bg-accent/10 px-3 py-2 text-small"
         >
-          Du wurdest eingeladen
-          {invite.kind === "member" && invite.accountName
-            ? ` (Konto „${invite.accountName}“)`
-            : " (neues eigenes Konto)"}
-          . Melde dich an, danach kannst du die Einladung annehmen.
+          Du wurdest eingeladen. Melde dich an, danach kannst du die Einladung annehmen.
         </p>
       )}
       {inviteGone && (

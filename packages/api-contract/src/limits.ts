@@ -5,8 +5,6 @@ export const QUOTA_DEFAULTS = {
   profiles: 10,
   documents: 2000,
   storageBytes: 2 * 1024 ** 3,
-  /** Mitglieder je Konto inklusive Owner (REQ-ACC-004). */
-  members: 4,
 } as const;
 
 export const ACCOUNT_LIMITS = {
@@ -47,12 +45,10 @@ export const RATE_LIMITS = {
  * POST consents nur beim Widerruf (`granted: false`).
  */
 export const REAUTH_REQUIRED_ENDPOINTS = [
-  `DELETE ${API_PREFIX}/account/members/:userId`,
-  `PATCH ${API_PREFIX}/account/members/:userId`,
   `POST ${API_PREFIX}/account/consents`,
   `POST ${API_PREFIX}/account/data-export`,
   `POST ${API_PREFIX}/account/deletion`,
-  `POST ${API_PREFIX}/admin/accounts/:id/deletion`,
+  `POST ${API_PREFIX}/admin/users/:id/deletion`,
   `POST ${API_PREFIX}/admin/users/:id/login-code`,
 ] as const;
 

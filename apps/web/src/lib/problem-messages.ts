@@ -4,7 +4,6 @@ const RESOURCE_LABEL: Record<string, string> = {
   profiles: "Profile",
   documents: "Dokumente",
   storageBytes: "Speicherplatz",
-  members: "Mitglieder",
 };
 
 const fmtBytes = (n: number): string => {
@@ -48,7 +47,7 @@ export function problemMessage(p: ProblemDetails | null): string | null {
     case ProblemCode.invitationInvalid:
       return "Diese Einladung ist ungültig oder abgelaufen. Bitte frage nach einer neuen.";
     case ProblemCode.invitationAlreadyMember:
-      return "Diese Person ist bereits Mitglied oder eingeladen.";
+      return "Für diese Adresse gibt es schon einen Zugang oder eine offene Einladung.";
     case ProblemCode.dataExportInProgress:
       return "Ein Datenexport läuft bereits. Warte, bis er fertig ist.";
     case ProblemCode.deletionPending:

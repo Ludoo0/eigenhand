@@ -1,6 +1,6 @@
 # Spec 08 – Datenmodell
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (Migration 0007: `session.via_login_code`) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (Migration 0008: ein Nutzer, ein Konto, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Migration 0007: `session.via_login_code`) · **Verwandt:** [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0007](../architecture/decisions/ADR-0007-inkdocument-mm.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [02 Handschriftproben](02-handschriftproben.md) · [04 Render-Engine](04-render-engine.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Grundsätze
 
@@ -18,13 +18,15 @@
 
 Die Tabellen `user`, `session`, `account` (OAuth-Konten), `verification` und `passkey` gehören **better-auth**. Sie werden unverändert übernommen und hier nicht wiederholt. Die fachliche Tabelle für Mandanten heißt `accounts` und ist von der better-auth-Tabelle `account` zu unterscheiden. In Drizzle heißen sie `authAccount` und `tenantAccount`.
 
-### 2.1 Mandanten und Mitglieder
+### 2.1 Mandanten (ein Nutzer, ein Konto)
 
-**accounts** – ein Familienkonto
+Seit [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) gehört zu jedem Nutzer genau ein Konto; es ist ein interner Datencontainer. Mittelfristig soll `accounts` wegfallen.
+
+**accounts** – das Konto eines Nutzers
 | Spalte | Typ | Hinweis |
 |---|---|---|
 | id | uuid PK | |
-| name | text | z. B. „Familie M.“ |
+| name | text | intern („Konto von …“), nicht mehr in Vertrag und UI |
 | owner_user_id | text FK → user.id | Kontoinhaber |
 | locale | text | `de-DE` |
 | quota_profiles | int | Standard 10 |
@@ -36,18 +38,18 @@ Die Tabellen `user`, `session`, `account` (OAuth-Konten), `verification` und `pa
 | Spalte | Typ | Hinweis |
 |---|---|---|
 | account_id | uuid FK | PK (account_id, user_id) |
-| user_id | text FK → user.id | |
-| role | text enum `owner \| member` | |
+| user_id | text FK → user.id | **unique** (`account_members_user_id_uq`, Migration 0008): ein Nutzer, ein Konto |
+| role | text enum `owner \| member` | immer `owner`, wird nicht mehr ausgewertet |
 | created_at | timestamptz | |
 
-**invitations**
+**invitations** (seit [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) nur Admin-Einladungen für neue Nutzer, `kind = account`, `account_id` null)
 | Spalte | Typ | Hinweis |
 |---|---|---|
 | id | uuid PK | |
 | account_id | uuid FK | |
 | email | citext | |
 | token_hash | text | SHA-256 des Tokens, das Token selbst wird nie gespeichert |
-| role | text | `member` |
+| role | text | `member` (Altlast, ungenutzt) |
 | expires_at | timestamptz | 7 Tage |
 | accepted_at | timestamptz null | |
 
@@ -437,3 +439,15 @@ Migration `0006_young_wilson_fisk` (additiv, auf Wegwerf-DB erzeugt):
 
 ## Migration 0007 (2026-11-29)
 `0007_yielding_whistler` (additiv): `session.via_login_code boolean not null default false`. Markiert Sitzungen aus einem Einmal-Code; sie sind für die App nie frisch ([ADR-0021](../architecture/decisions/ADR-0021-code-login-passkey-wiederherstellung.md)). In better-auth als `session.additionalFields.viaLoginCode` (`input: false`) eingetragen.
+
+## Migration 0008 (2026-11-29)
+`0008_first_nightmare` ([ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md)), auf Wegwerf-DB angewendet:
+```sql
+DELETE FROM "invitations" WHERE "kind" = 'member';
+DROP INDEX "account_members_user_id_idx";
+ALTER TABLE "invitations" ALTER COLUMN "kind" SET DEFAULT 'account';
+CREATE UNIQUE INDEX "account_members_user_id_uq" ON "account_members" USING btree ("user_id");
+```
+- Mitglieds-Einladungen werden gelöscht. Mehrfach-Mitgliedschaften gibt es in den Daten nicht (vorab bereinigt); gäbe es sie, würde der Unique-Index scheitern.
+- Spalten bleiben bestehen (`account_members.role`, `invitations.kind/role/account_id`); sie fallen erst mit dem mittelfristigen Wegfall von `accounts` (ADR-0022).
+- Verschlüsselung (`dek:<accountId>`), Speicherpfade, Shredding und Backup sind unverändert, nichts wird umgeschlüsselt.

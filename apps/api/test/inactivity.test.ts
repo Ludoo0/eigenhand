@@ -41,15 +41,13 @@ describe.skipIf(!url)("Inaktive Konten (Postgres)", () => {
     created.users.push(id);
     return id;
   }
-  async function mkAccount(owner: string, members: string[] = []) {
+  async function mkAccount(owner: string) {
     const { accountId } = await provisionAccount(db, {
       id: owner,
       email: email(owner),
       name: owner,
     });
     created.accounts.push(accountId);
-    for (const m of members)
-      await db.insert(schema.accountMembers).values({ accountId, userId: m, role: "member" });
     return accountId;
   }
   const userRow = async (id: string) =>
@@ -126,37 +124,27 @@ describe.skipIf(!url)("Inaktive Konten (Postgres)", () => {
     expect(await userRow(u)).toBeDefined();
   });
 
-  test("fälliges Mitglied wird entfernt, Konto und aktiver Owner bleiben", async () => {
-    const owner = await mkUser("own1", 3);
-    const member = await mkUser("mem1", 400, 31);
-    const acc = await mkAccount(owner, [member]);
+  test("fälliger Nutzer: eigenes Konto samt Nutzer weg, aktive Nutzer bleiben (ein Nutzer, ein Konto)", async () => {
+    const gone = await mkUser("own1", 400, 31);
+    const stays = await mkUser("own2", 3);
+    const accGone = await mkAccount(gone);
+    const accStays = await mkAccount(stays);
     const r = await run();
-    expect(r.membersRemoved).toBeGreaterThanOrEqual(1);
-    expect(await userRow(member)).toBeUndefined();
-    expect(await userRow(owner)).toBeDefined();
-    expect(await accountExists(acc)).toBe(true);
-    const members = await db
+    expect(r.accountsDeleted).toBeGreaterThanOrEqual(1);
+    expect(await userRow(gone)).toBeUndefined();
+    expect(await accountExists(accGone)).toBe(false);
+    expect(await userRow(stays)).toBeDefined();
+    expect(await accountExists(accStays)).toBe(true);
+    const audits = await db
       .select()
-      .from(schema.accountMembers)
-      .where(eq(schema.accountMembers.accountId, acc));
-    expect(members.map((m) => m.userId)).toEqual([owner]);
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.accountId, accGone));
+    expect(audits.map((a) => a.action)).not.toContain("inactivity.member_removed");
   });
 
-  test("fälliger Owner bleibt, solange ein Mitglied aktiv ist (Konto nie ohne Owner)", async () => {
-    const owner = await mkUser("own2", 400, 31);
-    const member = await mkUser("mem2", 3);
-    const acc = await mkAccount(owner, [member]);
-    const r = await run();
-    expect(r.ownersKept).toBeGreaterThanOrEqual(1);
-    expect(await userRow(owner)).toBeDefined();
-    expect(await userRow(member)).toBeDefined();
-    expect(await accountExists(acc)).toBe(true);
-  });
-
-  test("sind alle fällig, wird das ganze Konto geshreddert und gelöscht", async () => {
+  test("fälliger Nutzer: Konto wird geshreddert und gelöscht", async () => {
     const owner = await mkUser("own3", 400, 31);
-    const member = await mkUser("mem3", 500, 60);
-    const acc = await mkAccount(owner, [member]);
+    const acc = await mkAccount(owner);
     // verschlüsselte Handschrift im Konto
     const c = testCrypto(db);
     const profile = crypto.randomUUID();
@@ -194,7 +182,6 @@ describe.skipIf(!url)("Inaktive Konten (Postgres)", () => {
     expect(r.accountsDeleted).toBeGreaterThanOrEqual(1);
     expect(await accountExists(acc)).toBe(false);
     expect(await userRow(owner)).toBeUndefined();
-    expect(await userRow(member)).toBeUndefined();
     const [s] = await db
       .select()
       .from(schema.shreddedAccounts)
@@ -217,15 +204,6 @@ describe.skipIf(!url)("Inaktive Konten (Postgres)", () => {
     expect(await accountExists(acc)).toBe(true);
     expect(await userRow(admin)).toBeDefined();
     expect(r.notices).toBe(0);
-  });
-
-  test("ist ein Admin im Konto, wird das Konto nicht gelöscht, das fällige Mitglied schon entfernt", async () => {
-    const admin = await mkUser("adm2", 900, 400);
-    const member = await mkUser("mem4", 900, 400);
-    const acc = await mkAccount(admin, [member]);
-    await run([email(admin)]);
-    expect(await accountExists(acc)).toBe(true);
-    expect(await userRow(member)).toBeUndefined();
   });
 
   test("Mailfehler: keine Erinnerung vermerkt, nächster Lauf versucht es erneut", async () => {

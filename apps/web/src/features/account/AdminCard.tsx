@@ -10,7 +10,7 @@ export function AdminCard() {
       <CardHeader>
         <CardTitle className="text-h2">Verwaltung</CardTitle>
         <CardDescription>
-          Nur für dich als Betreiber: Konten, Nutzer und Einladungen verwalten.
+          Nur für dich als Betreiber: Nutzer und Einladungen verwalten.
         </CardDescription>
       </CardHeader>
       <CardContent>

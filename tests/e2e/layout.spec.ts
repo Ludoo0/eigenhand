@@ -103,7 +103,6 @@ async function mockApi(page: Page, source: string) {
           locale: "de",
           theme: "light",
           accountId: ID.account,
-          role: "owner",
           consents: [],
           isAdmin: false,
           freshUntil: null,

@@ -1,5 +1,5 @@
 import type { AdminUser, LoginCodeIssued } from "@gng/api-contract";
-import { Copy, KeyRound } from "lucide-react";
+import { Copy, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CardSkeletons, EmptyState, ErrorState } from "@/components/states";
@@ -15,15 +15,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/features/account/ConfirmDialog";
 import {
+  useAdminCancelDeletion,
+  useAdminRequestDeletion,
   useAdminUsers,
   useIssueLoginCode,
   useSignOutUser,
   useToggleUser,
 } from "@/features/account/hooks";
-import { formatDateTime, matchesSearch } from "@/features/account/logic";
+import {
+  ADMIN_STATUS_LABEL,
+  type AdminStatus,
+  adminUserStatus,
+  deletionEmailMatches,
+  formatBytes,
+  formatDateTime,
+  formatDay,
+  matchesSearch,
+} from "@/features/account/logic";
 import { errorMessage } from "@/lib/api";
 import { ReauthCancelledError } from "@/lib/reauth";
-import { copyText } from "./shared";
+import { copyText, StatusBadge } from "./shared";
 
 export function UsersTab({ selfUserId }: { selfUserId: string }) {
   const users = useAdminUsers(true);
@@ -33,6 +44,11 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
   const [q, setQ] = useState("");
   const [disabling, setDisabling] = useState<AdminUser | null>(null);
   const [signingOut, setSigningOut] = useState<AdminUser | null>(null);
+  const del = useAdminRequestDeletion();
+  const cancelDel = useAdminCancelDeletion();
+  const [status, setStatus] = useState<AdminStatus | "all">("all");
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [reset, setReset] = useState(false);
   const [code, setCode] = useState<{ user: AdminUser; issued: LoginCodeIssued } | null>(null);
 
@@ -43,20 +59,39 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
   if (users.isPending) return <CardSkeletons count={1} />;
   if (users.isError) return <ErrorState error={users.error} onRetry={() => void users.refetch()} />;
 
-  const rows = users.data.filter((u) =>
-    matchesSearch(q, u.email, u.displayName, ...u.accounts.map((a) => a.accountName)),
+  const rows = users.data.filter(
+    (u) =>
+      (status === "all" || adminUserStatus(u) === status) &&
+      matchesSearch(q, u.email, u.displayName),
   );
 
   return (
     <div className="flex flex-col gap-4" data-testid="admin-users">
-      <Input
-        type="search"
-        aria-label="Nutzer suchen"
-        placeholder="Name, E-Mail oder Konto suchen"
-        data-testid="admin-users-search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      <div className="flex flex-wrap gap-2">
+        <Input
+          type="search"
+          aria-label="Nutzer suchen"
+          placeholder="Name oder E-Mail suchen"
+          data-testid="admin-users-search"
+          className="min-w-48 flex-1"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          aria-label="Status filtern"
+          data-testid="admin-users-status"
+          className="h-11 rounded-md border border-input bg-surface-2 px-3"
+          value={status}
+          onChange={(e) => setStatus(e.target.value as AdminStatus | "all")}
+        >
+          <option value="all">Alle</option>
+          {(Object.keys(ADMIN_STATUS_LABEL) as AdminStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {ADMIN_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+      </div>
       {rows.length === 0 ? (
         <EmptyState title="Keine Nutzer gefunden" testId="admin-users-empty" />
       ) : (
@@ -73,25 +108,16 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                   <p className="font-medium">
                     {u.email}
                     {self && <span className="ml-2 text-small text-muted">(du)</span>}
-                    {u.disabledAt && (
-                      <span
-                        data-testid="status-disabled"
-                        className="ml-2 rounded-full bg-danger/15 px-2 text-small text-danger"
-                      >
-                        Gesperrt
-                      </span>
-                    )}
+                    {adminUserStatus(u) !== "active" && <StatusBadge status={adminUserStatus(u)} />}
+                  </p>
+                  <p className="text-small text-muted" data-testid={`admin-user-stats-${u.id}`}>
+                    {u.profileCount} Profile · {u.documentCount} Dokumente ·{" "}
+                    {formatBytes(u.storageBytes)} · seit {formatDay(u.createdAt)}
+                    {u.deletionRequestedAt &&
+                      ` · Löschung geplant (${formatDay(u.deletionRequestedAt)})`}
                   </p>
                   <p className="text-small text-muted">
-                    {u.accounts.length === 0
-                      ? "Kein Konto"
-                      : u.accounts
-                          .map(
-                            (a) =>
-                              `${a.accountName} (${a.role === "owner" ? "Inhaber" : "Mitglied"})`,
-                          )
-                          .join(", ")}{" "}
-                    · {u.passkeyCount} Passkey{u.passkeyCount === 1 ? "" : "s"} · {u.activeSessions}{" "}
+                    {u.passkeyCount} Passkey{u.passkeyCount === 1 ? "" : "s"} · {u.activeSessions}{" "}
                     Sitzung{u.activeSessions === 1 ? "" : "en"} ·{" "}
                     {u.lastLoginAt
                       ? `zuletzt ${formatDateTime(u.lastLoginAt)}`
@@ -146,6 +172,35 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                       <KeyRound aria-hidden="true" />
                       Anmelde-Code
                     </Button>
+                    {u.deletionRequestedAt ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={cancelDel.isPending}
+                        data-testid={`admin-user-cancel-delete-${u.id}`}
+                        onClick={() =>
+                          cancelDel.mutate(u.id, {
+                            onSuccess: () => toast.success("Löschung abgebrochen."),
+                            onError,
+                          })
+                        }
+                      >
+                        Löschung abbrechen
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid={`admin-user-delete-${u.id}`}
+                        onClick={() => {
+                          setConfirmEmail("");
+                          setDeleting(u);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Löschen
+                      </Button>
+                    )}
                   </div>
                 )}
               </li>
@@ -171,6 +226,38 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
           )
         }
       />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Nutzer löschen?"
+        description={`${deleting?.email} und alle Profile, Proben und Dokumente werden nach 7 Tagen endgültig gelöscht. Bis dahin lässt sich die Löschung abbrechen. Gib zur Bestätigung die E-Mail-Adresse des Nutzers ein.`}
+        confirmLabel="Löschung beantragen"
+        destructive
+        busy={del.isPending || !deletionEmailMatches(confirmEmail, deleting?.email)}
+        testId="admin-delete-dialog"
+        onConfirm={() => {
+          if (!deleting) return;
+          del.mutate(
+            { id: deleting.id, confirmEmail: confirmEmail.trim() },
+            {
+              onSuccess: () => toast.success("Löschung beantragt."),
+              onSettled: () => setDeleting(null),
+              onError,
+            },
+          );
+        }}
+      >
+        <Input
+          type="email"
+          inputMode="email"
+          aria-label="E-Mail-Adresse des Nutzers zur Bestätigung"
+          data-testid="admin-delete-email"
+          autoComplete="off"
+          value={confirmEmail}
+          onChange={(e) => setConfirmEmail(e.target.value)}
+        />
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={signingOut !== null}

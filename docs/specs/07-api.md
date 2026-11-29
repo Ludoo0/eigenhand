@@ -1,6 +1,6 @@
 # Spec 07 – API
 
-> **Status:** Entwurf · **Stand:** 2026-11-28 (Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-11-29 (ein Nutzer, ein Konto: keine Mitglieder-, Rollen- und Konten-Endpunkte, [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md); zuvor Arbeitsblätter, Phase 3) · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [08 Datenmodell](08-datenmodell.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md)
 
 ## 1. Grundsätze
 
@@ -24,8 +24,8 @@
 Legende in der Spalte „Auth“:
 - **–** öffentlich
 - **S** Session nötig
-- **O** Kontoinhaber (Owner)
-- **M** Mitglied, also Owner oder eingeladener Co-Elternteil
+- **U** angemeldeter Nutzer mit eigenem Konto (`AuthLevel` `user`; früher M und O, seit [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) gibt es keine Rollen mehr)
+- **A** Instanz-Admin (`ADMIN_EMAILS`)
 
 ## 3. Endpunkte
 
@@ -37,73 +37,70 @@ Legende in der Spalte „Auth“:
 | GET | `/api/auth/magic-link/verify` | Magic Link einlösen | – |
 | POST | `/api/auth/passkey/*` | Passkey registrieren und anmelden (better-auth) | –/S |
 | POST | `/api/auth/sign-out` | Abmelden | S |
-| GET | `/api/v1/me` | Aktueller Nutzer, Konto, Rolle, Einwilligungsstatus | S |
+| GET | `/api/v1/me` | Aktueller Nutzer, Konto, Einwilligungsstatus (ohne Rolle) | S |
 | PATCH | `/api/v1/me` | Anzeigename, Sprache, Theme | S |
-| GET | `/api/v1/account` | Kontodaten, Mitglieder, Kontingente | M |
-| POST | `/api/v1/account/invitations` | Co-Elternteil einladen | O |
-| DELETE | `/api/v1/account/invitations/:id` | Einladung zurückziehen | O |
-| POST | `/api/v1/invitations/:token/accept` | Einladung annehmen | S |
-| DELETE | `/api/v1/account/members/:userId` | Mitglied entfernen | O |
-| GET | `/api/v1/account/consents` | Einwilligungen ansehen | M |
-| POST | `/api/v1/account/consents` | Einwilligung erteilen oder widerrufen | O |
-| POST | `/api/v1/account/data-export` | Datenexport (Art. 20) als Job starten | O |
-| POST | `/api/v1/account/deletion` | Kontolöschung beantragen (mit Bestätigung, siehe 09) | O |
-| DELETE | `/api/v1/account/deletion` | Löschantrag innerhalb der Karenzzeit zurückziehen | O |
+| GET | `/api/v1/account` | Kontodaten und Kontingente (ohne Mitglieder) | U |
+| POST | `/api/v1/invitations/:token/accept` | Einladung annehmen (legt das eigene Konto an, Antwort `{ ok: true }`) | S |
+| GET | `/api/v1/account/consents` | Einwilligungen ansehen | U |
+| POST | `/api/v1/account/consents` | Einwilligung erteilen oder widerrufen | U |
+| POST | `/api/v1/account/data-export` | Datenexport (Art. 20) als Job starten | U |
+| POST | `/api/v1/account/deletion` | Kontolöschung beantragen (Bestätigung `confirmEmail` = eigene E-Mail, siehe 09) | U |
+| DELETE | `/api/v1/account/deletion` | Löschantrag innerhalb der Karenzzeit zurückziehen | U |
 
 ### 3.2 Profile (Handschriften)
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
-| GET | `/api/v1/profiles` | Profile des Kontos | M |
-| POST | `/api/v1/profiles` | Profil anlegen (Name, Klassenstufe, Standard-Papier) | M |
-| GET | `/api/v1/profiles/:id` | Profil mit Abdeckung und aktiver Glyphenbibliothek | M |
-| PATCH | `/api/v1/profiles/:id` | Name und Render-Parameter (Ordentlichkeit, Größe, Neigung) | M |
-| DELETE | `/api/v1/profiles/:id` | Profil samt Proben, Glyphen und Dokumenten löschen | O |
+| GET | `/api/v1/profiles` | Profile des Kontos | U |
+| POST | `/api/v1/profiles` | Profil anlegen (Name, Klassenstufe, Standard-Papier) | U |
+| GET | `/api/v1/profiles/:id` | Profil mit Abdeckung und aktiver Glyphenbibliothek | U |
+| PATCH | `/api/v1/profiles/:id` | Name und Render-Parameter (Ordentlichkeit, Größe, Neigung) | U |
+| DELETE | `/api/v1/profiles/:id` | Profil samt Proben, Glyphen und Dokumenten löschen | U |
 
 ### 3.3 Proben und Glyphen
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
 | GET | `/api/v1/sample-templates` | Verfügbare Vorlagen-Sets (Basis, Mathe, Verbindungen, Kontrollsätze) | S |
-| POST | `/api/v1/profiles/:id/sample-sessions` | Erfassungssitzung für ein Vorlagen-Set starten | M |
-| GET | `/api/v1/sample-sessions/:id` | Sitzung mit Feldern und Status | M |
-| PUT | `/api/v1/sample-sessions/:id/cells/:cellKey` | Striche eines Feldes speichern oder ersetzen (idempotent) | M |
-| DELETE | `/api/v1/sample-sessions/:id/cells/:cellKey` | Feld leeren | M |
-| POST | `/api/v1/sample-sessions/:id/complete` | Sitzung abschließen, startet Normalisierung und Bibliotheksbau (Job) | M |
-| GET | `/api/v1/profiles/:id/glyph-library` | Aktive Bibliothek (für die Vorschau im Browser, gecacht über ETag) | M |
-| GET | `/api/v1/profiles/:id/glyph-library/versions` | Versionen der Bibliothek | M |
-| POST | `/api/v1/profiles/:id/glyph-library/versions/:v/activate` | Ältere Version aktivieren | M |
-| PATCH | `/api/v1/glyph-variants/:id` | Variante deaktivieren oder wieder aktivieren | M |
-| GET | `/api/v1/profiles/:id/coverage` | Abdeckung: welche Zeichen fehlen oder zu wenige Varianten haben | M |
+| POST | `/api/v1/profiles/:id/sample-sessions` | Erfassungssitzung für ein Vorlagen-Set starten | U |
+| GET | `/api/v1/sample-sessions/:id` | Sitzung mit Feldern und Status | U |
+| PUT | `/api/v1/sample-sessions/:id/cells/:cellKey` | Striche eines Feldes speichern oder ersetzen (idempotent) | U |
+| DELETE | `/api/v1/sample-sessions/:id/cells/:cellKey` | Feld leeren | U |
+| POST | `/api/v1/sample-sessions/:id/complete` | Sitzung abschließen, startet Normalisierung und Bibliotheksbau (Job) | U |
+| GET | `/api/v1/profiles/:id/glyph-library` | Aktive Bibliothek (für die Vorschau im Browser, gecacht über ETag) | U |
+| GET | `/api/v1/profiles/:id/glyph-library/versions` | Versionen der Bibliothek | U |
+| POST | `/api/v1/profiles/:id/glyph-library/versions/:v/activate` | Ältere Version aktivieren | U |
+| PATCH | `/api/v1/glyph-variants/:id` | Variante deaktivieren oder wieder aktivieren | U |
+| GET | `/api/v1/profiles/:id/coverage` | Abdeckung: welche Zeichen fehlen oder zu wenige Varianten haben | U |
 
 ### 3.4 Dokumente und Seiten
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
-| GET | `/api/v1/documents?profileId=&cursor=&limit=` | Dokumentliste | M |
-| POST | `/api/v1/documents` | Dokument anlegen (Profil, Titel, Papier oder Arbeitsblatt) | M |
-| GET | `/api/v1/documents/:id` | Dokument mit Seiten und Quelltext | M |
-| PATCH | `/api/v1/documents/:id` | Titel, Quelltext, Seed, Stiftfarbe und -stärke (Optimistic Locking über `revision`) | M |
-| DELETE | `/api/v1/documents/:id` | Löschen | M |
-| POST | `/api/v1/documents/:id/duplicate` | Kopie anlegen | M |
-| POST | `/api/v1/documents/:id/pages` | Seite hinzufügen (Papier oder Arbeitsblattseite) | M |
-| PATCH | `/api/v1/documents/:id/pages/:pageId` | Papiertyp, Reihenfolge, Format | M |
-| DELETE | `/api/v1/documents/:id/pages/:pageId` | Seite entfernen | M |
+| GET | `/api/v1/documents?profileId=&cursor=&limit=` | Dokumentliste | U |
+| POST | `/api/v1/documents` | Dokument anlegen (Profil, Titel, Papier oder Arbeitsblatt) | U |
+| GET | `/api/v1/documents/:id` | Dokument mit Seiten und Quelltext | U |
+| PATCH | `/api/v1/documents/:id` | Titel, Quelltext, Seed, Stiftfarbe und -stärke (Optimistic Locking über `revision`) | U |
+| DELETE | `/api/v1/documents/:id` | Löschen | U |
+| POST | `/api/v1/documents/:id/duplicate` | Kopie anlegen | U |
+| POST | `/api/v1/documents/:id/pages` | Seite hinzufügen (Papier oder Arbeitsblattseite) | U |
+| PATCH | `/api/v1/documents/:id/pages/:pageId` | Papiertyp, Reihenfolge, Format | U |
+| DELETE | `/api/v1/documents/:id/pages/:pageId` | Seite entfernen | U |
 
 ### 3.5 Arbeitsblätter und Felder
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
-| GET | `/api/v1/worksheets` | Eigene Arbeitsblätter (Cursor-Liste, Auswahl beim Anlegen eines Dokuments) | M |
-| POST | `/api/v1/worksheets` | Upload (multipart: PDF oder Bild), Ergebnis ist ein Analyse-Job | M |
-| GET | `/api/v1/worksheets/:id` | Metadaten, Seiten, Analyse-Status | M |
-| GET | `/api/v1/worksheets/:id/pages/:n/image?w=` | Gerasterte Seitenvorschau (WebP) | M |
-| POST | `/api/v1/worksheets/:id/rectify` | Foto entzerren (4 Eckpunkte), Ergebnis ist ein Job | M |
-| GET | `/api/v1/worksheets/:id/fields` | Felder (Vorschläge und bestätigte) | M |
-| POST | `/api/v1/worksheets/:id/fields` | Feld manuell anlegen | M |
-| PATCH | `/api/v1/worksheets/:id/fields/:fieldId` | Feld verschieben, Größe ändern, Typ, Reihenfolge, Status | M |
-| DELETE | `/api/v1/worksheets/:id/fields/:fieldId` | Feld löschen | M |
-| DELETE | `/api/v1/worksheets/:id` | Arbeitsblatt löschen | M |
+| GET | `/api/v1/worksheets` | Eigene Arbeitsblätter (Cursor-Liste, Auswahl beim Anlegen eines Dokuments) | U |
+| POST | `/api/v1/worksheets` | Upload (multipart: PDF oder Bild), Ergebnis ist ein Analyse-Job | U |
+| GET | `/api/v1/worksheets/:id` | Metadaten, Seiten, Analyse-Status | U |
+| GET | `/api/v1/worksheets/:id/pages/:n/image?w=` | Gerasterte Seitenvorschau (WebP) | U |
+| POST | `/api/v1/worksheets/:id/rectify` | Foto entzerren (4 Eckpunkte), Ergebnis ist ein Job | U |
+| GET | `/api/v1/worksheets/:id/fields` | Felder (Vorschläge und bestätigte) | U |
+| POST | `/api/v1/worksheets/:id/fields` | Feld manuell anlegen | U |
+| PATCH | `/api/v1/worksheets/:id/fields/:fieldId` | Feld verschieben, Größe ändern, Typ, Reihenfolge, Status | U |
+| DELETE | `/api/v1/worksheets/:id/fields/:fieldId` | Feld löschen | U |
+| DELETE | `/api/v1/worksheets/:id` | Arbeitsblatt löschen | U |
 
 Der Text pro Feld gehört zum Dokument (`documents.source.fields[fieldId]`) und wird über `PATCH /documents/:id` geschrieben.
 
@@ -111,11 +108,11 @@ Der Text pro Feld gehört zum Dokument (`documents.source.fields[fieldId]`) und 
 
 | Methode | Pfad | Zweck | Auth |
 |---|---|---|---|
-| POST | `/api/v1/documents/:id/exports` | Export starten (`format: "goodnotes" \| "pdf"`) | M |
-| GET | `/api/v1/exports/:id` | Status, Format, Fallback-Grund | M |
-| GET | `/api/v1/exports/:id/file` | Datei herunterladen (siehe [06](06-export.md) REQ-EXP-081) | M |
-| GET | `/api/v1/jobs/:id` | Job-Status (`queued`, `running`, `succeeded`, `failed`), Fortschritt, Ergebnis-Referenz | M |
-| GET | `/api/v1/jobs/:id/events` | Server-Sent Events für den Fortschritt (Alternative zum Polling) | M |
+| POST | `/api/v1/documents/:id/exports` | Export starten (`format: "goodnotes" \| "pdf"`) | U |
+| GET | `/api/v1/exports/:id` | Status, Format, Fallback-Grund | U |
+| GET | `/api/v1/exports/:id/file` | Datei herunterladen (siehe [06](06-export.md) REQ-EXP-081) | U |
+| GET | `/api/v1/jobs/:id` | Job-Status (`queued`, `running`, `succeeded`, `failed`), Fortschritt, Ergebnis-Referenz | U |
+| GET | `/api/v1/jobs/:id/events` | Server-Sent Events für den Fortschritt (Alternative zum Polling) | U |
 
 ### 3.7 Betrieb
 
@@ -191,7 +188,7 @@ Standard-Statuscodes:
 |---|---|
 | 400 | Validierung fehlgeschlagen |
 | 401 | Nicht angemeldet |
-| 403 | Rolle reicht nicht (nur bei eigenen Ressourcen) |
+| 403 | Nicht erlaubt (z. B. Admin-Endpunkt als normaler Nutzer) |
 | 404 | Nicht gefunden oder fremd |
 | 409 | Revisionskonflikt |
 | 413 | Upload zu groß |
@@ -279,14 +276,14 @@ Details und Begründung: [Spec 09](09-konten-und-datenschutz.md). Neue und geän
 
 | Methode | Pfad | Zweck | Zugriff |
 |---|---|---|---|
-| GET | `/admin/users` | Nutzer mit Konten/Rollen, Passkeys, Sitzungen, letzter Anmeldung | Admin |
+| GET | `/admin/users` | Nutzer mit Profil-/Dokument-/Speicherzahlen, Passkeys, Sitzungen, letzter Anmeldung, Löschantrag | Admin |
 | POST | `/admin/users/:id/disable` · `/enable` | Nutzer sperren (Sitzungen enden) bzw. entsperren | Admin |
 | POST | `/admin/users/:id/sign-out` | Abmelden erzwingen; `{ resetPasskeys }` löscht Passkeys (frisch) | Admin |
 | POST | `/admin/users/:id/login-code` | Einmal-Code + Link, 15 min (frisch, `Cache-Control: no-store`) | Admin |
-| POST · DELETE | `/admin/accounts/:id/deletion` | Löschung mit Karenzzeit beantragen (frisch, Namensbestätigung) / abbrechen | Admin |
-| GET · POST | `/admin/invitations` | offene Einladungen auflisten / Einmal-Link erzeugen (`{ email?, accountId?, sendMail? }`, Antwort mit `link`) | Admin |
+| POST · DELETE | `/admin/users/:id/deletion` | Löschung des Nutzers mit Karenzzeit beantragen (frisch, Bestätigung `confirmEmail` = E-Mail des Nutzers) / abbrechen | Admin |
+| GET · POST | `/admin/invitations` | offene Einladungen auflisten / Einmal-Link für einen neuen Nutzer erzeugen (`{ email?, sendMail? }`, Antwort mit `link`) | Admin |
 | DELETE | `/admin/invitations/:id` | Einladung widerrufen | Admin |
-| GET | `/invitations/:token` | öffentliche Kurzinfo (Art, Kontoname, vorgegebene Adresse), 404 bei ungültig; Rate Limit 60/10 min je IP | keine |
+| GET | `/invitations/:token` | öffentliche Kurzinfo (`{ email, expiresAt }`), 404 bei ungültig; Rate Limit 60/10 min je IP | keine |
 | POST | `/api/auth/login-code/redeem` | Einmal-Code einlösen (better-auth-Plugin); 10/10 min je IP, global 200/h | keine |
 
 - `GET /admin/accounts` liefert zusätzlich `profileCount`, `documentCount`, `storageBytes`.
@@ -339,3 +336,13 @@ Grundlage: [ADR-0018](../architecture/decisions/ADR-0018-arbeitsblatt-pipeline.m
   - Der PDF-Fallback rendert das Blatt als Hintergrund.
 - **Worker:** Queues `worksheet.analyze` und `worksheet.rectify`. Env `WORKER_QUEUES` (Allow-List, Gruppen wie `worksheet` erlaubt), `WORKER_QUEUES_EXCLUDE`, `WORKSHEET_CONCURRENCY` (1–2, Standard 1). opencv wird beim Start einmal initialisiert. Zeitlimit 60 s je Seite, Job-Ablauf 30 min (`expireInSeconds`). Der Mailer entsteht nur im Prozess, der `account.inactivity` bearbeitet.
 - **Nicht umgesetzt oder ungeprüft:** Das Zeitlimit bricht die Rechenarbeit nicht ab, es beendet nur den Job. Ein Lauf mit echtem MinIO und echten Fotos ist nicht geprüft (Tests nutzen Memory-Storage).
+
+## 14. Umsetzungsstand ein Nutzer, ein Konto (Backend, 2026-11-29)
+
+Entscheidung: [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md). Vertrag: `packages/api-contract` (Platform), Umsetzung in `apps/api`.
+
+- **Entfernt (antworten 404):** `GET /account/members`, `PATCH`/`DELETE /account/members/:userId`, `GET`/`POST /account/invitations`, `DELETE /account/invitations/:id`, `GET /admin/accounts`, `POST /admin/accounts/:id/{disable,enable,deletion}`, `DELETE /admin/accounts/:id/deletion`.
+- **Neu:** `POST`/`DELETE /admin/users/:id/deletion` (202 bzw. 204; frische Anmeldung, `confirmEmail` = E-Mail des Zielnutzers, eigener Zugang → `admin.self_action`, bereits beantragt → `account.deletion_pending`, falsche E-Mail → 400 `validation.failed`).
+- **Geändert:** `AuthLevel` = `none | session | user | admin`; `Me` ohne `role`; `Account` = `{ id, locale, quota, deletionRequestedAt, createdAt }`; `Quota` ohne `members`; `DeletionBody` = `{ confirmEmail }`; `AdminUser` mit `profileCount`, `documentCount`, `storageBytes`, `deletionRequestedAt` und ohne `accounts`; `AdminInvitation` ohne `kind`/`accountId`/`accountName`; `InvitationInfo` = `{ email, expiresAt }`; `AcceptInvitationResponse` = `{ ok: true }`. `POST /admin/invitations` ignoriert ein altes `accountId`.
+- **Fehlercodes:** `invitation.already_member` (409) steht jetzt für „diese Person hat schon einen Zugang“ (Einladung an vorhandene Adresse, Annahme durch jemanden mit Konto). `quota.exceeded` kennt `members` nicht mehr.
+- **Konsequenz:** Alle früheren `member`- und `owner`-Endpunkte (Profil löschen, Datenexport, Löschung, Einwilligungen) sind für jeden angemeldeten Nutzer offen, aber nur für dessen eigenes Konto (`ctx.accountId` stammt immer aus der Session).

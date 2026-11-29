@@ -3,36 +3,11 @@ import type {
   ConsentStatus,
   ConsentVersion,
   DataExportStatus,
-  Me,
 } from "@gng/api-contract";
 
-/** Welche Einstellungs-Bereiche eine Rolle sieht (UI-Sichtbarkeit; die API prüft unabhängig). */
-export interface SettingsVisibility {
-  members: boolean;
-  invitations: boolean;
-  dataAndDeletion: boolean;
-  /** Einwilligungen: jede Person sieht ihre Rechtstexte (terms/privacy); Profil-Einwilligungen verwaltet nur der Owner. */
-  consents: boolean;
-  /** Profil-Einwilligungen (Probenspeicherung, Verbesserung) ansehen und ändern. */
-  profileConsents: boolean;
-  admin: boolean;
-}
-
-export function settingsVisibility(me: Pick<Me, "role" | "isAdmin">): SettingsVisibility {
-  const owner = me.role === "owner";
-  return {
-    members: true,
-    invitations: owner,
-    dataAndDeletion: owner,
-    consents: true,
-    profileConsents: owner,
-    admin: me.isAdmin,
-  };
-}
-
-/** Status eines Kontos im Admin-Bereich (Sperre vor Löschantrag vor aktiv). */
+/** Status eines Nutzers im Admin-Bereich (Löschantrag vor Sperre vor aktiv). */
 export type AdminStatus = "active" | "disabled" | "deletion";
-export function adminAccountStatus(a: {
+export function adminUserStatus(a: {
   disabledAt: string | null;
   deletionRequestedAt: string | null;
 }): AdminStatus {
@@ -65,9 +40,17 @@ export function matchesSearch(q: string, ...fields: (string | null | undefined)[
 /** Einlösecode tolerant vergleichen/senden: Großbuchstaben, ohne Trenner. */
 export const normalizeCodeInput = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-/** Info-Zeile für Mitglieder in der Konto-Karte (neutral formuliert). */
-export const memberNoticeText = (ownerName: string | null): string =>
-  `Du bist Mitglied im Konto${ownerName ? ` von ${ownerName}` : ""}. Datenexport, Löschung und die Einwilligungen für Profile verwaltet die Inhaberin bzw. der Inhaber.`;
+/**
+ * Löschbestätigung (ADR-0022): Die getippte E-Mail muss zur erwarteten Adresse passen
+ * (ohne Groß/Klein und Randleerzeichen, wie die API). Leere erwartete Adresse passt nie.
+ */
+export const deletionEmailMatches = (
+  typed: string,
+  expected: string | null | undefined,
+): boolean => {
+  const e = (expected ?? "").trim().toLowerCase();
+  return e !== "" && typed.trim().toLowerCase() === e;
+};
 
 export const CONSENT_LABEL: Record<ConsentKind, { title: string; text: string }> = {
   terms: { title: "Nutzungsregeln", text: "Die Regeln für die Nutzung dieser App im Kreis." },

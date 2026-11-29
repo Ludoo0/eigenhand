@@ -68,13 +68,13 @@ export async function buildDataExportZip(
   const files: ZipEntry[] = [];
   const add = (name: string, data: Uint8Array) => files.push({ name, data });
 
-  // Konto, Mitglieder, Einwilligungen
-  const [account] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, accountId));
-  const members = await db
-    .select({ userId: user.id, name: user.name, email: user.email, role: accountMembers.role })
+  // Eigene Person (ein Nutzer, ein Konto), Konto, Einwilligungen
+  const [me] = await db
+    .select({ name: user.name, email: user.email })
     .from(accountMembers)
     .innerJoin(user, eq(user.id, accountMembers.userId))
     .where(eq(accountMembers.accountId, accountId));
+  const [account] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, accountId));
   const consentRows = await db
     .select()
     .from(consents)
@@ -84,14 +84,13 @@ export async function buildDataExportZip(
     "account.json",
     json({
       exportedAt: new Date().toISOString(),
+      user: me,
       account: account && {
         id: account.id,
-        name: account.name,
         locale: account.locale,
         createdAt: account.createdAt,
         deletionRequestedAt: account.deletionRequestedAt,
       },
-      members,
       consents: consentRows.map((c) => ({
         id: c.id,
         profileId: c.profileId,

@@ -42,10 +42,14 @@ describe.skipIf(!url)("Admin-Bereich", () => {
   const tag = crypto.randomUUID().slice(0, 8);
   const id = (p: string) => `${p}-${tag}`;
   const email = (p: string) => `${id(p)}@test.local`;
-  const [ADM, OWN, MEM, OTH, NEWU, GUEST] = ["adm", "own", "mem", "oth", "newu", "guest"].map(
-    id,
-  ) as [string, string, string, string, string, string];
-  const userIds = [ADM, OWN, MEM, OTH, NEWU, GUEST];
+  const [ADM, OWN, OTH, NEWU, GUEST] = ["adm", "own", "oth", "newu", "guest"].map(id) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const userIds = [ADM, OWN, OTH, NEWU, GUEST];
   const mails: { to: string; text: string }[] = [];
   let accOwn = "";
   let accOth = "";
@@ -112,10 +116,9 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     await db.close();
   });
 
-  test("Autorisierung: nur Admin (Owner, Mitglied, fremd, anonym nicht)", async () => {
+  test("Autorisierung: nur Admin (normaler Nutzer und anonym nicht)", async () => {
     const some = crypto.randomUUID();
     for (const [m, p, b] of [
-      ["GET", "/admin/accounts"],
       ["GET", "/admin/users"],
       ["GET", "/admin/invitations"],
       ["POST", "/admin/invitations", {}],
@@ -123,8 +126,8 @@ describe.skipIf(!url)("Admin-Bereich", () => {
       ["POST", `/admin/users/${OTH}/disable`, {}],
       ["POST", `/admin/users/${OTH}/sign-out`, {}],
       ["POST", `/admin/users/${OTH}/login-code`, {}],
-      ["POST", `/admin/accounts/${accOth}/deletion`, { confirmName: "x" }],
-      ["DELETE", `/admin/accounts/${accOth}/deletion`],
+      ["POST", `/admin/users/${OTH}/deletion`, { confirmEmail: email("oth") }],
+      ["DELETE", `/admin/users/${OTH}/deletion`],
     ] as [string, string, unknown?][]) {
       expect((await call(OWN, m, p, b, true)).status, `owner ${m} ${p}`).toBe(403);
       expect((await call(null, m, p, b)).status, `anon ${m} ${p}`).toBe(401);
@@ -134,8 +137,9 @@ describe.skipIf(!url)("Admin-Bereich", () => {
   test("Admin-Link: neues Konto ohne E-Mail, Token nur als Hash, bindet sich an die erste Person", async () => {
     const r = await call(ADM, "POST", "/admin/invitations", {});
     expect(r.status).toBe(201);
-    const inv = await json<{ id: string; link: string; kind: string; email: string | null }>(r);
-    expect(inv).toMatchObject({ kind: "account", email: null });
+    const inv = await json<{ id: string; link: string; email: string | null }>(r);
+    expect(inv).toMatchObject({ email: null });
+    expect(inv).not.toHaveProperty("kind");
     const token = tokenOf(inv.link);
     expect(token.length).toBeGreaterThanOrEqual(32);
     const [row] = await db
@@ -148,7 +152,7 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     // Öffentliche Info, ohne Anmeldung
     const info = await call(null, "GET", `/invitations/${token}`);
     expect(info.status).toBe(200);
-    expect(await json(info)).toMatchObject({ kind: "account", email: null });
+    expect(await json(info)).toEqual({ email: null, expiresAt: expect.any(String) });
     // Magic Link: ohne Token an unbekannte Adresse geht keine Mail raus, mit Token schon (bindet)
     const env = parseEnv({ DATA_MASTER_KEY: TEST_KEY_B64 });
     expect(await mayReceiveMagicLink(db, env, email("newu"))).toBe(false);
@@ -164,13 +168,15 @@ describe.skipIf(!url)("Admin-Bereich", () => {
       { id: NEWU, email: email("newu"), name: NEWU },
       false,
     );
-    expect(prov).toMatchObject({ role: "owner" });
+    expect(prov).toHaveProperty("accountId");
     // Einmalig: Token verbraucht, zweite Person kann ihn nicht mehr nutzen
     expect((await call(null, "GET", `/invitations/${token}`)).status).toBe(404);
     expect(await mayReceiveMagicLink(db, env, "ghost@test.local", token)).toBe(false);
     expect((await call(GUEST, "POST", `/invitations/${token}/accept`)).status).toBe(404);
     // Der Einlöser sieht die Annahme idempotent als Erfolg
-    expect((await call(NEWU, "POST", `/invitations/${token}/accept`)).status).toBe(200);
+    const again = await call(NEWU, "POST", `/invitations/${token}/accept`);
+    expect(again.status).toBe(200);
+    expect(await json(again)).toEqual({ ok: true });
   });
 
   test("Admin-Link mit E-Mail: gebunden, Mail, falsche Person scheitert", async () => {
@@ -195,27 +201,54 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     expect((await call(null, "GET", `/invitations/${token}`)).status).toBe(404);
   });
 
-  test("Admin-Link als Mitglied in bestehendem Konto; Mitgliederlimit 4; Annahme per Session", async () => {
+  test("Admin-Link: ohne Mitglieder-Zweig, Annahme legt ein eigenes Konto an, vorhandener Zugang wird abgelehnt", async () => {
+    // Das frühere Ziel „bestehendes Konto“ (accountId) gibt es nicht mehr: das Feld wird ignoriert.
     const r = await call(ADM, "POST", "/admin/invitations", { accountId: accOwn });
     expect(r.status).toBe(201);
-    const inv = await json<{ link: string; kind: string; accountName: string }>(r);
-    expect(inv.kind).toBe("member");
+    const inv = await json<{ id: string; link: string }>(r);
+    const [row] = await db
+      .select()
+      .from(schema.invitations)
+      .where(eq(schema.invitations.id, inv.id));
+    expect(row).toMatchObject({ kind: "account", accountId: null });
     const token = tokenOf(inv.link);
     expect((await call(null, "POST", `/invitations/${token}/accept`)).status).toBe(401);
+    // Wer schon einen Zugang hat (hier OWN), bekommt kein zweites Konto per Einladung.
+    const dup = await call(OWN, "POST", `/invitations/${token}/accept`);
+    expect(dup.status).toBe(409);
+    expect(await json(dup)).toMatchObject({ code: "invitation.already_member" });
+    // Eine E-Mail mit vorhandenem Zugang kann nicht eingeladen werden.
+    expect((await call(ADM, "POST", "/admin/invitations", { email: email("own") })).status).toBe(
+      409,
+    );
+    // GUEST löst den Link ein: genau ein eigenes Konto als owner.
     const acc = await call(GUEST, "POST", `/invitations/${token}/accept`);
     expect(acc.status).toBe(200);
-    const members = await db
+    expect(await json(acc)).toEqual({ ok: true });
+    const mems = await db
       .select()
       .from(schema.accountMembers)
-      .where(eq(schema.accountMembers.accountId, accOwn));
-    expect(members.map((m) => m.userId).sort()).toEqual([OWN, GUEST].sort());
-    // Limit: Konto hat 2 Mitglieder, zwei weitere Links gehen, der dritte nicht
-    expect((await call(ADM, "POST", "/admin/invitations", { accountId: accOwn })).status).toBe(201);
-    expect((await call(ADM, "POST", "/admin/invitations", { accountId: accOwn })).status).toBe(201);
-    expect((await call(ADM, "POST", "/admin/invitations", { accountId: accOwn })).status).toBe(422);
-    expect(
-      (await call(ADM, "POST", "/admin/invitations", { accountId: crypto.randomUUID() })).status,
-    ).toBe(404);
+      .where(eq(schema.accountMembers.userId, GUEST));
+    expect(mems).toHaveLength(1);
+    expect(mems[0]?.role).toBe("owner");
+    expect(mems[0]?.accountId).not.toBe(accOwn);
+  });
+
+  test("Ein Nutzer, ein Konto: zweite Mitgliedschaft scheitert am Unique-Index", async () => {
+    await expect(
+      (async () => {
+        await db
+          .insert(schema.accountMembers)
+          .values({ accountId: accOth, userId: OWN, role: "member" });
+      })(),
+    ).rejects.toThrow();
+    await expect(
+      (async () => {
+        await db
+          .insert(schema.accountMembers)
+          .values({ accountId: accOwn, userId: OWN, role: "owner" });
+      })(),
+    ).rejects.toThrow();
   });
 
   test("Abgelaufener Link ungültig", async () => {
@@ -236,29 +269,37 @@ describe.skipIf(!url)("Admin-Bereich", () => {
     ).toBe(false);
   });
 
-  test("Owner-Einmal-Link für das eigene Konto (ohne E-Mail)", async () => {
-    const r = await call(OWN, "POST", "/account/invitations", {}, false);
-    // Owner hat Rechtstexte bestätigt; Konto hat bereits 2 Mitglieder + 2 offene Links = voll
-    expect([201, 422]).toContain(r.status);
-    expect((await call(MEM, "POST", "/account/invitations", {})).status).toBe(403);
+  test("Entfernte Endpunkte: Mitglieder, Owner-Einladungen, Admin-Konten", async () => {
+    for (const [m, p] of [
+      ["GET", "/account/members"],
+      ["GET", "/account/invitations"],
+      ["POST", "/account/invitations"],
+      ["GET", "/admin/accounts"],
+      ["POST", `/admin/accounts/${accOth}/disable`],
+    ] as const)
+      expect((await call(ADM, m, p, m === "POST" ? {} : undefined, true)).status, `${m} ${p}`).toBe(
+        404,
+      );
   });
 
-  test("Konten- und Nutzerliste mit Kennzahlen", async () => {
-    const accs = await json<{ items: { id: string; memberCount: number; profileCount: number }[] }>(
-      await call(ADM, "GET", "/admin/accounts"),
-    );
-    const mine = accs.items.find((a) => a.id === accOwn);
-    expect(mine?.memberCount).toBe(2);
-    expect(mine?.profileCount).toBe(0);
+  test("Nutzerliste mit Kennzahlen und Löschstatus", async () => {
     const users = await json<{
       items: {
         id: string;
-        accounts: { role: string }[];
-        passkeyCount: number;
-        disabledAt: string | null;
+        profileCount: number;
+        documentCount: number;
+        storageBytes: number;
+        deletionRequestedAt: string | null;
       }[];
     }>(await call(ADM, "GET", "/admin/users"));
-    expect(users.items.find((u) => u.id === OWN)?.accounts[0]?.role).toBe("owner");
+    const own = users.items.find((u) => u.id === OWN);
+    expect(own).toMatchObject({
+      profileCount: 0,
+      documentCount: 0,
+      storageBytes: 0,
+      deletionRequestedAt: null,
+    });
+    expect(own).not.toHaveProperty("accounts");
   });
 
   test("Nutzer sperren/entsperren, Selbstschutz, Abmelden erzwingen, Passkeys zurücksetzen", async () => {
@@ -317,60 +358,65 @@ describe.skipIf(!url)("Admin-Bereich", () => {
       expect(audits.map((x) => x.a)).toContain(a);
   });
 
-  test("Kontolöschung durch Admin: frisch, Name, Karenzzeit, abbrechbar, nicht das eigene", async () => {
-    const [acc] = await db
-      .select()
-      .from(schema.tenantAccount)
-      .where(eq(schema.tenantAccount.id, accOth));
-    expect(
-      (await call(ADM, "POST", `/admin/accounts/${accOth}/deletion`, { confirmName: acc?.name }))
-        .status,
-    ).toBe(403);
-    expect(
-      (
-        await call(
-          ADM,
-          "POST",
-          `/admin/accounts/${accOth}/deletion`,
-          { confirmName: "falsch" },
-          true,
-        )
-      ).status,
-    ).toBe(400);
-    const ok = await call(
-      ADM,
-      "POST",
-      `/admin/accounts/${accOth}/deletion`,
-      { confirmName: acc?.name },
-      true,
-    );
+  test("Löschung durch Admin: frisch, E-Mail des Nutzers, Karenzzeit, abbrechbar, nicht der eigene Zugang", async () => {
+    const url = `/admin/users/${OTH}/deletion`;
+    // Ohne frische Anmeldung
+    const stale = await call(ADM, "POST", url, { confirmEmail: email("oth") });
+    expect(stale.status).toBe(403);
+    expect(await json(stale)).toMatchObject({ code: "auth.reauth_required" });
+    // Falsche E-Mail (auch die des Admins zählt nicht), ungültiges Format
+    for (const wrong of ["falsch@test.local", email("adm")])
+      expect((await call(ADM, "POST", url, { confirmEmail: wrong }, true)).status).toBe(400);
+    expect((await call(ADM, "POST", url, { confirmEmail: "keine-mail" }, true)).status).toBe(400);
+    // Richtig, ohne Groß/Klein; Sessions des Nutzers enden
+    await db.insert(schema.session).values({
+      id: newId(),
+      token: `d-${tag}`,
+      userId: OTH,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    mails.length = 0;
+    const ok = await call(ADM, "POST", url, { confirmEmail: email("oth").toUpperCase() }, true);
     expect(ok.status).toBe(202);
+    const d = await json<{ requestedAt: string; effectiveAt: string }>(ok);
+    expect(new Date(d.effectiveAt).getTime()).toBeGreaterThan(new Date(d.requestedAt).getTime());
+    expect(mails.at(-1)?.to).toBe(email("oth"));
+    expect(
+      await db.select().from(schema.session).where(eq(schema.session.userId, OTH)),
+    ).toHaveLength(0);
     const [after] = await db
       .select()
       .from(schema.tenantAccount)
       .where(eq(schema.tenantAccount.id, accOth));
     expect(after?.deletionRequestedAt).not.toBeNull();
-    expect((await call(ADM, "DELETE", `/admin/accounts/${accOth}/deletion`)).status).toBe(204);
-    expect((await call(ADM, "DELETE", `/admin/accounts/${accOth}/deletion`)).status).toBe(404);
-    const [mine] = await db
-      .select({ a: schema.accountMembers.accountId })
-      .from(schema.accountMembers)
-      .where(eq(schema.accountMembers.userId, ADM));
-    const [own] = await db
-      .select()
-      .from(schema.tenantAccount)
-      .where(eq(schema.tenantAccount.id, mine?.a ?? ""));
-    expect(
-      (
-        await call(
-          ADM,
-          "POST",
-          `/admin/accounts/${mine?.a}/deletion`,
-          { confirmName: own?.name },
-          true,
-        )
-      ).status,
-    ).toBe(403);
+    // Liste zeigt den Antrag; zweiter Antrag: 409
+    const list = await json<{ items: { id: string; deletionRequestedAt: string | null }[] }>(
+      await call(ADM, "GET", "/admin/users"),
+    );
+    expect(list.items.find((u) => u.id === OTH)?.deletionRequestedAt).not.toBeNull();
+    expect((await call(ADM, "POST", url, { confirmEmail: email("oth") }, true)).status).toBe(409);
+    // Abbrechen
+    expect((await call(ADM, "DELETE", url)).status).toBe(204);
+    expect((await call(ADM, "DELETE", url)).status).toBe(404);
+    expect((await call(ADM, "DELETE", `/admin/users/nope-${tag}/deletion`)).status).toBe(404);
+    // Der eigene Zugang ist ausgeschlossen
+    const self = await call(
+      ADM,
+      "POST",
+      `/admin/users/${ADM}/deletion`,
+      { confirmEmail: email("adm") },
+      true,
+    );
+    expect(self.status).toBe(403);
+    expect(await json(self)).toMatchObject({ code: "admin.self_action" });
+    const unknown = await call(
+      ADM,
+      "POST",
+      `/admin/users/nope-${tag}/deletion`,
+      { confirmEmail: "x@y.de" },
+      true,
+    );
+    expect(unknown.status).toBe(404);
   });
 
   test("Einmal-Code: frisch nötig, nicht für sich selbst, Hash, einmalig, Ablauf", async () => {

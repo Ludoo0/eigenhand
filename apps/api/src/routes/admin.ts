@@ -1,5 +1,5 @@
 /**
- * Instanz-Admin (ADMIN_EMAILS, REQ-ACC-007, ADR-0009): Konten und Nutzer verwalten, Einladungslinks,
+ * Instanz-Admin (ADMIN_EMAILS, REQ-ACC-007, ADR-0009, ADR-0022): Nutzer verwalten, Einladungslinks,
  * Sperren, Abmelden erzwingen, Löschung mit Karenzzeit, Einmal-Code zum Anmelden.
  * Jede Aktion schreibt einen Audit-Eintrag (actor = Admin). Destruktives verlangt frische Anmeldung.
  */
@@ -10,16 +10,15 @@ import {
   DeletionBody,
   IdParam,
   ProblemCode,
-  QUOTA_DEFAULTS,
 } from "@gng/api-contract";
-import { and, count, desc, eq, gt, inArray, isNull, max, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, max, sql, sum } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.ts";
 import { newId } from "../db/ids.ts";
 import { schema } from "../db/index.ts";
 import { env } from "../env.ts";
-import { conflict, notFound, ProblemError, quotaExceeded } from "../errors.ts";
+import { conflict, notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireAdmin } from "../middleware/session.ts";
@@ -38,6 +37,7 @@ const {
   documents,
   exports: ex,
   dataExports,
+  worksheets,
   auditLog,
 } = schema;
 
@@ -50,33 +50,25 @@ const selfAction = () =>
   new ProblemError(
     403,
     ProblemCode.adminSelfAction,
-    "Diese Aktion ist für das eigene Konto bzw. den eigenen Zugang nicht möglich.",
+    "Diese Aktion ist für den eigenen Zugang nicht möglich.",
   );
 
-// ---- Konten
+// ---- Nutzer
 
-adminRoutes.get("/admin/accounts", async (c) => {
+adminRoutes.get("/admin/users", async (c) => {
   const { db } = c.get("deps");
-  const rows = await db
+  const users = await db.select().from(user).orderBy(user.createdAt);
+  // Konto des Nutzers (1:1, ADR-0022) samt Löschantrag.
+  const accounts = await db
     .select({
-      id: tenantAccount.id,
-      name: tenantAccount.name,
-      ownerEmail: user.email,
-      disabledAt: tenantAccount.disabledAt,
+      userId: accountMembers.userId,
+      accountId: accountMembers.accountId,
       deletionRequestedAt: tenantAccount.deletionRequestedAt,
-      createdAt: tenantAccount.createdAt,
     })
-    .from(tenantAccount)
-    .innerJoin(user, eq(user.id, tenantAccount.ownerUserId))
-    .orderBy(tenantAccount.createdAt);
+    .from(accountMembers)
+    .innerJoin(tenantAccount, eq(tenantAccount.id, accountMembers.accountId));
   const grouped = async (q: Promise<{ accountId: string; n: number | string | null }[]>) =>
     new Map((await q).map((r) => [r.accountId, Number(r.n ?? 0)]));
-  const members = await grouped(
-    db
-      .select({ accountId: accountMembers.accountId, n: count() })
-      .from(accountMembers)
-      .groupBy(accountMembers.accountId),
-  );
   const nProfiles = await grouped(
     db
       .select({ accountId: profiles.accountId, n: count() })
@@ -101,130 +93,12 @@ adminRoutes.get("/admin/accounts", async (c) => {
       .from(dataExports)
       .groupBy(dataExports.accountId),
   );
-  return c.json({
-    items: rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      ownerEmail: r.ownerEmail,
-      memberCount: members.get(r.id) ?? 0,
-      profileCount: nProfiles.get(r.id) ?? 0,
-      documentCount: nDocs.get(r.id) ?? 0,
-      storageBytes: (expBytes.get(r.id) ?? 0) + (dataBytes.get(r.id) ?? 0),
-      disabledAt: r.disabledAt ? iso(r.disabledAt) : null,
-      deletionRequestedAt: r.deletionRequestedAt ? iso(r.deletionRequestedAt) : null,
-      createdAt: iso(r.createdAt),
-    })),
-  });
-});
-
-const memberIdsOf = async (c: Context<AppEnv>, accountId: string): Promise<string[]> =>
-  (
-    await c
-      .get("deps")
-      .db.select({ id: accountMembers.userId })
-      .from(accountMembers)
-      .where(eq(accountMembers.accountId, accountId))
-  ).map((m) => m.id);
-
-async function setAccountDisabled(c: Context<AppEnv>, disabled: boolean) {
-  const { id } = params(c, IdParam);
-  const admin = c.get("user");
-  const { db } = c.get("deps");
-  const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, id));
-  if (!acc) throw notFound();
-  const memberIds = await memberIdsOf(c, id);
-  if (disabled && memberIds.includes(admin.userId)) throw selfAction();
-  await db
-    .update(tenantAccount)
-    .set({ disabledAt: disabled ? new Date() : null })
-    .where(eq(tenantAccount.id, id));
-  // Sperre wirkt sofort: laufende Sessions enden.
-  if (disabled && memberIds.length > 0)
-    await db.delete(session).where(inArray(session.userId, memberIds));
-  await audit(db, {
-    accountId: id,
-    actorUserId: admin.userId,
-    action: disabled ? "admin.account_disabled" : "admin.account_enabled",
-    ip: clientIp(c),
-  });
-  return c.body(null, 204);
-}
-
-adminRoutes.post("/admin/accounts/:id/disable", (c) => setAccountDisabled(c, true));
-adminRoutes.post("/admin/accounts/:id/enable", (c) => setAccountDisabled(c, false));
-
-/** Löschung mit Karenzzeit (wie beim Owner, REQ-ACC-041); der Worker löscht nach Ablauf endgültig. */
-adminRoutes.post("/admin/accounts/:id/deletion", async (c) => {
-  const { id } = params(c, IdParam);
-  const body = await jsonBody(c, DeletionBody);
-  const admin = c.get("user");
-  assertFreshAuth(admin);
-  const { db, sendMail } = c.get("deps");
-  const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, id));
-  if (!acc) throw notFound();
-  const memberIds = await memberIdsOf(c, id);
-  if (memberIds.includes(admin.userId)) throw selfAction();
-  if (acc.deletionRequestedAt)
-    throw new ProblemError(409, ProblemCode.deletionPending, "Die Löschung ist bereits beantragt.");
-  if (body.confirmName.trim().toLowerCase() !== acc.name.trim().toLowerCase())
-    throw new ProblemError(400, ProblemCode.validationFailed, "Der Kontoname stimmt nicht.", {
-      errors: [{ path: "confirmName", message: "Entspricht nicht dem Kontonamen." }],
-    });
-  const now = new Date();
-  await db.update(tenantAccount).set({ deletionRequestedAt: now }).where(eq(tenantAccount.id, id));
-  if (memberIds.length > 0) await db.delete(session).where(inArray(session.userId, memberIds));
-  await audit(db, {
-    accountId: id,
-    actorUserId: admin.userId,
-    action: "admin.account_deletion_requested",
-    ip: clientIp(c),
-  });
-  const effectiveAt = new Date(now.getTime() + ACCOUNT_LIMITS.deletionGraceDays * 86_400_000);
-  const [owner] = await db
-    .select({ email: user.email })
-    .from(user)
-    .where(eq(user.id, acc.ownerUserId));
-  if (owner)
-    await sendMail(
-      owner.email,
-      "Löschung deines Kontos beantragt",
-      `Dein Konto wird am ${iso(effectiveAt).slice(0, 10)} endgültig gelöscht.\nBis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen.\n`,
-    ).catch((err) => console.error("deletion mail failed", String(err)));
-  return c.json({ requestedAt: iso(now), effectiveAt: iso(effectiveAt) }, 202);
-});
-
-adminRoutes.delete("/admin/accounts/:id/deletion", async (c) => {
-  const { id } = params(c, IdParam);
-  const { db } = c.get("deps");
-  const res = await db
-    .update(tenantAccount)
-    .set({ deletionRequestedAt: null })
-    .where(and(eq(tenantAccount.id, id), sql`${tenantAccount.deletionRequestedAt} is not null`))
-    .returning({ id: tenantAccount.id });
-  if (res.length === 0) throw notFound();
-  await audit(db, {
-    accountId: id,
-    actorUserId: c.get("user").userId,
-    action: "admin.account_deletion_cancelled",
-    ip: clientIp(c),
-  });
-  return c.body(null, 204);
-});
-
-// ---- Nutzer
-
-adminRoutes.get("/admin/users", async (c) => {
-  const { db } = c.get("deps");
-  const users = await db.select().from(user).orderBy(user.createdAt);
-  const memberships = await db
-    .select({
-      userId: accountMembers.userId,
-      accountId: accountMembers.accountId,
-      accountName: tenantAccount.name,
-      role: accountMembers.role,
-    })
-    .from(accountMembers)
-    .innerJoin(tenantAccount, eq(tenantAccount.id, accountMembers.accountId));
+  const wsBytes = await grouped(
+    db
+      .select({ accountId: worksheets.accountId, n: sum(worksheets.sizeBytes) })
+      .from(worksheets)
+      .groupBy(worksheets.accountId),
+  );
   const passkeys = await db
     .select({ userId: passkey.userId, n: count() })
     .from(passkey)
@@ -242,24 +116,31 @@ adminRoutes.get("/admin/users", async (c) => {
   const pk = new Map(passkeys.map((r) => [r.userId, r.n]));
   const se = new Map(sessions.map((r) => [r.userId, r.n]));
   const lg = new Map(logins.map((r) => [r.userId, r.at]));
+  const acc = new Map(accounts.map((r) => [r.userId, r]));
   return c.json({
-    items: users.map((u) => ({
-      id: u.id,
-      email: u.email,
-      displayName: u.name,
-      accounts: memberships
-        .filter((m) => m.userId === u.id)
-        .map(({ accountId, accountName, role }) => ({ accountId, accountName, role })),
-      passkeyCount: pk.get(u.id) ?? 0,
-      activeSessions: se.get(u.id) ?? 0,
-      lastLoginAt: lg.get(u.id) ? iso(lg.get(u.id) as Date) : null,
-      disabledAt: u.disabledAt ? iso(u.disabledAt) : null,
-      createdAt: iso(u.createdAt),
-    })),
+    items: users.map((u) => {
+      const a = acc.get(u.id);
+      const aid = a?.accountId ?? "";
+      return {
+        id: u.id,
+        email: u.email,
+        displayName: u.name,
+        passkeyCount: pk.get(u.id) ?? 0,
+        activeSessions: se.get(u.id) ?? 0,
+        lastLoginAt: lg.get(u.id) ? iso(lg.get(u.id) as Date) : null,
+        profileCount: nProfiles.get(aid) ?? 0,
+        documentCount: nDocs.get(aid) ?? 0,
+        storageBytes:
+          (expBytes.get(aid) ?? 0) + (dataBytes.get(aid) ?? 0) + (wsBytes.get(aid) ?? 0),
+        disabledAt: u.disabledAt ? iso(u.disabledAt) : null,
+        deletionRequestedAt: a?.deletionRequestedAt ? iso(a.deletionRequestedAt) : null,
+        createdAt: iso(u.createdAt),
+      };
+    }),
   });
 });
 
-/** Zielnutzer laden; der Admin selbst ist für Sperren, Abmelden und Codes ausgeschlossen. */
+/** Zielnutzer laden; der Admin selbst ist für Sperren, Abmelden, Löschen und Codes ausgeschlossen. */
 async function targetUser(c: Context<AppEnv>) {
   const { id } = params(c, TextId);
   if (id === c.get("user").userId) throw selfAction();
@@ -299,6 +180,75 @@ async function setUserDisabled(c: Context<AppEnv>, disabled: boolean) {
 
 adminRoutes.post("/admin/users/:id/disable", (c) => setUserDisabled(c, true));
 adminRoutes.post("/admin/users/:id/enable", (c) => setUserDisabled(c, false));
+
+/**
+ * Löschung des Nutzers mit Karenzzeit (wie die eigene Löschung, REQ-ACC-041); der Worker löscht nach
+ * Ablauf endgültig. Bestätigung mit der E-Mail-Adresse des Nutzers, frische Anmeldung nötig.
+ */
+adminRoutes.post("/admin/users/:id/deletion", async (c) => {
+  const body = await jsonBody(c, DeletionBody);
+  const admin = c.get("user");
+  assertFreshAuth(admin);
+  const u = await targetUser(c);
+  const { db, sendMail } = c.get("deps");
+  const accountId = await accountIdOfUser(c, u.id);
+  if (!accountId) throw notFound();
+  const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, accountId));
+  if (!acc) throw notFound();
+  if (acc.deletionRequestedAt)
+    throw new ProblemError(409, ProblemCode.deletionPending, "Die Löschung ist bereits beantragt.");
+  if (body.confirmEmail.trim().toLowerCase() !== u.email.trim().toLowerCase())
+    throw new ProblemError(400, ProblemCode.validationFailed, "Die E-Mail-Adresse stimmt nicht.", {
+      errors: [
+        { path: "confirmEmail", message: "Entspricht nicht der E-Mail-Adresse des Nutzers." },
+      ],
+    });
+  const now = new Date();
+  await db
+    .update(tenantAccount)
+    .set({ deletionRequestedAt: now })
+    .where(eq(tenantAccount.id, accountId));
+  await db.delete(session).where(eq(session.userId, u.id));
+  await audit(db, {
+    accountId,
+    actorUserId: admin.userId,
+    action: "admin.user_deletion_requested",
+    subjectType: "user",
+    meta: { userId: u.id },
+    ip: clientIp(c),
+  });
+  const effectiveAt = new Date(now.getTime() + ACCOUNT_LIMITS.deletionGraceDays * 86_400_000);
+  await sendMail(
+    u.email,
+    "Löschung deines Kontos beantragt",
+    `Dein Konto wird am ${iso(effectiveAt).slice(0, 10)} endgültig gelöscht.\nBis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen.\n`,
+  ).catch((err) => console.error("deletion mail failed", String(err)));
+  return c.json({ requestedAt: iso(now), effectiveAt: iso(effectiveAt) }, 202);
+});
+
+adminRoutes.delete("/admin/users/:id/deletion", async (c) => {
+  const { id } = params(c, TextId);
+  const { db } = c.get("deps");
+  const accountId = await accountIdOfUser(c, id);
+  if (!accountId) throw notFound();
+  const res = await db
+    .update(tenantAccount)
+    .set({ deletionRequestedAt: null })
+    .where(
+      and(eq(tenantAccount.id, accountId), sql`${tenantAccount.deletionRequestedAt} is not null`),
+    )
+    .returning({ id: tenantAccount.id });
+  if (res.length === 0) throw notFound();
+  await audit(db, {
+    accountId,
+    actorUserId: c.get("user").userId,
+    action: "admin.user_deletion_cancelled",
+    subjectType: "user",
+    meta: { userId: id },
+    ip: clientIp(c),
+  });
+  return c.body(null, 204);
+});
 
 /** Abmelden erzwingen; mit `resetPasskeys` zusätzlich alle Passkeys löschen (frische Anmeldung nötig). */
 adminRoutes.post("/admin/users/:id/sign-out", async (c) => {
@@ -360,90 +310,38 @@ adminRoutes.post("/admin/users/:id/login-code", async (c) => {
 
 type InvRow = typeof invitations.$inferSelect;
 
-const adminInvitationOut = (
-  i: InvRow,
-  accountName: string | null,
-  invitedByEmail: string | null,
-  link?: string,
-) => ({
+const adminInvitationOut = (i: InvRow, invitedByEmail: string | null, link?: string) => ({
   id: i.id,
-  kind: i.kind,
   email: i.email === "" ? null : i.email,
-  accountId: i.accountId,
-  accountName,
   invitedByEmail,
   expiresAt: iso(i.expiresAt),
   acceptedAt: i.acceptedAt ? iso(i.acceptedAt) : null,
   ...(link ? { link } : {}),
 });
 
-/** Alle offenen Einladungen: Admin-Links und Owner-Einladungen. */
+/** Alle offenen Einladungen (Admin-Links für neue Nutzer, ADR-0022). */
 adminRoutes.get("/admin/invitations", async (c) => {
   const { db } = c.get("deps");
   const rows = await db
-    .select({
-      inv: invitations,
-      accountName: tenantAccount.name,
-      invitedByEmail: user.email,
-    })
+    .select({ inv: invitations, invitedByEmail: user.email })
     .from(invitations)
-    .leftJoin(tenantAccount, eq(tenantAccount.id, invitations.accountId))
     .leftJoin(user, eq(user.id, invitations.invitedByUserId))
     .where(and(isNull(invitations.acceptedAt), gt(invitations.expiresAt, new Date())))
     .orderBy(desc(invitations.createdAt));
-  return c.json({
-    items: rows.map((r) => adminInvitationOut(r.inv, r.accountName, r.invitedByEmail)),
-  });
+  return c.json({ items: rows.map((r) => adminInvitationOut(r.inv, r.invitedByEmail)) });
 });
 
 /**
- * Einmal-Link (7 Tage) für ein neues Konto (Owner) oder als Mitglied in einem bestehenden Konto.
- * Mit E-Mail gilt er nur für diese Adresse und wird (außer `sendMail: false`) auch per Mail verschickt.
+ * Einmal-Link (7 Tage) für einen neuen Nutzer mit eigenem Konto. Mit E-Mail gilt er nur für diese
+ * Adresse und wird (außer `sendMail: false`) auch per Mail verschickt.
  */
 adminRoutes.post("/admin/invitations", async (c) => {
   const body = await jsonBody(c, CreateAdminInvitationBody);
   const admin = c.get("user");
   const { db, sendMail } = c.get("deps");
   const email = body.email?.toLowerCase() ?? null;
-  const accountId = body.accountId ?? null;
-  let accountName: string | null = null;
 
-  if (accountId) {
-    const [acc] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, accountId));
-    if (!acc) throw notFound("Konto nicht gefunden.");
-    accountName = acc.name;
-    const [{ n: members } = { n: 0 }] = await db
-      .select({ n: count() })
-      .from(accountMembers)
-      .where(eq(accountMembers.accountId, accountId));
-    const [{ n: open } = { n: 0 }] = await db
-      .select({ n: count() })
-      .from(invitations)
-      .where(
-        and(
-          eq(invitations.accountId, accountId),
-          isNull(invitations.acceptedAt),
-          gt(invitations.expiresAt, new Date()),
-        ),
-      );
-    if (members + open >= QUOTA_DEFAULTS.members)
-      throw quotaExceeded(
-        "members",
-        members + open,
-        QUOTA_DEFAULTS.members,
-        "Höchstens 4 Mitglieder pro Konto.",
-      );
-    if (email) {
-      const [already] = await db
-        .select({ id: user.id })
-        .from(user)
-        .innerJoin(accountMembers, eq(accountMembers.userId, user.id))
-        .where(and(eq(user.email, email), eq(accountMembers.accountId, accountId)))
-        .limit(1);
-      if (already)
-        throw conflict(ProblemCode.invitationAlreadyMember, "Diese Person ist schon Mitglied.");
-    }
-  } else if (email) {
+  if (email) {
     const [existing] = await db
       .select({ id: user.id })
       .from(user)
@@ -451,27 +349,20 @@ adminRoutes.post("/admin/invitations", async (c) => {
       .where(eq(user.email, email))
       .limit(1);
     if (existing)
-      throw conflict(ProblemCode.invitationAlreadyMember, "Diese Person hat schon ein Konto.");
-  }
-  if (email)
-    // Alte offene Einladungen derselben Adresse für dasselbe Ziel ersetzen.
+      throw conflict(ProblemCode.invitationAlreadyMember, "Diese Person hat schon einen Zugang.");
+    // Alte offene Einladungen derselben Adresse ersetzen.
     await db
       .delete(invitations)
-      .where(
-        and(
-          eq(invitations.email, email),
-          accountId ? eq(invitations.accountId, accountId) : eq(invitations.kind, "account"),
-          isNull(invitations.acceptedAt),
-        ),
-      );
+      .where(and(eq(invitations.email, email), isNull(invitations.acceptedAt)));
+  }
 
   const token = newInviteToken();
   const [row] = await db
     .insert(invitations)
     .values({
       id: newId(),
-      accountId,
-      kind: accountId ? "member" : "account",
+      accountId: null,
+      kind: "account",
       invitedByUserId: admin.userId,
       email: email ?? "",
       emailLocked: email !== null,
@@ -485,19 +376,18 @@ adminRoutes.post("/admin/invitations", async (c) => {
     await sendMail(
       email,
       "Einladung",
-      `Du wurdest eingeladen${accountId ? "" : ", ein Konto anzulegen"}. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${link}\n`,
+      `Du wurdest eingeladen, einen Zugang anzulegen. Link (${ACCOUNT_LIMITS.invitationTtlDays} Tage gültig):\n\n${link}\n`,
     );
   await audit(db, {
-    accountId,
     actorUserId: admin.userId,
     action: "admin.account_invitation_created",
     subjectType: "invitation",
     subjectId: row.id,
-    meta: { kind: row.kind, bound: email !== null },
+    meta: { bound: email !== null },
     ip: clientIp(c),
   });
   c.header("cache-control", "no-store");
-  return c.json(adminInvitationOut(row, accountName, admin.email, link), 201);
+  return c.json(adminInvitationOut(row, admin.email, link), 201);
 });
 
 adminRoutes.delete("/admin/invitations/:id", async (c) => {

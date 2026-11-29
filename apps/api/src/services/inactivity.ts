@@ -46,12 +46,8 @@ export interface InactivityResult {
   notices: number;
   /** Erinnerungen zurückgesetzt (Person war inzwischen aktiv) */
   resets: number;
-  /** Fällige Mitglieder entfernt (Nutzer gelöscht) */
-  membersRemoved: number;
-  /** Komplett fällige Konten gelöscht */
+  /** Fällige Konten samt Nutzer gelöscht (ein Nutzer, ein Konto, ADR-0022) */
   accountsDeleted: number;
-  /** Fällige Owner, die bleiben, weil im Konto noch jemand aktiv ist */
-  ownersKept: number;
   /** Fällige Personen ohne Konto gelöscht */
   usersDeleted: number;
   /** Erinnerungsmails, die nicht rausgingen (neuer Versuch am nächsten Tag) */
@@ -82,7 +78,7 @@ export function noticeMail(args: { appOrigin: string; deleteOn: Date; hasAccount
       "",
       `Meldest du dich bis zum ${fmtDate(args.deleteOn)} nicht an, wird dein Zugang gelöscht.`,
       args.hasAccount
-        ? "Ist im Konto niemand mehr aktiv, werden außerdem das Konto mit allen Handschriftproben, Dokumenten und Exporten gelöscht."
+        ? "Dann werden auch alle Handschriftproben, Dokumente und Exporte deines Kontos gelöscht."
         : "",
       "",
       "Diese Nachricht wird nur einmal verschickt.",
@@ -94,7 +90,7 @@ export function noticeMail(args: { appOrigin: string; deleteOn: Date; hasAccount
 
 /**
  * Täglicher Lauf. Reihenfolge: Erinnerungen zurücksetzen bzw. verschicken, danach fällige Personen
- * pro Konto auswerten (Mitglied entfernen, ganzes Konto löschen oder Owner behalten).
+ * auswerten (Konto samt Nutzer löschen).
  */
 export async function runInactivityJob(
   deps: InactivityDeps,
@@ -108,9 +104,7 @@ export async function runInactivityJob(
   const result: InactivityResult = {
     notices: 0,
     resets: 0,
-    membersRemoved: 0,
     accountsDeleted: 0,
-    ownersKept: 0,
     usersDeleted: 0,
     mailErrors: 0,
   };
@@ -127,7 +121,6 @@ export async function runInactivityJob(
     .select({
       accountId: accountMembers.accountId,
       userId: accountMembers.userId,
-      role: accountMembers.role,
     })
     .from(accountMembers);
   const accountOf = new Map(memberships.map((m) => [m.userId, m.accountId]));
@@ -172,44 +165,17 @@ export async function runInactivityJob(
   }
   if (due.size === 0) return result;
 
-  // 2. Fällige Personen pro Konto auswerten.
-  const byAccount = new Map<string, typeof memberships>();
+  // 2. Fällige Personen mit Konto: Konto samt Nutzer löschen (ein Nutzer, ein Konto).
   for (const m of memberships) {
-    const list = byAccount.get(m.accountId) ?? [];
-    list.push(m);
-    byAccount.set(m.accountId, list);
-  }
-  for (const [accountId, members] of byAccount) {
-    const dueMembers = members.filter((m) => due.has(m.userId));
-    if (dueMembers.length === 0) continue;
-    const someoneActive = members.some((m) => !due.has(m.userId));
-    if (!someoneActive) {
-      await audit(db, {
-        accountId,
-        action: "inactivity.account_deleted",
-        subjectType: "account",
-        subjectId: accountId,
-        meta: { members: members.length },
-      });
-      await purgeAccount(deps, accountId);
-      result.accountsDeleted++;
-      continue;
-    }
-    for (const m of dueMembers) {
-      if (m.role === "owner") {
-        // Das Konto darf nicht ohne Owner sein.
-        result.ownersKept++;
-        continue;
-      }
-      await audit(db, {
-        accountId,
-        action: "inactivity.member_removed",
-        subjectType: "user",
-        meta: { userId: m.userId },
-      });
-      await db.delete(user).where(eq(user.id, m.userId));
-      result.membersRemoved++;
-    }
+    if (!due.has(m.userId)) continue;
+    await audit(db, {
+      accountId: m.accountId,
+      action: "inactivity.account_deleted",
+      subjectType: "account",
+      subjectId: m.accountId,
+    });
+    await purgeAccount(deps, m.accountId);
+    result.accountsDeleted++;
   }
 
   // 3. Fällige Personen ohne Konto: Nutzer löschen.

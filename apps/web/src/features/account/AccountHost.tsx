@@ -54,7 +54,7 @@ export function AccountHost() {
   return (
     <>
       <ReauthDialog />
-      {me.data?.role === "owner" && <DeletionBanner />}
+      {signedIn && <DeletionBanner />}
     </>
   );
 }

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { QUOTA_DEFAULTS } from "@gng/api-contract";
-import { and, count, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
 import { adminEmails, appOrigins, type Env, env } from "../env.ts";
@@ -65,76 +64,62 @@ async function createOwnAccount(
   return accountId;
 }
 
-/** Nimmt eine Einladung für den Nutzer an: Mitglied im Konto (member) oder neues Konto (account). */
+/**
+ * Nimmt eine Einladung für den Nutzer an: Es entsteht genau ein eigenes Konto (owner), ADR-0022.
+ * Einen Mitglieder-Zweig gibt es nicht mehr.
+ */
 export async function applyInvitation(
   db: Db,
   inv: InvitationRow,
   user: { id: string; email: string; name: string },
-): Promise<{ accountId: string; role: "owner" | "member" } | "full"> {
-  if (inv.kind === "account" || !inv.accountId)
-    return { accountId: await createOwnAccount(db, user, inv.id), role: "owner" };
-  const accountId = inv.accountId;
-  const [{ n } = { n: 0 }] = await db
-    .select({ n: count() })
-    .from(schema.accountMembers)
-    .where(eq(schema.accountMembers.accountId, accountId));
-  if (n >= QUOTA_DEFAULTS.members) return "full";
-  await db.transaction(async (tx) => {
-    await tx.insert(schema.accountMembers).values({ accountId, userId: user.id, role: "member" });
-    await tx
-      .update(schema.invitations)
-      .set({ acceptedAt: new Date() })
-      .where(eq(schema.invitations.id, inv.id));
-  });
-  return { accountId, role: "member" };
+): Promise<{ accountId: string }> {
+  return { accountId: await createOwnAccount(db, user, inv.id) };
 }
 
 /**
- * Legt nach der ersten Anmeldung ein Konto an (Owner) oder nimmt eine offene Einladung an.
- * Idempotent: hat der Nutzer schon eine Mitgliedschaft, passiert nichts.
+ * Legt nach der ersten Anmeldung das eigene Konto an (Owner) oder nimmt eine offene Einladung an.
+ * Idempotent: hat der Nutzer schon ein Konto, passiert nichts.
  */
 export async function provisionAccount(
   db: Db,
   user: { id: string; email: string; name: string },
-): Promise<{ accountId: string; role: "owner" | "member" }> {
+): Promise<{ accountId: string }> {
   const r = await provisionAccountRestricted(db, user, true);
   if (!r) throw new Error("unreachable: allowOwnAccount");
   return r;
 }
 
 /**
- * Wie `provisionAccount`, aber mit `allowOwnAccount = false` entsteht kein eigenes Konto, wenn die
- * Einladung nicht angewendet werden kann (z. B. Konto voll): Ergebnis `null` (geschlossene Registrierung).
+ * Wie `provisionAccount`, aber mit `allowOwnAccount = false` entsteht ohne offene Einladung kein
+ * Konto: Ergebnis `null` (geschlossene Registrierung).
  */
 export async function provisionAccountRestricted(
   db: Db,
   user: { id: string; email: string; name: string },
   allowOwnAccount: boolean,
-): Promise<{ accountId: string; role: "owner" | "member" } | null> {
+): Promise<{ accountId: string } | null> {
   const [existing] = await db
     .select()
     .from(schema.accountMembers)
     .where(eq(schema.accountMembers.userId, user.id))
     .limit(1);
-  if (existing) return { accountId: existing.accountId, role: existing.role };
+  if (existing) return { accountId: existing.accountId };
 
   const inv = await findOpenInvitation(db, user.email);
   if (inv) {
     const r = await applyInvitation(db, inv, user);
-    if (r !== "full") {
-      await audit(db, {
-        accountId: r.accountId,
-        actorUserId: user.id,
-        action: "invitation.accepted",
-        subjectType: "invitation",
-        subjectId: inv.id,
-        meta: { via: "signup" },
-      });
-      return r;
-    }
+    await audit(db, {
+      accountId: r.accountId,
+      actorUserId: user.id,
+      action: "invitation.accepted",
+      subjectType: "invitation",
+      subjectId: inv.id,
+      meta: { via: "signup" },
+    });
+    return r;
   }
   if (!allowOwnAccount) return null;
-  return { accountId: await createOwnAccount(db, user), role: "owner" };
+  return { accountId: await createOwnAccount(db, user) };
 }
 
 export async function findInvitationByToken(db: Db, token: string) {

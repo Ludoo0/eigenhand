@@ -4,8 +4,6 @@ import { useState } from "react";
 import { Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAccount } from "@/features/account/hooks";
-import { AccountsTab } from "@/features/admin/AccountsTab";
 import { InvitationsTab } from "@/features/admin/InvitationsTab";
 import { UsersTab } from "@/features/admin/UsersTab";
 import { useMe } from "@/lib/hooks";
@@ -13,8 +11,7 @@ import { useMe } from "@/lib/hooks";
 /** Verwaltung für Instanz-Admins (ADMIN_EMAILS). Die API prüft unabhängig mit `requireAdmin`. */
 export function AdminPage() {
   const me = useMe();
-  const account = useAccount(Boolean(me.data?.isAdmin));
-  const [tab, setTab] = useState("accounts");
+  const [tab, setTab] = useState("users");
 
   if (me.isPending) return <Skeleton className="m-6 h-10 w-64" />;
   if (!me.data?.isAdmin)
@@ -36,9 +33,6 @@ export function AdminPage() {
       </h1>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="accounts" data-testid="admin-tab-accounts">
-            Konten
-          </TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">
             Nutzer
           </TabsTrigger>
@@ -46,9 +40,6 @@ export function AdminPage() {
             Einladungen
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="accounts">
-          <AccountsTab selfAccountIds={account.data ? [account.data.id] : []} />
-        </TabsContent>
         <TabsContent value="users">
           <UsersTab selfUserId={me.data.userId} />
         </TabsContent>

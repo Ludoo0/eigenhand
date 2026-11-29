@@ -18,7 +18,7 @@ const SECTIONS: { id: string; title: string; items: string[] }[] = [
     id: "access",
     title: "Wer Zugriff hat",
     items: [
-      "Alle Mitglieder deines Kontos sehen die Profile und Dokumente dieses Kontos.",
+      "Deine Profile und Dokumente sieht nur du. Jede Person hat einen eigenen Zugang.",
       "Der Betreiber der App kann technisch auf die Server-Daten zugreifen und nutzt das nur für Betrieb und Fehlersuche.",
       "Es gibt keine Weitergabe an Dritte und keine KI-Dienste. Die App erzeugt Handschrift allein aus deinen eigenen Strichen.",
     ],
@@ -27,7 +27,7 @@ const SECTIONS: { id: string; title: string; items: string[] }[] = [
     id: "rights",
     title: "Export und Löschung",
     items: [
-      "Der Inhaber des Kontos kann unter Einstellungen alle Daten als ZIP herunterladen.",
+      "Du kannst unter Einstellungen alle deine Daten als ZIP herunterladen.",
       "Profile, Dokumente oder das ganze Konto lassen sich löschen. Beim Konto gilt eine Wartezeit von 7 Tagen, in der du abbrechen kannst. Danach ist alles endgültig weg.",
       "Einwilligungen kannst du jederzeit unter Einstellungen widerrufen.",
     ],

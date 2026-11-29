@@ -2,9 +2,6 @@ import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common.ts";
 import { Job } from "./exports.ts";
 
-export const Role = z.enum(["owner", "member"]);
-export type Role = z.infer<typeof Role>;
-
 export const ConsentKind = z.enum(["terms", "privacy", "handwriting_storage", "research_use"]);
 export type ConsentKind = z.infer<typeof ConsentKind>;
 
@@ -36,7 +33,6 @@ export const Me = z.object({
   locale: z.string(),
   theme: Theme,
   accountId: Uuid,
-  role: Role,
   consents: z.array(ConsentStatus),
   /** E-Mail steht in ADMIN_EMAILS (Instanz-Admin, Spec 09 REQ-ACC-007). */
   isAdmin: z.boolean().default(false),
@@ -52,51 +48,18 @@ export const PatchMeBody = z.object({
 });
 export type PatchMeBody = z.infer<typeof PatchMeBody>;
 
-export const Member = z.object({
-  userId: z.string(),
-  email: z.email(),
-  displayName: z.string(),
-  role: Role,
-  createdAt: IsoDateTime,
-});
-export type Member = z.infer<typeof Member>;
-
-export const Invitation = z.object({
-  id: Uuid,
-  /** null bei einem Link ohne feste Adresse (bindet sich beim Einlösen an die erste Person). */
-  email: z.email().nullable(),
-  role: z.literal("member"),
-  /** member: Mitglied im Konto (Owner oder Admin lädt ein); account: neues Konto (Instanz-Admin lädt ein). */
-  kind: z.enum(["member", "account"]).default("member"),
-  expiresAt: IsoDateTime,
-  acceptedAt: IsoDateTime.nullable(),
-  /** Kopierbarer Einmal-Link, nur in der Antwort auf das Erzeugen (danach gibt es nur den Hash). */
-  link: z.string().optional(),
-});
-export type Invitation = z.infer<typeof Invitation>;
-
-/** Ohne E-Mail entsteht ein Einmal-Link, der sich an die erste Person bindet. */
-export const CreateInvitationBody = z.object({ email: z.email().max(254).optional() });
-export type CreateInvitationBody = z.infer<typeof CreateInvitationBody>;
-
 const Usage = z.object({ used: z.number().int().nonnegative(), limit: z.number().int() });
 
 export const Quota = z.object({
   profiles: Usage,
   documents: Usage,
   storageBytes: Usage,
-  /** Mitglieder inkl. Owner (Limit 4, REQ-ACC-004); optional bis die API es liefert. */
-  members: Usage.optional(),
 });
 export type Quota = z.infer<typeof Quota>;
 
 export const Account = z.object({
   id: Uuid,
-  name: z.string(),
-  ownerUserId: z.string(),
   locale: z.string(),
-  members: z.array(Member),
-  invitations: z.array(Invitation),
   quota: Quota,
   deletionRequestedAt: IsoDateTime.nullable(),
   createdAt: IsoDateTime,
@@ -125,8 +88,11 @@ export type ConsentBody = z.infer<typeof ConsentBody>;
 export const ConsentList = z.object({ items: z.array(Consent) });
 export type ConsentList = z.infer<typeof ConsentList>;
 
-/** Löschantrag mit Bestätigung (Spec 09). */
-export const DeletionBody = z.object({ confirmName: z.string().min(1).max(120) });
+/**
+ * Löschantrag mit Bestätigung (Spec 09, ADR-0022): Bestätigung mit der eigenen E-Mail-Adresse,
+ * Vergleich ohne Groß/Klein. Beim Admin-Löschen ist es die E-Mail des zu löschenden Nutzers.
+ */
+export const DeletionBody = z.object({ confirmEmail: z.email().max(254) });
 export type DeletionBody = z.infer<typeof DeletionBody>;
 
 export const Deletion = z.object({
@@ -136,29 +102,13 @@ export const Deletion = z.object({
 });
 export type Deletion = z.infer<typeof Deletion>;
 
-export const AcceptInvitationResponse = z.object({ accountId: Uuid, role: Role.optional() });
+export const AcceptInvitationResponse = z.object({ ok: z.literal(true) });
 export type AcceptInvitationResponse = z.infer<typeof AcceptInvitationResponse>;
 
 // ---------------------------------------------------------------------------
-// Wave 0 (Phase 4): Mitglieder, Einladungen, Sessions, Einwilligungs-Versionen,
+// Wave 0 (Phase 4): Sessions, Einwilligungs-Versionen,
 // Datenexport, Löschstatus. Passkey-Endpunkte laufen über better-auth (Wildcard in `endpoints`).
 // ---------------------------------------------------------------------------
-
-export const MemberList = z.object({ items: z.array(Member) });
-export type MemberList = z.infer<typeof MemberList>;
-
-export const InvitationList = z.object({ items: z.array(Invitation) });
-export type InvitationList = z.infer<typeof InvitationList>;
-
-/**
- * Rolle ändern. `owner` überträgt die Inhaberschaft: Der bisherige Owner wird Mitglied
- * (es gibt genau einen Owner je Konto). Verlangt frische Authentifizierung.
- */
-export const PatchMemberBody = z.object({ role: Role });
-export type PatchMemberBody = z.infer<typeof PatchMemberBody>;
-
-export const UserIdParam = z.object({ userId: z.string().min(1) });
-export type UserIdParam = z.infer<typeof UserIdParam>;
 
 export const InvitationTokenParam = z.object({ token: z.string().min(16).max(256) });
 export type InvitationTokenParam = z.infer<typeof InvitationTokenParam>;
@@ -225,32 +175,19 @@ export const DeletionStatus = z.object({ deletion: Deletion.nullable() });
 export type DeletionStatus = z.infer<typeof DeletionStatus>;
 
 // Instanz-Admin (REQ-ACC-007, ADR-0009): nur E-Mails aus ADMIN_EMAILS.
-export const AdminAccount = z.object({
-  id: Uuid,
-  name: z.string(),
-  ownerEmail: z.email(),
-  memberCount: z.number().int().nonnegative(),
-  profileCount: z.number().int().nonnegative().default(0),
-  documentCount: z.number().int().nonnegative().default(0),
-  storageBytes: z.number().int().nonnegative().default(0),
-  disabledAt: IsoDateTime.nullable(),
-  deletionRequestedAt: IsoDateTime.nullable(),
-  createdAt: IsoDateTime,
-});
-export type AdminAccount = z.infer<typeof AdminAccount>;
-
-export const AdminAccountList = z.object({ items: z.array(AdminAccount) });
-export type AdminAccountList = z.infer<typeof AdminAccountList>;
-
 export const AdminUser = z.object({
   id: z.string(),
   email: z.string(),
   displayName: z.string(),
-  accounts: z.array(z.object({ accountId: Uuid, accountName: z.string(), role: Role })),
   passkeyCount: z.number().int().nonnegative(),
   activeSessions: z.number().int().nonnegative(),
   lastLoginAt: IsoDateTime.nullable(),
+  profileCount: z.number().int().nonnegative().default(0),
+  documentCount: z.number().int().nonnegative().default(0),
+  storageBytes: z.number().int().nonnegative().default(0),
   disabledAt: IsoDateTime.nullable(),
+  /** Löschantrag in der Karenzzeit (null = keiner). */
+  deletionRequestedAt: IsoDateTime.nullable(),
   createdAt: IsoDateTime,
 });
 export type AdminUser = z.infer<typeof AdminUser>;
@@ -259,26 +196,19 @@ export const AdminUserList = z.object({ items: z.array(AdminUser) });
 export type AdminUserList = z.infer<typeof AdminUserList>;
 
 /**
- * Einladung vom Admin. Ohne `accountId`: neues eigenes Konto (Owner), sonst Mitglied in diesem Konto.
- * Ohne `email`: Einmal-Link, der sich an die erste Person bindet. Mit `email`: nur für diese Adresse,
+ * Einladung vom Admin für einen neuen Nutzer (ADR-0022). Ohne `email`: Einmal-Link, der sich an die erste Person bindet. Mit `email`: nur für diese Adresse,
  * per Mail verschickt, außer `sendMail` ist false.
  */
 export const CreateAdminInvitationBody = z.object({
   email: z.email().max(254).optional(),
-  accountId: Uuid.optional(),
   sendMail: z.boolean().optional(),
 });
 export type CreateAdminInvitationBody = z.infer<typeof CreateAdminInvitationBody>;
-/** Rückwärtskompatibler Name. */
-export const CreateAccountInvitationBody = CreateAdminInvitationBody;
 
 export const AdminInvitation = z.object({
   id: Uuid,
-  kind: z.enum(["member", "account"]),
   email: z.string().nullable(),
-  accountId: Uuid.nullable(),
-  accountName: z.string().nullable(),
-  /** E-Mail der einladenden Person (Admin oder Owner). */
+  /** E-Mail der einladenden Person (Admin). */
   invitedByEmail: z.string().nullable(),
   expiresAt: IsoDateTime,
   acceptedAt: IsoDateTime.nullable(),
@@ -308,8 +238,6 @@ export type RedeemLoginCodeBody = z.infer<typeof RedeemLoginCodeBody>;
 
 /** Öffentliche Kurzinfo zu einem Einladungs-Token (für die Annahme-Seite). */
 export const InvitationInfo = z.object({
-  kind: z.enum(["member", "account"]),
-  accountName: z.string().nullable(),
   /** Vorgegebene Adresse; null = frei wählbar. */
   email: z.string().nullable(),
   expiresAt: IsoDateTime,

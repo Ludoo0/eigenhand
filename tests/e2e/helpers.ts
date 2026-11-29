@@ -185,14 +185,10 @@ export async function adminLogin(browser: Browser, baseURL: string) {
 export interface CreatedInvite {
   id: string;
   link: string;
-  kind: "account" | "member";
 }
 
 /** Erzeugt per Admin-API eine Einladung (ohne Mail-Versand). */
-export async function createInvite(
-  page: Page,
-  body: { email?: string; accountId?: string },
-): Promise<CreatedInvite> {
+export async function createInvite(page: Page, body: { email?: string }): Promise<CreatedInvite> {
   const res = await page.request.post("/api/v1/admin/invitations", {
     data: { ...body, sendMail: false },
   });
@@ -200,7 +196,7 @@ export async function createInvite(
   return (await res.json()) as CreatedInvite;
 }
 
-/** Lädt `email` als neuen Konto-Inhaber ein (Admin-API), damit der Magic-Link-Login dort ein Konto anlegt. */
+/** Lädt `email` als neuen Nutzer ein (Admin-API, ADR-0022), damit der Magic-Link-Login dort ein Konto anlegt. */
 export async function inviteOwner(browser: Browser, baseURL: string, email: string) {
   const admin = await adminLogin(browser, baseURL);
   try {

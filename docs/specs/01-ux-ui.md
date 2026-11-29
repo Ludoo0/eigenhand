@@ -1,6 +1,6 @@
 # 01 – UX/UI-Spezifikation
 
-> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe), Admin-Bereich, Schrift & Layout pro Dokument und Frontend-Teil Phase 3 (Arbeitsblätter) umgesetzt · **Stand:** 2026-11-28 (§5.5 Arbeitsblatt-Modus neu: Ausfüllen / Felder anpassen) · **Verwandt:** [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
+> **Status:** Entwurf, Phase 1 und Frontend-Teil Phase 2 (Mathe), Admin-Bereich, Schrift & Layout pro Dokument und Frontend-Teil Phase 3 (Arbeitsblätter) umgesetzt · **Stand:** 2026-11-29 (Konto/Admin auf ADR-0022 umgestellt: keine Mitglieder, keine Rollen; davor 2026-11-28: §5.5 Arbeitsblatt-Modus neu) · **Verwandt:** [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) · [Produkt](00-produkt.md) · [Handschriftproben](02-handschriftproben.md) · [Seiten & Arbeitsblätter](05-seiten-und-arbeitsblaetter.md) · [Export](06-export.md) · [ADR-0002 React/Vite/shadcn](../architecture/decisions/ADR-0002-react-vite-shadcn.md) · [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md)
 
 ## 1. Designprinzipien
 1. **Die Seite ist der Star.** Die Live-Vorschau der handgeschriebenen Seite steht im Mittelpunkt, die Bedienelemente treten zurück.
@@ -66,7 +66,7 @@ Kontrast: Text auf Fläche mindestens **4,5:1** (WCAG AA), große Texte und Icon
 /profiles/:id/record      Proben-Recorder (Vollbild)
 /documents/:id            Editor (Text ↔ Seite)
 /documents/:id/worksheet  Arbeitsblatt-Modus (Felder)
-/settings                 Konto, Mitglieder, Datenschutz (Export/Löschung), Darstellung
+/settings                 Konto, Datenschutz (Export/Löschung), Darstellung
 ```
 Navigation: eine schmale linke **Rail** (Dokumente, Profile, Einstellungen). Im Hochformat auf dem iPad klappt sie zu Icons ein. Recorder und Editor laufen als fokussierte Vollflächen-Ansichten.
 
@@ -196,7 +196,7 @@ Kopfzeile: [←] Titel  [↶][↷]  [Ausfüllen | Felder anpassen]  ✓ Gespeich
 - Beim Fallback zeigt ein gelber Hinweis: „Als PDF exportiert, Striche sind nicht bearbeitbar“. Dazu ein Link zu Details.
 
 ### 5.7 Einstellungen
-Konto (E-Mail, Passkeys), Mitglieder (Phase 4), Datenschutz (Daten exportieren, Profil oder Konto löschen, Einwilligungen ansehen und widerrufen), Darstellung (Hell/Dunkel/System), Standardwerte (Papier, Stiftfarbe).
+Konto (die eigene E-Mail, Passkeys; „Konto“ meint nur den eigenen Zugang, ADR-0022), Datenschutz (Daten exportieren, Profil oder Konto löschen, Einwilligungen ansehen und widerrufen; jede Person für sich, Löschung bestätigt man mit der eigenen E-Mail-Adresse), Darstellung (Hell/Dunkel/System), Standardwerte (Papier, Stiftfarbe).
 
 ## 6. Zustände
 | Zustand | Darstellung |
@@ -251,13 +251,13 @@ Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck und Lint geprüft**
 - **Abweichungen:**
   - Onboarding startet direkt beim Profil-Schritt (Intro ist über „Worum geht’s?“ erreichbar). Die Einwilligung ist ein Button statt einer Checkbox. Händigkeit wird seit Phase 4 abgefragt.
   - Profil-Detail: Abdeckung kommt von der API nur als Gesamtanteil plus Lücken, daher kein Prozentwert je Set und nur rote/gelbe Kacheln (keine gerenderte Variante 1). ~~Die Stil-Vorschau mit Beispielsatz fehlt noch.~~ Seit Phase 2 vorhanden (`StylePreview`).
-  - Passkeys, Mitglieder, Datenschutz-Export/-Löschung: siehe „Umsetzungsstand Phase 4“.
+  - Passkeys, Datenschutz-Export/-Löschung: siehe „Umsetzungsstand Phase 4“.
   - Papier/Format laufen über `PATCH /documents/:id/pages/:pageId`, weil `PatchDocumentBody` sie nicht kennt (Änderungswunsch an api-contract).
   - Lineaturen L1–L3 sind im Editor deaktiviert, bis `@gng/paper` sie kennt.
 
 ## Umsetzungsstand Phase 4 (Frontend, Konto und Einstellungen, 2026-11-27) und Abweichungen
 Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck, Lint und `vite build` geprüft** (nicht im Browser, nicht auf dem iPad, nicht mit einem echten Passkey, nicht gegen die echte API).
-- **Einstellungen** (`/settings`) als Kartenliste: Konto, Darstellung, Passkeys, Angemeldete Geräte, Einwilligungen, Mitglieder (Einladen, Widerrufen, Entfernen, Inhaberschaft übertragen), Kontingente, Deine Daten (Datenexport mit Status-Polling und Download, Kontolöschung mit Karenzzeit, Namensbestätigung und Abbrechen), Verwaltung (nur `Me.isAdmin`: Konten einladen, deaktivieren, aktivieren). Inhaber-Bereiche sind für Mitglieder ausgeblendet (die API prüft unabhängig).
+- **Einstellungen** (`/settings`) als Kartenliste: Konto, Darstellung, Passkeys, Angemeldete Geräte, Einwilligungen, Kontingente (Profile, Dokumente, Speicher), Deine Daten (Datenexport mit Status-Polling und Download, Kontolöschung mit Karenzzeit, Bestätigung durch Eingabe der eigenen E-Mail-Adresse, `data-testid` `deletion-confirm-email`, und Abbrechen), Verwaltung (nur `Me.isAdmin`, Link nach `/admin`). **Seit ADR-0022 (2026-11-29):** keine Mitgliederkarte, keine Mitglieder-Hinweise, keine Rollenabfragen; alle Bereiche sieht jede Person für sich (die API prüft unabhängig).
 - **Login:** „Mit Passkey anmelden“ zusätzlich zum Magic Link. Ohne Secure Context oder WebAuthn wird die Schaltfläche (und die Passkey-Verwaltung) ausgeblendet.
 - **Frische Authentifizierung:** `withReauth()` (`src/lib/reauth.ts`) öffnet bei `auth.reauth_required` einen Dialog (Passkey oder Magic Link) und wiederholt die Aktion einmal. Gleichzeitige Anfragen teilen sich einen Dialog.
 - **Fehlermeldungen:** `quota.exceeded` (mit Ressource, Stand, Limit) und `rate_limited` (mit Wartezeit aus `retryAfterSeconds`) sowie `account.disabled`, `invitation.*`, Export-/Löschkonflikte werden im Klartext angezeigt. `consent.required` führt automatisch auf `/consent`.
@@ -266,7 +266,7 @@ Gebaut in `apps/web`, bisher **nur per Unit-Tests, Typecheck, Lint und `vite bui
 - **Händigkeit** (links, rechts, keine Angabe) im Onboarding und auf der Profil-Detailseite.
 - **Smartphone:** Unter 640 px steht die Navigation als untere Leiste, ab 640 px bleibt es die Rail. Der Editor und der Recorder blieben unberührt (Vollflächen-Ansichten ohne Leiste).
 - **Abweichungen:**
-  - Der Admin-Bereich ist eine Karte in den Einstellungen statt einer eigenen Route.
+  - ~~Der Admin-Bereich ist eine Karte in den Einstellungen statt einer eigenen Route.~~ (ersetzt, siehe „Umsetzungsstand Admin-Bereich“)
   - Die Session-Liste zeigt „Angemeldet seit“, denn die API liefert kein „zuletzt aktiv“.
   - Magic Link als Bestätigung führt den Nutzer weg von der Seite. Die Aktion wird danach nicht automatisch wiederholt, der Dialog weist darauf hin.
   - Passkeys werden über den better-auth-Client (`addPasskey`, `signIn.passkey`) und dessen Endpunkte `/passkey/list-user-passkeys`, `update-passkey`, `delete-passkey` verwaltet. Die Pfade sind aus den Typen des Pakets abgeleitet und ungetestet.
@@ -290,12 +290,12 @@ Neu in `apps/web/src/features/editor`: `LayoutPanel.tsx`, `layout-fields.ts` (Fe
 
 ## Umsetzungsstand Admin-Bereich (Frontend, 2026-11-27)
 Geprüft mit Unit-Tests, Typecheck, Lint und `tests/e2e/admin-flow.spec.ts` (Chromium + WebKit/iPad-Emulation, echte API). Nicht auf dem echten iPad und nicht mit einem echten Passkey geprüft.
-- **Route `/admin`** (nur für `Me.isAdmin`, sonst „Kein Zugriff“; Navigationseintrag „Verwaltung“ nur für Admins). Tabs **Konten**, **Nutzer**, **Einladungen**. Die Karte „Verwaltung“ in den Einstellungen verlinkt nur noch dorthin (ersetzt die Abweichung „Admin-Bereich als Karte“ weiter oben).
-- **Einladungen:** Formular (Ziel: neues eigenes Konto oder Mitglied in Konto X, E-Mail optional, „zusätzlich per Mail“), der Link erscheint einmalig mit „Link kopieren“. Liste aller offenen Einladungen mit Widerrufen. Der Owner hat in der Mitgliederkarte zusätzlich „Einmal-Link erzeugen“.
-- **Nutzer:** Sperren/Entsperren, „Abmelden erzwingen“ (Dialog mit Option „Passkeys zurücksetzen“), „Anmelde-Code“ (Dialog zeigt Code und Link einmalig). **Konten:** Sperren/Entsperren, Löschen (Namensbestätigung) bzw. Löschung abbrechen, Suche und Statusfilter.
+- **Route `/admin`** (nur für `Me.isAdmin`, sonst „Kein Zugriff“; Navigationseintrag „Verwaltung“ nur für Admins). Tabs **Nutzer** und **Einladungen** (der Tab „Konten“ entfiel mit ADR-0022). Die Karte „Verwaltung“ in den Einstellungen verlinkt nur noch dorthin (ersetzt die Abweichung „Admin-Bereich als Karte“ weiter oben).
+- **Einladungen** (ADR-0022): Formular „Neuen Nutzer einladen“ (E-Mail optional, „zusätzlich per Mail“), der Link erscheint einmalig mit „Link kopieren“. Keine Ziel-/Kontoauswahl mehr. Liste aller offenen Einladungen mit Widerrufen. Der Owner-Einmal-Link in der Mitgliederkarte entfällt.
+- **Nutzer** (übernimmt die Funktionen des früheren Tabs „Konten“, ADR-0022): je Nutzer Profile, Dokumente, Speicher, Status (Aktiv/Gesperrt/Löschung angefordert, mit Datum), Suche und Statusfilter (`admin-users-status`). Aktionen: Sperren/Entsperren, „Abmelden erzwingen“ (Dialog mit Option „Passkeys zurücksetzen“), „Anmelde-Code“ (Dialog zeigt Code und Link einmalig), **Löschen** mit Karenzzeit (Dialog, Bestätigung mit der E-Mail-Adresse des Nutzers, frische Anmeldung) bzw. „Löschung abbrechen“. Für die eigene Zeile gibt es keine Aktionen.
 - **Login:** „Code eingeben“ (auch per Link `/login?code=…` vorbefüllt); mit Einladungstoken wird die Adresse vorgegeben und der Token an die Magic-Link-Anfrage gehängt; ungültige Einladungen werden mit Hinweis verworfen. Nach dem Senden steht die neutrale Meldung („Falls ein Konto oder eine Einladung besteht …“).
-- **Annahmeseite** `/invitations/<token>` unterscheidet „eigenes Konto“ und „Mitglied“ (Rolle aus der Antwort). **Einwilligungen:** Mitglieder sehen und bestätigen ihre Rechtstexte selbst (`/consent` und Einstellungen), nicht mehr nur der Owner.
-- Stabile `data-testid`s: `page-admin`, `nav-admin`, `admin-tab-*`, `admin-invite-*`, `admin-user-*`, `admin-code-*`, `login-code-*`.
+- **Annahmeseite** `/invitations/<token>`: ohne Mitglieder-Zweig und ohne Kontonamen, die Antwort ist `{ok: true}`; Erfolgsmeldung „Dein Zugang ist angelegt“. Der Login-Hinweis zur Einladung nennt kein Konto mehr. **Einwilligungen:** jede Person sieht und bestätigt alle ihre Einwilligungen selbst (`/consent` und Einstellungen).
+- Stabile `data-testid`s: `page-admin`, `nav-admin`, `admin-tab-users`, `admin-tab-invitations`, `admin-invite-*` (ohne `admin-invite-target-*` und `admin-invite-account`), `admin-user-*` (neu: `admin-user-delete-<id>`, `admin-user-cancel-delete-<id>`, `admin-user-stats-<id>`), `admin-users-status`, `admin-delete-dialog`, `admin-delete-email`, `admin-code-*`, `login-code-*`. Entfallen (ADR-0022): `admin-tab-accounts`, `admin-accounts*`, `admin-account-*`, `admin-enable-*`, `admin-disable-*`, `admin-delete-name`, `members-card`, `member-*`, `invite-*`, `invitation-*` (Owner-Einladungen), `quota-members`, `member-notice`; `deletion-confirm-name` heißt jetzt `deletion-confirm-email`.
 
 ## Umsetzungsstand Phase 3 (Frontend, Arbeitsblätter, 2026-11-28) und Abweichungen
 Umgesetzt (REQ-UX-008, REQ-PAP-011/012/021/030–034/041). Code unter `apps/web/src/features/worksheet/`, Route `/documents/:id/worksheet` (lazy, eigener Chunk ~75 kB). **Auf dem iPad nicht getestet** (Pencil, Kamera, HEIC, Pinch/Zwei-Finger-Snap).

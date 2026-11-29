@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  useAdminAccounts,
   useAdminInvitations,
   useCreateAdminInvite,
   useRevokeAdminInvite,
@@ -16,16 +15,10 @@ import { formatDay, isValidEmail } from "@/features/account/logic";
 import { errorMessage } from "@/lib/api";
 import { copyText } from "./shared";
 
-const describeTarget = (i: AdminInvitation): string =>
-  i.kind === "account" ? "Neues eigenes Konto" : `Mitglied in „${i.accountName ?? "?"}“`;
-
 export function InvitationsTab() {
   const list = useAdminInvitations(true);
-  const accounts = useAdminAccounts(true);
   const create = useCreateAdminInvite();
   const revoke = useRevokeAdminInvite();
-  const [target, setTarget] = useState<"account" | "member">("account");
-  const [accountId, setAccountId] = useState("");
   const [email, setEmail] = useState("");
   const [sendMail, setSendMail] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,14 +32,9 @@ export function InvitationsTab() {
       setError("Bitte gib eine gültige E-Mail-Adresse ein.");
       return;
     }
-    if (target === "member" && !accountId) {
-      setError("Bitte wähle das Konto.");
-      return;
-    }
     create.mutate(
       {
         ...(email.trim() ? { email: email.trim(), sendMail } : {}),
-        ...(target === "member" ? { accountId } : {}),
       },
       {
         onSuccess: (inv) => {
@@ -66,46 +54,7 @@ export function InvitationsTab() {
         className="flex flex-col gap-3 rounded-md border border-border p-4"
         data-testid="admin-invite-form"
       >
-        <h2 className="text-h2">Einladungslink erzeugen</h2>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-small text-muted">Ziel</legend>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="invite-target"
-              data-testid="admin-invite-target-account"
-              checked={target === "account"}
-              onChange={() => setTarget("account")}
-            />
-            Neues eigenes Konto (Inhaber)
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="invite-target"
-              data-testid="admin-invite-target-member"
-              checked={target === "member"}
-              onChange={() => setTarget("member")}
-            />
-            Mitglied in bestehendem Konto
-          </label>
-          {target === "member" && (
-            <select
-              aria-label="Konto"
-              data-testid="admin-invite-account"
-              className="h-11 rounded-md border border-input bg-surface-2 px-3"
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-            >
-              <option value="">Konto wählen …</option>
-              {(accounts.data ?? []).map((a) => (
-                <option key={a.id} value={a.id} disabled={a.memberCount >= 4}>
-                  {a.name} ({a.memberCount}/4)
-                </option>
-              ))}
-            </select>
-          )}
-        </fieldset>
+        <h2 className="text-h2">Neuen Nutzer einladen</h2>
         <div className="flex flex-col gap-2">
           <Label htmlFor="admin-invite-email">E-Mail (optional)</Label>
           <Input
@@ -155,7 +104,7 @@ export function InvitationsTab() {
           data-testid="admin-invite-created"
           className="flex flex-col gap-2 rounded-md border border-accent bg-accent/10 p-4"
         >
-          <p className="font-medium">Link erzeugt ({describeTarget(created)})</p>
+          <p className="font-medium">Einladungslink erzeugt</p>
           <p data-testid="admin-invite-link" className="select-all break-all text-small">
             {created.link}
           </p>
@@ -195,8 +144,7 @@ export function InvitationsTab() {
                 <div className="min-w-0">
                   <p className="font-medium">{i.email ?? "Link ohne feste Adresse"}</p>
                   <p className="text-small text-muted">
-                    {describeTarget(i)} · von {i.invitedByEmail ?? "?"} · gültig bis{" "}
-                    {formatDay(i.expiresAt)}
+                    von {i.invitedByEmail ?? "?"} · gültig bis {formatDay(i.expiresAt)}
                   </p>
                 </div>
                 <Button

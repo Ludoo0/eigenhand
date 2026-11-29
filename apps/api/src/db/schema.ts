@@ -204,7 +204,8 @@ export const accountMembers = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.accountId, t.userId] }),
-    index("account_members_user_id_idx").on(t.userId),
+    // ADR-0022: ein Nutzer, ein Konto.
+    uniqueIndex("account_members_user_id_uq").on(t.userId),
   ],
 );
 
@@ -214,8 +215,8 @@ export const invitations = pgTable(
     id: uuid("id").primaryKey(),
     /** null bei Konto-Einladungen (kind = account): das Konto entsteht erst bei der Annahme. */
     accountId: uuid("account_id").references(() => tenantAccount.id, { onDelete: "cascade" }),
-    /** member: Owner lädt ins Konto ein; account: Instanz-Admin lädt für ein neues Konto ein. */
-    kind: text("kind").$type<"member" | "account">().notNull().default("member"),
+    /** Seit ADR-0022 immer account (Instanz-Admin lädt einen neuen Nutzer ein); member ist Altlast. */
+    kind: text("kind").$type<"member" | "account">().notNull().default("account"),
     invitedByUserId: text("invited_by_user_id"),
     email: text("email").notNull(), // citext in der Spec
     tokenHash: text("token_hash").notNull(),

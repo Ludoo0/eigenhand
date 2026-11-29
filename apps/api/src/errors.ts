@@ -18,7 +18,7 @@ export class ProblemError extends Error {
   }
 }
 
-export type QuotaResource = "profiles" | "documents" | "storageBytes" | "members";
+export type QuotaResource = "profiles" | "documents" | "storageBytes";
 
 /** 422 `quota.exceeded` mit Ressource, Stand und Limit (REQ-API-043). */
 export const quotaExceeded = (

@@ -85,12 +85,11 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
   const storage = createMemoryStorage();
   const tag = crypto.randomUUID().slice(0, 8);
   const O = `o-${tag}`;
-  const M = `m-${tag}`;
   const S = `s-${tag}`;
   const ADMIN = `admin-${tag}`;
   const NEW = `new-${tag}`;
   const J = `join-${tag}`;
-  const userIds = [O, M, S, ADMIN, NEW, J];
+  const userIds = [O, S, ADMIN, NEW, J];
   const email = (id: string) => `${id}@test.local`;
   let accO = "";
   let accS = "";
@@ -141,24 +140,10 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     accS = (await provisionAccount(db, { id: S, email: email(S), name: S })).accountId;
     accAdmin = (await provisionAccount(db, { id: ADMIN, email: email(ADMIN), name: ADMIN }))
       .accountId;
-    // M wird per Einladung Mitglied von O
-    const [inv] = await db
-      .insert(schema.invitations)
-      .values({
-        id: newId(),
-        accountId: accO,
-        email: email(M),
-        tokenHash: sha256Hex(`seed-${tag}`),
-        expiresAt: new Date(Date.now() + 86_400_000),
-      })
-      .returning();
-    if (!inv) throw new Error("invitation");
-    await applyInvitation(db, inv, { id: M, email: email(M), name: M });
     for (const [a, u] of [
       [accO, O],
       [accS, S],
       [accAdmin, ADMIN],
-      [accO, M],
     ] as const)
       await grantLegal(db, a, u);
   });
@@ -188,47 +173,54 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     await db.close();
   });
 
-  test("Autorisierungs-Matrix: member darf Owner-Aktionen nicht (AK-ACC-4)", async () => {
-    expect((await call(M, "GET", "/me")).status).toBe(200);
-    for (const [m, p, b] of [
-      ["POST", "/account/invitations", { email: "x@test.local" }],
-      ["POST", "/account/deletion", { confirmName: "x" }],
-      ["POST", "/account/data-export", {}],
-      [
-        "POST",
-        "/account/consents",
-        {
-          kind: "handwriting_storage",
-          version: "1",
-          granted: true,
-          profileId: crypto.randomUUID(),
-        },
-      ],
-      ["GET", "/account/invitations", undefined],
-      ["PATCH", `/account/members/${O}`, { role: "owner" }],
-      ["DELETE", `/account/members/${O}`, undefined],
-    ] as const) {
-      const r = await call(M, m, p, b, true);
-      expect(r.status, `${m} ${p}`).toBe(403);
-    }
-    expect((await call(M, "GET", "/account/members")).status).toBe(200);
-    expect((await call(M, "GET", "/profiles")).status).toBe(200);
-  });
-
-  test("fremdes Konto und Admin-Endpunkte", async () => {
-    const mem = (await (await call(S, "GET", "/account/members")).json()) as {
-      items: { userId: string }[];
-    };
-    expect(mem.items.map((i) => i.userId)).toEqual([S]);
-    expect((await call(O, "GET", "/admin/accounts")).status).toBe(403);
-    expect((await call(null, "GET", "/admin/accounts")).status).toBe(401);
-    expect((await call(O, "POST", `/admin/accounts/${accS}/disable`, {})).status).toBe(403);
+  test("Mandantentrennung (REQ-ACC-024) und Admin-Endpunkte: jeder sieht nur das eigene Konto", async () => {
+    const mk = await call(O, "POST", "/profiles", { displayName: "Nur-O" });
+    expect(mk.status).toBe(201);
+    const profile = ((await mk.json()) as { id: string }).id;
+    // S sieht das Profil von O weder in der Liste noch per ID; es gibt keinen Weg, es zu ändern oder zu löschen.
+    const list = (await (await call(S, "GET", "/profiles")).json()) as { items: { id: string }[] };
+    expect(list.items.map((i) => i.id)).not.toContain(profile);
+    expect((await call(S, "GET", `/profiles/${profile}`)).status).toBe(404);
+    expect((await call(S, "PATCH", `/profiles/${profile}`, { displayName: "x" })).status).toBe(404);
+    expect((await call(S, "DELETE", `/profiles/${profile}`)).status).toBe(404);
+    // /account und /me gehören zum jeweiligen Nutzer, ohne Mitglieder und Rollen (ADR-0022)
+    const accS_ = (await (await call(S, "GET", "/account")).json()) as Record<string, unknown>;
+    expect(accS_.id).toBe(accS);
+    for (const k of ["name", "ownerUserId", "members", "invitations"])
+      expect(accS_, k).not.toHaveProperty(k);
+    expect(accS_.quota).not.toHaveProperty("members");
+    const meS = (await (await call(S, "GET", "/me")).json()) as Record<string, unknown>;
+    expect(meS.accountId).toBe(accS);
+    expect(meS).not.toHaveProperty("role");
+    // Admin-Endpunkte nur für ADMIN_EMAILS
+    expect((await call(O, "GET", "/admin/users")).status).toBe(403);
+    expect((await call(null, "GET", "/admin/users")).status).toBe(401);
+    expect((await call(O, "POST", `/admin/users/${S}/disable`, {})).status).toBe(403);
+    expect(
+      (await call(O, "POST", `/admin/users/${S}/deletion`, { confirmEmail: email(S) }, true))
+        .status,
+    ).toBe(403);
+    // Entfernte Mitglieder-/Einladungs-Endpunkte
+    for (const [m, p] of [
+      ["GET", "/account/members"],
+      ["PATCH", `/account/members/${S}`],
+      ["DELETE", `/account/members/${S}`],
+      ["GET", "/account/invitations"],
+      ["POST", "/account/invitations"],
+      ["DELETE", `/account/invitations/${crypto.randomUUID()}`],
+    ] as const)
+      expect((await call(O, m, p, m === "GET" ? undefined : {}, true)).status, `${m} ${p}`).toBe(
+        404,
+      );
   });
 
   test("Reauth: ohne frische Anmeldung 403 auth.reauth_required", async () => {
-    const r = await call(O, "DELETE", `/account/members/${M}`);
+    const r = await call(O, "POST", "/account/data-export", {});
     expect(r.status).toBe(403);
     expect(await code(r)).toBe("auth.reauth_required");
+    const d = await call(O, "POST", "/account/deletion", { confirmEmail: email(O) });
+    expect(d.status).toBe(403);
+    expect(await code(d)).toBe("auth.reauth_required");
     const me = (await (await call(O, "GET", "/me", undefined, true)).json()) as {
       freshUntil: string | null;
     };
@@ -238,8 +230,8 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     ).toBeNull();
   });
 
-  test("Einladung: Token nur als SHA-256, Ablauf, Mitgliederlimit", async () => {
-    const r = await call(O, "POST", "/account/invitations", { email: email(NEW) });
+  test("Einladung (Admin): Token nur als SHA-256, Ablauf", async () => {
+    const r = await call(ADMIN, "POST", "/admin/invitations", { email: email(NEW) });
     expect(r.status).toBe(201);
     const token = /\/invitations\/([0-9a-f]+)/.exec(mails.at(-1)?.text ?? "")?.[1] ?? "";
     expect(token.length).toBeGreaterThanOrEqual(32);
@@ -250,6 +242,7 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     expect(row?.tokenHash).toBe(sha256Hex(token));
     expect(row?.tokenHash).not.toBe(token);
     expect(row?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(row).toMatchObject({ kind: "account", accountId: null });
     const days = ((row?.expiresAt.getTime() ?? 0) - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(6.9);
     expect(days).toBeLessThanOrEqual(7);
@@ -261,87 +254,82 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     const acc = await call(NEW, "POST", `/invitations/${token}/accept`);
     expect(acc.status).toBe(404);
     expect(await code(acc)).toBe("invitation.invalid");
-    // Limit: O hat 2 Mitglieder; mit 2 weiteren offenen Einladungen ist Schluss (max. 4)
-    expect((await call(O, "POST", "/account/invitations", { email: "a1@test.local" })).status).toBe(
-      201,
-    );
-    expect((await call(O, "POST", "/account/invitations", { email: "a2@test.local" })).status).toBe(
-      201,
-    );
-    const full = await call(O, "POST", "/account/invitations", { email: "a3@test.local" });
-    expect(full.status).toBe(422);
-    const body = (await full.json()) as {
-      code: string;
-      quota: { resource: string; limit: number };
-    };
-    expect(body.code).toBe("quota.exceeded");
-    expect(body.quota).toMatchObject({ resource: "members", limit: 4 });
-    await db.delete(schema.invitations).where(eq(schema.invitations.accountId, accO));
+    await db.delete(schema.invitations).where(eq(schema.invitations.email, email(NEW)));
   });
 
-  test("Einladung annehmen ist idempotent, wenn der Auto-Beitritt das Token schon verbraucht hat", async () => {
-    expect((await call(O, "POST", "/account/invitations", { email: email(J) })).status).toBe(201);
+  test("Einladung annehmen: eigenes Konto, idempotent, wenn der Auto-Beitritt das Token schon verbraucht hat", async () => {
+    expect((await call(ADMIN, "POST", "/admin/invitations", { email: email(J) })).status).toBe(201);
     const token = /\/invitations\/([0-9a-f]+)/.exec(mails.at(-1)?.text ?? "")?.[1] ?? "";
-    // Erster Login: Auto-Beitritt (wie im better-auth-Hook) verbraucht das Token
+    // Erster Login: Auto-Annahme (wie im better-auth-Hook) legt das eigene Konto an und verbraucht das Token
     const joined = await provisionAccount(db, { id: J, email: email(J), name: J });
-    expect(joined).toEqual({ accountId: accO, role: "member" });
+    expect(Object.keys(joined)).toEqual(["accountId"]);
+    expect(joined.accountId).not.toBe(accO);
+    const [m] = await db
+      .select()
+      .from(schema.accountMembers)
+      .where(eq(schema.accountMembers.userId, J));
+    expect(m).toMatchObject({ accountId: joined.accountId, role: "owner" });
     const [audited] = await db
       .select()
       .from(schema.auditLog)
       .where(
         and(eq(schema.auditLog.actorUserId, J), eq(schema.auditLog.action, "invitation.accepted")),
       );
-    expect(audited?.accountId).toBe(accO);
+    expect(audited?.accountId).toBe(joined.accountId);
     // Danach die Seite /invitations/<token>: Erfolg statt "abgelaufen"
     for (let i = 0; i < 2; i++) {
       const r = await call(J, "POST", `/invitations/${token}/accept`);
       expect(r.status).toBe(200);
-      expect(((await r.json()) as { accountId: string }).accountId).toBe(accO);
+      expect(await r.json()).toEqual({ ok: true });
     }
     // Fremde Person und unbekanntes Token bleiben Fehler
     expect((await call(S, "POST", `/invitations/${token}/accept`)).status).toBe(404);
     expect((await call(J, "POST", `/invitations/${"0".repeat(64)}/accept`)).status).toBe(404);
     await db.delete(schema.invitations).where(eq(schema.invitations.email, email(J)));
+    await db.delete(schema.tenantAccount).where(eq(schema.tenantAccount.id, joined.accountId));
   });
 
-  test("Inhaberschaft übertragen (frisch) und zurück", async () => {
-    const r = await call(O, "PATCH", `/account/members/${M}`, { role: "owner" }, true);
-    expect(r.status).toBe(200);
-    expect(((await (await call(M, "GET", "/me")).json()) as { role: string }).role).toBe("owner");
-    const back = await call(M, "PATCH", `/account/members/${O}`, { role: "owner" }, true);
-    expect(back.status).toBe(200);
-    expect(((await (await call(O, "GET", "/me")).json()) as { role: string }).role).toBe("owner");
-  });
-
-  test("Admin: Konto-Einladung, deaktivieren, aktivieren", async () => {
+  test("Admin: Einladung für neuen Nutzer, Annahme ohne Mitglieder-Zweig, Konto-Sperre wirkt", async () => {
     const r = await call(ADMIN, "POST", "/admin/invitations", { email: email(NEW) });
     expect(r.status).toBe(201);
-    expect(((await r.clone().json()) as { kind: string }).kind).toBe("account");
+    expect(await r.clone().json()).not.toHaveProperty("kind");
     const [inv] = await db
       .select()
       .from(schema.invitations)
       .where(eq(schema.invitations.email, email(NEW)));
     expect(inv?.accountId).toBeNull();
-    // Annahme legt ein neues Konto an
-    const created = await applyInvitation(db, inv as never, {
-      id: NEW,
-      email: email(NEW),
-      name: NEW,
-    });
-    expect(created).toMatchObject({ role: "owner" });
-
-    const list = (await (await call(ADMIN, "GET", "/admin/accounts")).json()) as {
-      items: { id: string }[];
+    // Selbst eine (Alt-)Einladung mit accountId und kind=member legt nur ein eigenes Konto an
+    const legacy = {
+      ...(inv as NonNullable<typeof inv>),
+      kind: "member" as const,
+      accountId: accO,
     };
-    expect(list.items.some((i) => i.id === accS)).toBe(true);
+    const created = await applyInvitation(db, legacy, { id: NEW, email: email(NEW), name: NEW });
+    expect(Object.keys(created)).toEqual(["accountId"]);
+    expect(created.accountId).not.toBe(accO);
+    const mems = await db
+      .select()
+      .from(schema.accountMembers)
+      .where(eq(schema.accountMembers.accountId, accO));
+    expect(mems.map((x) => x.userId)).toEqual([O]);
 
-    expect((await call(ADMIN, "POST", `/admin/accounts/${accS}/disable`, {})).status).toBe(204);
+    // Altbestand: gesperrtes Konto (tenant_accounts.disabled_at) wird weiter durchgesetzt
+    await db
+      .update(schema.tenantAccount)
+      .set({ disabledAt: new Date() })
+      .where(eq(schema.tenantAccount.id, accS));
     const blocked = await call(S, "GET", "/profiles");
     expect(blocked.status).toBe(403);
     expect(await code(blocked)).toBe("account.disabled");
-    expect((await call(ADMIN, "POST", `/admin/accounts/${accAdmin}/disable`, {})).status).toBe(403);
-    expect((await call(ADMIN, "POST", `/admin/accounts/${accS}/enable`, {})).status).toBe(204);
+    await db
+      .update(schema.tenantAccount)
+      .set({ disabledAt: null })
+      .where(eq(schema.tenantAccount.id, accS));
     expect((await call(S, "GET", "/profiles")).status).toBe(200);
+    // Nutzer sperren (ADR-0022: pro Nutzer) und entsperren
+    expect((await call(ADMIN, "POST", `/admin/users/${S}/disable`, {})).status).toBe(204);
+    expect((await call(ADMIN, "POST", `/admin/users/${ADMIN}/disable`, {})).status).toBe(403);
+    expect((await call(ADMIN, "POST", `/admin/users/${S}/enable`, {})).status).toBe(204);
   });
 
   test("consent.required ohne aktuelle Rechtstexte, danach frei", async () => {
@@ -363,44 +351,69 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     expect((await call(S, "GET", "/profiles")).status).toBe(200);
   });
 
-  test("Rechtstexte bestätigt jede Person selbst; Profil-Einwilligungen nur der Owner", async () => {
-    // Der Owner-Eintrag gilt nicht für das Mitglied: M muss selbst bestätigen.
+  test("Rechtstexte bestätigt jede Person selbst; Profil-Einwilligungen für Profile des eigenen Kontos", async () => {
     await db
       .delete(schema.consents)
-      .where(and(eq(schema.consents.accountId, accO), eq(schema.consents.grantedByUserId, M)));
-    const r = await call(M, "GET", "/profiles");
+      .where(and(eq(schema.consents.accountId, accS), eq(schema.consents.grantedByUserId, S)));
+    const r = await call(S, "GET", "/profiles");
     expect(r.status).toBe(422);
     expect(((await r.json()) as { requiredConsents: string[] }).requiredConsents.sort()).toEqual([
       "privacy",
       "terms",
     ]);
-    // Der Owner (bestehende Einträge) wird nicht erneut gefragt.
-    expect((await call(O, "GET", "/profiles")).status).toBe(200);
-    // Mitglied darf den Status lesen und terms/privacy für sich erteilen.
-    const cur = (await (await call(M, "GET", "/account/consents/current")).json()) as {
+    // Status lesen und terms/privacy für sich erteilen
+    const cur = (await (await call(S, "GET", "/account/consents/current")).json()) as {
       items: { kind: string; granted: boolean }[];
     };
     expect(cur.items.find((i) => i.kind === "terms")?.granted).toBe(false);
     for (const kind of ["terms", "privacy"])
       expect(
-        (await call(M, "POST", "/account/consents", { kind, version: "1", granted: true })).status,
+        (await call(S, "POST", "/account/consents", { kind, version: "1", granted: true })).status,
       ).toBe(201);
-    expect((await call(M, "GET", "/profiles")).status).toBe(200);
-    // Widerruf der Rechtstexte und Profil-Einwilligungen bleiben tabu.
+    expect((await call(S, "GET", "/profiles")).status).toBe(200);
+    // Widerruf der Rechtstexte nur durch Löschen des Kontos
     expect(
-      (await call(M, "POST", "/account/consents", { kind: "terms", version: "1", granted: false }))
+      (await call(S, "POST", "/account/consents", { kind: "terms", version: "1", granted: false }))
         .status,
     ).toBe(422);
+    // Profil-Einwilligung: jede Person für ihr eigenes Profil (früher nur Owner, ADR-0022)
+    const mk = await call(S, "POST", "/profiles", { displayName: "Eigenes" });
+    const own = ((await mk.json()) as { id: string }).id;
+    const grant = await call(S, "POST", "/account/consents", {
+      kind: "research_use",
+      version: "1",
+      granted: true,
+      profileId: own,
+    });
+    expect(grant.status).toBe(201);
+    // fremdes oder unbekanntes Profil: 404, ohne Profil: 400
+    const [foreign] = await db
+      .select({ id: schema.profiles.id })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.accountId, accO));
+    for (const profileId of [foreign?.id ?? crypto.randomUUID(), crypto.randomUUID()])
+      expect(
+        (
+          await call(S, "POST", "/account/consents", {
+            kind: "research_use",
+            version: "1",
+            granted: true,
+            profileId,
+          })
+        ).status,
+      ).toBe(404);
     expect(
       (
-        await call(M, "POST", "/account/consents", {
+        await call(S, "POST", "/account/consents", {
           kind: "research_use",
           version: "1",
           granted: true,
-          profileId: crypto.randomUUID(),
         })
       ).status,
-    ).toBe(403);
+    ).toBe(400);
+    // Aufräumen: das Profil zählt sonst im Profil-Kontingent-Test mit
+    await db.delete(schema.consents).where(eq(schema.consents.profileId, own));
+    expect((await call(S, "DELETE", `/profiles/${own}`)).status).toBe(204);
   });
 
   test("Sessions: auflisten, andere beenden, fremde nicht", async () => {
@@ -583,26 +596,21 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     expect(row?.snapshot?.source).toBe("Version eins");
   });
 
-  test("Kontolöschung: Bestätigung, Karenzzeit, Abbruch, Purge nach Ablauf", async () => {
-    const [acc] = await db
-      .select()
-      .from(schema.tenantAccount)
-      .where(eq(schema.tenantAccount.id, accS));
-    expect(
-      (await call(S, "POST", "/account/deletion", { confirmName: "falsch" }, true)).status,
-    ).toBe(400);
-    expect(
-      (await call(S, "POST", "/account/deletion", { confirmName: acc?.name ?? "" })).status,
-    ).toBe(403);
-    const r = await call(S, "POST", "/account/deletion", { confirmName: acc?.name ?? "" }, true);
+  test("Kontolöschung: Bestätigung mit eigener E-Mail, Karenzzeit, Abbruch, Purge nach Ablauf", async () => {
+    const del = (body: unknown, fresh = true) => call(S, "POST", "/account/deletion", body, fresh);
+    // Falsche oder fremde E-Mail, ungültiges Format, alter Vertrag (confirmName)
+    expect((await del({ confirmEmail: "falsch@test.local" })).status).toBe(400);
+    expect((await del({ confirmEmail: email(O) })).status).toBe(400);
+    expect((await del({ confirmEmail: "keine-mail" })).status).toBe(400);
+    expect((await del({ confirmName: "Konto" })).status).toBe(400);
+    // Ohne frische Anmeldung
+    expect((await del({ confirmEmail: email(S) }, false)).status).toBe(403);
+    // Richtig, ohne Groß/Klein
+    const r = await del({ confirmEmail: email(S).toUpperCase() });
     expect(r.status).toBe(202);
     const d = (await r.json()) as { requestedAt: string; effectiveAt: string };
     expect((Date.parse(d.effectiveAt) - Date.parse(d.requestedAt)) / 86_400_000).toBe(7);
-    expect(
-      await code(
-        await call(S, "POST", "/account/deletion", { confirmName: acc?.name ?? "" }, true),
-      ),
-    ).toBe("account.deletion_pending");
+    expect(await code(await del({ confirmEmail: email(S) }))).toBe("account.deletion_pending");
     expect(
       ((await (await call(S, "GET", "/account/deletion")).json()) as { deletion: unknown })
         .deletion,
@@ -614,7 +622,7 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
         .deletion,
     ).toBeNull();
     // Nach Ablauf wird gelöscht; vor Ablauf nicht
-    await call(S, "POST", "/account/deletion", { confirmName: acc?.name ?? "" }, true);
+    await del({ confirmEmail: email(S) });
     expect(await handlePurgeExpiredAccounts({ db, storage, dataCrypto: testCrypto(db) })).toBe(0);
     await db
       .update(schema.tenantAccount)

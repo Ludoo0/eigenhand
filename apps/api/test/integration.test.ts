@@ -88,8 +88,9 @@ for (const mode of ["memory", "minio"] as const)
       });
 
       test("Profil, Probe, Bibliothek, Dokument, Export und Mandantentrennung", async () => {
-        const me = (await (await call(A, "GET", "/me")).json()) as { role: string };
-        expect(me.role).toBe("owner");
+        const me = (await (await call(A, "GET", "/me")).json()) as Record<string, unknown>;
+        expect(me.accountId).toBeTruthy();
+        expect(me).not.toHaveProperty("role");
 
         const pRes = await call(A, "POST", "/profiles", { displayName: "Test" });
         expect(pRes.status).toBe(201);

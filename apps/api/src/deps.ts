@@ -53,7 +53,6 @@ export interface AuthCtx {
   email: string;
   name: string;
   accountId: string;
-  role: "owner" | "member";
   sessionId?: string;
   authenticatedAt?: Date;
   viaLoginCode?: boolean;

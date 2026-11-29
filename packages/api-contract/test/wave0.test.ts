@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   ACCOUNT_LIMITS,
+  AcceptInvitationResponse,
+  AdminUser,
   CreateProfileBody,
   CurrentConsents,
   DataExportAccepted,
+  DeletionBody,
   Export,
   endpoints,
-  Invitation,
+  InvitationInfo,
   Me,
-  PatchMemberBody,
   PatchProfileBody,
   ProblemCode,
   ProblemDetails,
@@ -77,8 +79,21 @@ describe("Export mit Warnungen", () => {
   });
 });
 
-describe("Konto, Mitglieder, Sessions", () => {
+describe("Konto (ein Nutzer, ein Konto), Sessions", () => {
   test("Me hat Defaults für isAdmin und freshUntil", () => {
+    const me = Me.parse({
+      userId: "u1",
+      email: "a@b.de",
+      displayName: "A",
+      locale: "de",
+      theme: "system",
+      accountId: uuid,
+      consents: [],
+    });
+    expect(me.isAdmin).toBe(false);
+    expect(me.freshUntil).toBeNull();
+  });
+  test("Me hat keine Rolle mehr", () => {
     const me = Me.parse({
       userId: "u1",
       email: "a@b.de",
@@ -89,22 +104,33 @@ describe("Konto, Mitglieder, Sessions", () => {
       role: "owner",
       consents: [],
     });
-    expect(me.isAdmin).toBe(false);
-    expect(me.freshUntil).toBeNull();
+    expect("role" in me).toBe(false);
   });
-  test("Rolle ändern: nur owner|member", () => {
-    expect(PatchMemberBody.safeParse({ role: "owner" }).success).toBe(true);
-    expect(PatchMemberBody.safeParse({ role: "admin" }).success).toBe(false);
+  test("Löschung wird mit der E-Mail bestätigt", () => {
+    expect(DeletionBody.safeParse({ confirmEmail: "a@b.de" }).success).toBe(true);
+    expect(DeletionBody.safeParse({ confirmEmail: "kein-mail" }).success).toBe(false);
+    expect(DeletionBody.safeParse({ confirmName: "Name" }).success).toBe(false);
   });
-  test("Einladung: kind-Default member", () => {
-    const inv = Invitation.parse({
-      id: uuid,
+  test("Einladung: Info ohne kind/accountName, Annahme nur ok", () => {
+    const info = InvitationInfo.parse({ email: null, expiresAt: now, kind: "member" });
+    expect("kind" in info).toBe(false);
+    expect(AcceptInvitationResponse.parse({ ok: true })).toEqual({ ok: true });
+    expect(AcceptInvitationResponse.safeParse({ accountId: uuid }).success).toBe(false);
+  });
+  test("AdminUser mit Nutzungszahlen und Löschstatus", () => {
+    const u = AdminUser.parse({
+      id: "u1",
       email: "a@b.de",
-      role: "member",
-      expiresAt: now,
-      acceptedAt: null,
+      displayName: "A",
+      passkeyCount: 1,
+      activeSessions: 0,
+      lastLoginAt: null,
+      disabledAt: null,
+      deletionRequestedAt: null,
+      createdAt: now,
     });
-    expect(inv.kind).toBe("member");
+    expect(u.profileCount).toBe(0);
+    expect(u.storageBytes).toBe(0);
   });
   test("SessionList und CurrentConsents", () => {
     expect(
@@ -187,17 +213,26 @@ describe("Endpunkt-Tabelle Wave 0", () => {
     for (const [m, p] of [
       ["GET", "/api/v1/me/sessions"],
       ["DELETE", "/api/v1/me/sessions/:id"],
-      ["GET", "/api/v1/account/members"],
-      ["PATCH", "/api/v1/account/members/:userId"],
-      ["GET", "/api/v1/account/invitations"],
       ["GET", "/api/v1/account/consents/current"],
       ["GET", "/api/v1/account/data-export"],
       ["GET", "/api/v1/account/data-export/file"],
       ["GET", "/api/v1/account/deletion"],
       ["POST", "/api/v1/admin/invitations"],
+      ["POST", "/api/v1/admin/users/:id/deletion"],
+      ["DELETE", "/api/v1/admin/users/:id/deletion"],
+      ["POST", "/api/v1/admin/users/:id/disable"],
+      ["POST", "/api/v1/admin/users/:id/enable"],
     ] as const) {
       expect(has(m, p)).toBe(true);
     }
+  });
+  test("Mitglieder-, Konten- und Owner-Endpunkte sind entfernt", () => {
+    expect(endpoints.some((e) => e.path.includes("/account/members"))).toBe(false);
+    expect(endpoints.some((e) => e.path.includes("/account/invitations"))).toBe(false);
+    expect(endpoints.some((e) => e.path.includes("/admin/accounts"))).toBe(false);
+    expect(
+      endpoints.some((e) => (e.auth as string) === "owner" || (e.auth as string) === "member"),
+    ).toBe(false);
   });
   test("Reauth-Liste verweist nur auf existierende Endpunkte", () => {
     for (const r of REAUTH_REQUIRED_ENDPOINTS) {

@@ -191,7 +191,6 @@ async function mockApi(page: Page, opts: MockOptions = {}) {
           locale: "de",
           theme: "light",
           accountId: ID.account,
-          role: "owner",
           consents: [],
           isAdmin: false,
           freshUntil: null,

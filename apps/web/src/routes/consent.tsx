@@ -11,7 +11,7 @@ import { useMe } from "@/lib/hooks";
 /** Ziel bei `consent.required`: erforderliche Einwilligungen (Nutzungsregeln, Datenschutz) erteilen. */
 export function ConsentPage() {
   const me = useMe();
-  // Rechtstexte bestätigt jede Person selbst (Inhaber wie Mitglied).
+  // Rechtstexte bestätigt jede Person selbst.
   const consents = useCurrentConsents(Boolean(me.data));
   const set = useSetConsent();
   const navigate = useNavigate();

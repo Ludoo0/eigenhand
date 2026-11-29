@@ -20,7 +20,6 @@ async function loadCtx(c: Context<AppEnv>): Promise<void> {
   const [m] = await deps.db
     .select({
       accountId: accountMembers.accountId,
-      role: accountMembers.role,
       disabledAt: tenantAccount.disabledAt,
     })
     .from(accountMembers)
@@ -30,11 +29,11 @@ async function loadCtx(c: Context<AppEnv>): Promise<void> {
   if (!m) throw forbidden("Kein Konto vorhanden.");
   if (m.disabledAt)
     throw new ProblemError(403, ProblemCode.accountDisabled, "Dieses Konto ist deaktiviert.");
-  c.set("ctx", { ...user, accountId: m.accountId, role: m.role });
+  c.set("ctx", { ...user, accountId: m.accountId });
 }
 
 /**
- * Setzt `c.var.ctx` (Nutzer + Konto + Rolle) oder antwortet 401/403. Verlangt die aktuellen
+ * Setzt `c.var.ctx` (Nutzer + eigenes Konto, ADR-0022) oder antwortet 401/403. Verlangt die aktuellen
  * Versionen von Nutzungsbedingungen und Datenschutz (REQ-ACC-030): sonst 422 `consent.required`.
  */
 export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -63,11 +62,6 @@ export const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!user) throw unauthenticated();
   await touchActivity(c.get("deps").db, user.userId);
   c.set("user", user);
-  await next();
-};
-
-export const requireOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.get("ctx").role !== "owner") throw forbidden("Nur der Kontoinhaber darf das.");
   await next();
 };
 

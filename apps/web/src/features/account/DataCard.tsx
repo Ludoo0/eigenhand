@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/features/account/ConfirmDialog";
 import {
-  useAccount,
   useCancelDeletion,
   useDataExport,
   useDeletion,
@@ -17,24 +16,26 @@ import {
 } from "@/features/account/hooks";
 import {
   daysLeft,
+  deletionEmailMatches,
   EXPORT_STATUS_LABEL,
   exportIsBusy,
   formatDateTime,
   formatDay,
 } from "@/features/account/logic";
 import { errorMessage } from "@/lib/api";
+import { useMe } from "@/lib/hooks";
 import { ReauthCancelledError } from "@/lib/reauth";
 
 const onError = (e: unknown) => {
   if (!(e instanceof ReauthCancelledError)) toast.error(errorMessage(e));
 };
 
-/** Datenexport (Art. 15/20) und Kontolöschung mit Karenzzeit. Nur für den Inhaber. */
+/** Datenexport (Art. 15/20) und Kontolöschung mit Karenzzeit; jede Person für sich (ADR-0022). */
 export function DataCard() {
   const exp = useDataExport();
   const start = useStartDataExport();
   const deletion = useDeletion(true);
-  const account = useAccount();
+  const me = useMe();
   const request = useRequestDeletion();
   const cancel = useCancelDeletion();
   const [dialog, setDialog] = useState(false);
@@ -42,8 +43,8 @@ export function DataCard() {
 
   const e = exp.data;
   const busy = exportIsBusy(e?.status) || start.isPending;
-  const accountName = account.data?.name ?? "";
-  const nameMatches = accountName !== "" && typed.trim() === accountName;
+  const email = me.data?.email ?? "";
+  const emailMatches = deletionEmailMatches(typed, email);
   const d = deletion.data;
 
   return (
@@ -150,10 +151,10 @@ export function DataCard() {
         open={dialog}
         onOpenChange={setDialog}
         title="Konto wirklich löschen?"
-        description="Nach 7 Tagen sind alle Daten weg. Zur Sicherheit tippe den Namen deines Kontos ein."
+        description="Nach 7 Tagen sind alle Daten weg. Gib zur Bestätigung deine E-Mail-Adresse ein."
         confirmLabel="Löschung beantragen"
         destructive
-        busy={request.isPending || !nameMatches}
+        busy={request.isPending || !emailMatches}
         testId="deletion-dialog"
         onConfirm={() =>
           request.mutate(typed.trim(), {
@@ -166,10 +167,12 @@ export function DataCard() {
         }
       >
         <div className="flex flex-col gap-2">
-          <Label htmlFor="delete-confirm">Kontoname: {accountName}</Label>
+          <Label htmlFor="delete-confirm">Deine E-Mail-Adresse: {email}</Label>
           <Input
             id="delete-confirm"
-            data-testid="deletion-confirm-name"
+            data-testid="deletion-confirm-email"
+            type="email"
+            inputMode="email"
             autoComplete="off"
             value={typed}
             onChange={(ev) => setTyped(ev.target.value)}

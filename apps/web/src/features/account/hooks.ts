@@ -1,7 +1,6 @@
 import {
   AcceptInvitationResponse,
   Account,
-  AdminAccountList,
   AdminInvitation,
   AdminInvitationList,
   AdminUserList,
@@ -12,14 +11,9 @@ import {
   DataExportAccepted,
   type Deletion,
   DeletionStatus,
-  Invitation,
   InvitationInfo,
-  InvitationList,
   LoginCodeIssued,
-  Member,
-  MemberList,
   paths,
-  type Role,
   SessionList,
 } from "@gng/api-contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,13 +23,10 @@ import { withReauth } from "@/lib/reauth";
 
 export const ak = {
   account: ["account"] as const,
-  members: ["account", "members"] as const,
-  invitations: ["account", "invitations"] as const,
   sessions: ["sessions"] as const,
   consents: ["consents", "current"] as const,
   dataExport: ["account", "data-export"] as const,
   deletion: ["account", "deletion"] as const,
-  adminAccounts: ["admin", "accounts"] as const,
 };
 
 export const useAccount = (enabled = true) =>
@@ -44,66 +35,6 @@ export const useAccount = (enabled = true) =>
     enabled,
     queryFn: () => api(paths.account.root, { schema: Account }),
   });
-
-export const useMembers = () =>
-  useQuery({
-    queryKey: ak.members,
-    queryFn: async () => (await api(paths.account.members, { schema: MemberList })).items,
-  });
-
-/** Nur für owner aufrufen (403 für Mitglieder). */
-export const useInvitations = (enabled: boolean) =>
-  useQuery({
-    queryKey: ak.invitations,
-    enabled,
-    queryFn: async () => (await api(paths.account.invitations, { schema: InvitationList })).items,
-  });
-
-export function useInviteMember() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (email: string) =>
-      api(paths.account.invitations, { method: "POST", body: { email }, schema: Invitation }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.invitations }),
-  });
-}
-
-export function useRevokeInvitation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api(paths.account.invitationById(id), { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.invitations }),
-  });
-}
-
-export function useRemoveMember() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (userId: string) =>
-      withReauth(() => api(paths.account.memberById(userId), { method: "DELETE" })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.account }),
-  });
-}
-
-export function useChangeMemberRole() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: { userId: string; role: Role }) =>
-      withReauth(() =>
-        api(paths.account.memberById(v.userId), {
-          method: "PATCH",
-          body: { role: v.role },
-          schema: Member,
-        }),
-      ),
-    onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ak.account }),
-        qc.invalidateQueries({ queryKey: qk.me }),
-      ]);
-    },
-  });
-}
 
 export function useAcceptInvitation() {
   const qc = useQueryClient();
@@ -139,7 +70,7 @@ export function useEndOtherSessions() {
   });
 }
 
-/** Nur für den Inhaber (403 für Mitglieder): mit `enabled = false` entsteht kein Request. */
+/** Mit `enabled = false` entsteht kein Request. */
 export const useCurrentConsents = (enabled = true) =>
   useQuery({
     queryKey: ak.consents,
@@ -204,8 +135,8 @@ export const useDeletion = (enabled: boolean) =>
 export function useRequestDeletion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (confirmName: string) =>
-      withReauth(() => api(paths.account.deletion, { method: "POST", body: { confirmName } })),
+    mutationFn: (confirmEmail: string) =>
+      withReauth(() => api(paths.account.deletion, { method: "POST", body: { confirmEmail } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ak.deletion }),
   });
 }
@@ -215,25 +146,6 @@ export function useCancelDeletion() {
   return useMutation({
     mutationFn: () => api(paths.account.deletion, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ak.deletion }),
-  });
-}
-
-export const useAdminAccounts = (enabled: boolean) =>
-  useQuery({
-    queryKey: ak.adminAccounts,
-    enabled,
-    queryFn: async () => (await api(paths.admin.accounts, { schema: AdminAccountList })).items,
-  });
-
-export function useToggleAccount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (v: { id: string; disable: boolean }) =>
-      api(v.disable ? paths.admin.accountDisable(v.id) : paths.admin.accountEnable(v.id), {
-        method: "POST",
-        body: {},
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
   });
 }
 
@@ -315,35 +227,26 @@ export function useIssueLoginCode() {
   });
 }
 
+/** Löschung eines Nutzers mit Karenzzeit; bestätigt mit der E-Mail des Nutzers (ADR-0022). */
 export function useAdminRequestDeletion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; confirmName: string }) =>
+    mutationFn: (v: { id: string; confirmEmail: string }) =>
       withReauth(() =>
-        api(paths.admin.accountDeletion(v.id), {
+        api(paths.admin.userDeletion(v.id), {
           method: "POST",
-          body: { confirmName: v.confirmName },
+          body: { confirmEmail: v.confirmEmail },
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.users }),
   });
 }
 
 export function useAdminCancelDeletion() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api(paths.admin.accountDeletion(id), { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.adminAccounts }),
-  });
-}
-
-/** Einmal-Link für das eigene Konto (Owner), ohne feste Adresse. */
-export function useCreateOwnerLink() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      api(paths.account.invitations, { method: "POST", body: {}, schema: Invitation }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ak.invitations }),
+    mutationFn: (id: string) => api(paths.admin.userDeletion(id), { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.users }),
   });
 }
 

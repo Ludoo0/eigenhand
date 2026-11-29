@@ -61,6 +61,8 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0019](architecture/decisions/ADR-0019-veroeffentlichung-repo.md) | Veröffentlichung des Repos (Goodnotes-AGB, Marke) | Beschlossen |
 | [0020](architecture/decisions/ADR-0020-produktion-docker-dokploy.md) | Produktionsbetrieb per Docker Compose und Dokploy | Beschlossen |
 | [0021](architecture/decisions/ADR-0021-code-login-passkey-wiederherstellung.md) | Einmal-Code-Login darf einen Passkey anlegen | Beschlossen |
+| [0022](architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) | Ein Nutzer, ein Konto (keine Mitglieder, keine Rollen) | Beschlossen |
+| [0023](architecture/decisions/ADR-0023-rustfs-statt-minio.md) | RustFS statt MinIO als Objektspeicher | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

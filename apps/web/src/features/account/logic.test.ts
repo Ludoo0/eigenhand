@@ -1,62 +1,31 @@
 import { describe, expect, test } from "bun:test";
 import type { ConsentVersion } from "@gng/api-contract";
 import {
-  adminAccountStatus,
+  adminUserStatus,
   consentGranted,
   daysLeft,
+  deletionEmailMatches,
   exportIsBusy,
   formatBytes,
   inviteTokenFromPath,
   isValidEmail,
   matchesSearch,
-  memberNoticeText,
   missingRequiredConsents,
   normalizeCodeInput,
-  settingsVisibility,
 } from "./logic";
 import { quotaRows } from "./quota";
 
-describe("settingsVisibility", () => {
-  test("Mitglied sieht keine Einladungen, Export/Löschung oder Verwaltung, aber die eigenen Rechtstexte", () => {
-    expect(settingsVisibility({ role: "member", isAdmin: false })).toEqual({
-      members: true,
-      invitations: false,
-      dataAndDeletion: false,
-      consents: true,
-      profileConsents: false,
-      admin: false,
-    });
-  });
-  test("Inhaber sieht Einladungen, Export und Löschung", () => {
-    const v = settingsVisibility({ role: "owner", isAdmin: false });
-    expect(v.invitations && v.dataAndDeletion && v.consents).toBe(true);
-    expect(v.admin).toBe(false);
-  });
-  test("Verwaltung nur für Admins, unabhängig von der Rolle", () => {
-    expect(settingsVisibility({ role: "member", isAdmin: true }).admin).toBe(true);
-    expect(settingsVisibility({ role: "owner", isAdmin: true }).admin).toBe(true);
-  });
-});
-
 describe("Admin-Hilfen", () => {
   test("Status, Suche, Bytes, Code-Eingabe", () => {
-    expect(adminAccountStatus({ disabledAt: null, deletionRequestedAt: null })).toBe("active");
-    expect(adminAccountStatus({ disabledAt: "x", deletionRequestedAt: null })).toBe("disabled");
-    expect(adminAccountStatus({ disabledAt: "x", deletionRequestedAt: "y" })).toBe("deletion");
-    expect(matchesSearch("anna fam", "Konto von Anna", "familie@x.de")).toBe(true);
-    expect(matchesSearch("bert", "Konto von Anna")).toBe(false);
+    expect(adminUserStatus({ disabledAt: null, deletionRequestedAt: null })).toBe("active");
+    expect(adminUserStatus({ disabledAt: "x", deletionRequestedAt: null })).toBe("disabled");
+    expect(adminUserStatus({ disabledAt: "x", deletionRequestedAt: "y" })).toBe("deletion");
+    expect(matchesSearch("anna fam", "Anna Beispiel", "familie@x.de")).toBe(true);
+    expect(matchesSearch("bert", "Anna Beispiel")).toBe(false);
     expect(matchesSearch("", "x")).toBe(true);
     expect(formatBytes(512)).toBe("1 KB");
     expect(formatBytes(5 * 1024 ** 2)).toBe("5 MB");
     expect(normalizeCodeInput(" abcd-ef2g ")).toBe("ABCDEF2G");
-  });
-});
-
-describe("memberNoticeText", () => {
-  test("nennt die Inhaberschaft neutral, mit und ohne Namen", () => {
-    expect(memberNoticeText("Anna")).toContain("Konto von Anna");
-    expect(memberNoticeText(null)).toStartWith("Du bist Mitglied im Konto.");
-    expect(memberNoticeText("Anna")).toContain("Inhaberin bzw. der Inhaber");
   });
 });
 
@@ -131,7 +100,7 @@ describe("Hilfsfunktionen", () => {
 
 describe("quotaRows", () => {
   const u = (used: number, limit: number) => ({ used, limit });
-  test("Prozent, Speicher-Format, Mitglieder optional", () => {
+  test("Prozent, Speicher-Format, nur drei Zeilen", () => {
     const base = {
       profiles: u(5, 10),
       documents: u(0, 2000),
@@ -141,6 +110,21 @@ describe("quotaRows", () => {
     expect(rows.map((r) => r.key)).toEqual(["profiles", "documents", "storageBytes"]);
     expect(rows[0]?.percent).toBe(50);
     expect(rows[2]?.text).toBe("1,0 GB von 2,0 GB");
-    expect(quotaRows({ ...base, members: u(4, 4) }).at(-1)?.percent).toBe(100);
+  });
+});
+
+describe("deletionEmailMatches", () => {
+  test("vergleicht die eigene E-Mail ohne Groß/Klein und Randleerzeichen", () => {
+    expect(deletionEmailMatches(" Anna@Example.de ", "anna@example.de")).toBe(true);
+    expect(deletionEmailMatches("anna@example.de", "anna@example.de")).toBe(true);
+  });
+  test("andere Adresse oder Kontoname passt nicht", () => {
+    expect(deletionEmailMatches("bert@example.de", "anna@example.de")).toBe(false);
+    expect(deletionEmailMatches("Anna", "anna@example.de")).toBe(false);
+  });
+  test("ohne bekannte Adresse (noch nicht geladen) passt nichts, auch nicht leer", () => {
+    expect(deletionEmailMatches("", "")).toBe(false);
+    expect(deletionEmailMatches("", null)).toBe(false);
+    expect(deletionEmailMatches("x@y.de", undefined)).toBe(false);
   });
 });
