@@ -1,0 +1,90 @@
+# Dependabot: wöchentliche Updates, gruppiert, damit wenige PRs entstehen.
+# Jede Aktualisierung läuft durch die CI (check + e2e). Gemergt wird nie automatisch.
+version: 2
+
+updates:
+  # npm-Pakete aller Workspaces (eine bun.lock im Root)
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Arbeitsblatt-Pipeline: exakt gepinnt (ADR-0018), Updates brauchen Regressionstests. Eigener PR.
+      worksheet-pipeline:
+        patterns:
+          - "pdfjs-dist"
+          - "@techstark/opencv-js"
+          - "@napi-rs/canvas"
+          - "sharp"
+      # Export- und Format-relevante Pakete: eigener PR, Ausgabe kann sich ändern (Golden Hashes)
+      export:
+        patterns:
+          - "pdf-lib"
+          - "mathjax-full"
+          - "fflate"
+      dev-dependencies:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      production-dependencies:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+
+  # Basis-Images der Dockerfiles (per Digest gepinnt)
+  - package-ecosystem: "docker"
+    directory: "/infra"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # Postgres-Major-Upgrade braucht Dump/Restore und muss zum Backup-Image passen: nur von Hand
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      # Bun-Version ist auch in der CI (setup-bun) gepinnt: Major nur von Hand
+      - dependency-name: "oven/bun"
+        update-types: ["version-update:semver-major"]
+
+  # Images in den Compose-Dateien (Produktion im Root, Entwicklung in infra/)
+  - package-ecosystem: "docker-compose"
+    directories: ["/", "/infra"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      compose-images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      # Eingefrorenes Legacy-Abbild, es gibt keine Updates (ADR-0020)
+      - dependency-name: "bitnamilegacy/minio"
+
+  # GitHub Actions in den Workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Berlin"
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
