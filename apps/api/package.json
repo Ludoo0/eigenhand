@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@better-auth/passkey": "^1.7.28",
+    "@better-auth/passkey": "^1.7.29",
     "@gng/api-contract": "workspace:*",
     "@gng/goodnotes": "workspace:*",
     "@gng/handwriting-engine": "workspace:*",
@@ -13,12 +13,12 @@
     "@gng/paper": "workspace:*",
     "@gng/pdf-export": "workspace:*",
     "@hono/zod-validator": "^0.9.1",
-    "better-auth": "^1.7.28",
+    "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
-    "nodemailer": "^10.6.1",
-    "pg-boss": "^12.40.0",
-    "postgres": "^4.1.1",
+    "nodemailer": "^10.6.3",
+    "pg-boss": "^12.41.0",
+    "postgres": "^4.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
