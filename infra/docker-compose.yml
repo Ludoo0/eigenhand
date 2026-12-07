@@ -72,7 +72,7 @@ services:
 
   # Mailpit als Dev-Mailer (Magic Link): Web-UI auf :8025, SMTP auf :1025
   mailpit:
-    image: axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e # Stand 2026-11-17
+    image: axllent/mailpit:latest@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d # Stand 2026-11-17
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
