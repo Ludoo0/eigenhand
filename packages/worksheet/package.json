@@ -13,6 +13,6 @@
     "@techstark/opencv-js": "5.0.0-release.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   }
 }
