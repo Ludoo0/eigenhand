@@ -36,6 +36,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
   - **Vor jedem Commit, Push, PR, Merge, Rebase oder Tag fragen**, auch wenn es früher schon erlaubt wurde.
 - **Doku pflegen:** Erkenntnisse und Entscheidungen gehören in `docs/`, nicht nur in den Chat.
   - Nach jedem nennenswerten Schritt `docs/STATUS.md` aktualisieren (Aktuell, Nächste Schritte, Verlauf).
+  - Das Repo ist öffentlich: keine echten Hostnamen, IPs, lokalen Pfade, Backup-Kennungen oder Angaben zu echten Konten und zur laufenden Instanz, sondern Platzhalter (`<LAN-IP>`, `<lokale-domain>`).
   - Neue Entscheidung → neuer ADR (Vorlage `docs/architecture/decisions/ADR-0000-vorlage.md`). Alte ADRs nicht umschreiben, sondern als ersetzt markieren.
   - Spec-Änderungen: `Stand` aktualisieren. Anforderungs-IDs (`REQ-<PRÄFIX>-<NNN>`) nie neu vergeben, Gestrichenes ~~durchstreichen~~.
   - Recherche-Aussagen mit Belegstatus **[V]/[T]/[U]** und Quellen.
