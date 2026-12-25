@@ -72,7 +72,7 @@ services:
 
   # Mailpit als Dev-Mailer (Magic Link): Web-UI auf :8025, SMTP auf :1025
   mailpit:
-    image: axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e # Stand 2026-11-17
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 # Stand 2026-11-17
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
@@ -225,7 +225,7 @@ services:
 
   caddy:
     profiles: [app]
-    image: caddy:2@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b # 2.11.9
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 # 2.11.9
     environment:
       GNG_HOSTS: ${GNG_HOSTS:-localhost}
       GNG_HSTS: ${GNG_HSTS:-max-age=60}
