@@ -49,7 +49,16 @@ claude mcp add --transport http --scope user eigenhand https://<deine-domain>/mc
 claude mcp login eigenhand
 ```
 
-Der Browser öffnet sich, du meldest dich wie gewohnt an und wählst „Nur lesen“ oder „Lesen und schreiben“. Andere Assistenten brauchen nur die Adresse `https://<deine-domain>/mcp` (Streamable HTTP, OAuth). Löschen und Exportieren bleibt in der App. Unter **Einstellungen → KI-Assistenten (MCP)** trennst du die Verbindung wieder.
+Der Browser öffnet sich, du meldest dich wie gewohnt an und wählst „Nur lesen“ oder „Lesen und schreiben“. Andere Assistenten brauchen nur die Adresse `https://<deine-domain>/mcp` (Streamable HTTP, OAuth).
+
+Danach reicht zum Beispiel: „Leg mir in Eigenhand einen Lernzettel zur Bruchrechnung an, kariert, mit drei Beispielen.“ Claude kann:
+- deine Profile und Dokumente auflisten und Texte lesen,
+- neue Dokumente anlegen, auch mit Formeln und schriftlichem Rechnen,
+- Titel und Text bestehender Dokumente ändern (nicht auf Arbeitsblättern).
+
+Du bekommst einen Link, prüfst das Ergebnis in deiner Handschrift und exportierst selbst. Löschen und Exportieren bleibt in der App.
+
+**Datenschutz:** Der Anbieter des Assistenten erhält die Titel und Texte deiner Dokumente und die Namen deiner Profile, aber keine Handschriftproben. Unter **Einstellungen → KI-Assistenten (MCP)** trennst du die Verbindung wieder.
 
 ## Selbst betreiben
 Eigenhand läuft als Docker-Stack auf einem eigenen Server:

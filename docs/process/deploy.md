@@ -89,6 +89,19 @@ Hinweis: `migrate` nutzt das Image von `api`, `worksheet-worker` das von `worker
 - **Rollback (GHCR):** `EIGENHAND_IMAGE_TAG` auf den vorherigen Tag (`sha-…` oder Version) setzen, `dc up -d`. Migrationen sind additiv; ein Rollback über eine Migration hinweg im Zweifel mit Backup-Restore (nächster Abschnitt) absichern.
 - **Rollback (Build):** `git checkout <alter-commit>` und `dc up -d --build`.
 
+## MCP-Server (ADR-0026)
+Läuft ohne eigene Einstellung unter `https://<domain>/mcp`. Beim ersten Update auf eine Version mit MCP-Server:
+
+1. **Alle Images aktualisieren, auch das Gateway.** Seine Konfiguration ist eingebacken und leitet `/mcp` und `/.well-known/oauth-*` an die API weiter. Migration `0010` ist additiv.
+2. **Personen informieren:** Die Datenschutzinfo hat Version 2, alle bestätigen sie beim nächsten Aufruf einmal neu.
+3. **Von außen prüfen:**
+   ```
+   curl -i -X POST https://<domain>/mcp                                  # 401 mit WWW-Authenticate: Bearer resource_metadata=…
+   curl https://<domain>/.well-known/oauth-authorization-server          # JSON, issuer = https://<domain>/
+   ```
+   Kommt stattdessen HTML, ist das Gateway noch alt. Ein vorgeschalteter Reverse Proxy muss `/mcp` und `/.well-known/oauth-*` ebenfalls durchreichen.
+4. **Assistenten verbinden:** siehe [README](../../README.md#ki-assistenten-verbinden-mcp).
+
 ## Backup und Restore
 Der Dienst `backup` sichert täglich um `BACKUP_TIME` (Zeitzone `TZ`) und beim ersten Start sofort: `pg_dump` plus S3-Spiegel plus Schlüsselbund (ADR-0017), alles mit `BACKUP_PASSPHRASE` verschlüsselt, ins Volume `backups` (`/backups`, Aufbewahrung `BACKUP_RETENTION_DAYS`). Jeder Lauf entfernt die Schlüssel gelöschter Konten aus allen lokalen Backups (Crypto-Shredding).
 - **Remote-Kopie (optional):** `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` (+ `BACKUP_S3_REGION`, `BACKUP_S3_PREFIX`) setzen. Nach jedem Backup wird der Ordner hochgeladen (nur bereits verschlüsselt; ohne `BACKUP_PASSPHRASE` verweigert das Skript den Upload), alte Kopien nach Aufbewahrung gelöscht und **die Remote-`keys.json.enc` ebenfalls geshreddert** (herunterladen, filtern, neu hochladen). Schlägt der Upload fehl, gilt das Backup als fehlgeschlagen (Monitor-Alarm), die lokale Kopie bleibt. **Nicht erfasst:** Kopien, die du selbst von Hand wegkopierst.

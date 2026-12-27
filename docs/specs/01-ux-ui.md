@@ -66,7 +66,8 @@ Kontrast: Text auf Fläche mindestens **4,5:1** (WCAG AA), große Texte und Icon
 /profiles/:id/record      Proben-Recorder (Vollbild)
 /documents/:id            Editor (Text ↔ Seite)
 /documents/:id/worksheet  Arbeitsblatt-Modus (Felder)
-/settings                 Konto, Datenschutz (Export/Löschung), Darstellung
+/settings                 Konto, Datenschutz (Export/Löschung), KI-Assistenten, Darstellung
+/connect                  Freigabe für einen KI-Assistenten (Vollbild, ADR-0026)
 ```
 Navigation: eine schmale linke **Rail** (Dokumente, Profile, Einstellungen). Im Hochformat auf dem iPad klappt sie zu Icons ein. Recorder und Editor laufen als fokussierte Vollflächen-Ansichten.
 
@@ -336,3 +337,9 @@ Nur bei `DEMO_MODE=showcase` (SPA: `VITE_DEMO_MODE=showcase`); sonst unveränder
 - **Seitentitel:** Jede SPA-Route setzt `document.title` zentral im Shell (`lib/page-title.ts`): Anmelden, Anmeldung, Datenschutz, Einwilligung, Willkommen, Einladung, Profile, Profil, Handschrift aufnehmen, Dokument, Arbeitsblatt, Einstellungen, Verwaltung jeweils „… – Eigenhand“; Startseite der App „Eigenhand“; SPA-Landingpage wie `landing.html`.
 - **Datenschutzinfo:** Abschnitt „Demo auf der Startseite“.
 - **data-testid:** `landing`, `landing-cta-demo`, `landing-cta-contact`, `landing-login`, `landing-imprint`, `landing-privacy`, `landing-no-contact`, `demo-text`, `demo-count`, `demo-paper-blank|lined|grid`, `demo-preview`, `demo-overflow` (nur bei Überlauf), `demo-download`, `demo-noscript`; Login/Datenschutz: `login-imprint`, `privacy-imprint`.
+
+## KI-Assistenten verbinden (2026-12-28, [ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md))
+- **Freigabeseite `/connect`** (ohne Rail): Name des Assistenten, angemeldete E-Mail, Ziel der Rückkehr, welche Daten er erhält, Auswahl „Lesen und schreiben“ oder „Nur lesen“, „Erlauben“ und „Ablehnen“. Fragt der Assistent nur Lesen an, fehlt die Schreib-Option.
+- **Ohne Anmeldung** geht es erst zu `/login` und danach zurück zur Freigabe, auch über den Magic Link in einem neuen Tab und über `/consent` (gemerkt für 15 Minuten in `localStorage`). Abgelaufene Anfragen zeigen „Diese Anfrage gilt nicht mehr“.
+- **Einstellungen, Karte „KI-Assistenten (MCP)“:** Befehl für Claude Code und Adresse zum Kopieren, Liste der Verbindungen mit Recht, Datum und letzter Nutzung, „Trennen“.
+- **data-testid:** `page-connect`, `connect-title`, `connect-target`, `connect-scope-read|write`, `connect-allow`, `connect-deny`, `connect-invalid`, `connect-error`, `connect-done`, `mcp-card`, `mcp-list`, `mcp-empty`, `mcp-disconnect`.
