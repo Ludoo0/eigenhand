@@ -28,6 +28,7 @@ Du schreibst einmal ein paar Handschriftproben auf dem iPad. Danach tippst oder 
 - **Mathe:** Alltagsnotation und TeX, Brüche, Wurzeln, Exponenten und schriftliches Rechnen im Karo.
 - **Arbeitsblätter:** PDF oder Foto hochladen und mit vier Punkten entzerren. Die Schreibfelder werden erkannt, du tippst in jedes Feld und exportierst auf das Original-Blatt ([ADR-0018](docs/architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md)).
 - **Export:** ein eigener TypeScript-Writer für `.goodnotes`. Jede Datei wird vor dem Download geprüft, bei Fehlern gibt es ein PDF ([ADR-0006](docs/architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md)).
+- **MCP-Server:** Verbinde deinen eigenen KI-Assistenten, zum Beispiel Claude. Er kann deine Dokumente lesen und, wenn du es erlaubst, Texte für dich anlegen ([Anleitung](#ki-assistenten-verbinden-mcp), [ADR-0026](docs/architecture/decisions/ADR-0026-mcp-server.md)). Eigenhand selbst ruft keine KI auf.
 - **Für den engeren Kreis:** Konten nur per Einladung, Passkeys und Einmal-Codes, Rollen, Admin-Bereich ([ADR-0009](docs/architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md), [ADR-0014](docs/architecture/decisions/ADR-0014-konten-sicherheit-phase4.md)).
 - **Datenschutz:**
   - Die Handschrift ist pro Konto verschlüsselt. Beim Löschen eines Kontos wird sein Schlüssel vernichtet (Crypto-Shredding), auch in Backups.
@@ -39,6 +40,16 @@ Du schreibst einmal ein paar Handschriftproben auf dem iPad. Danach tippst oder 
 1. **Proben schreiben:** Im Recorder schreibst du die Zeichen einmal mit dem Stift. Die Vorschau zeigt sofort, welche Zeichen noch fehlen.
 2. **Text eingeben:** Tippe oder füge Text in ein Dokument ein, oder fülle die Felder eines importierten Arbeitsblatts. Die Vorschau zeigt live deine Handschrift.
 3. **Exportieren:** Lade die `.goodnotes`-Datei herunter und öffne sie in Goodnotes. Die Striche lassen sich dort auswählen, verschieben, umfärben und radieren.
+
+## KI-Assistenten verbinden (MCP)
+In Claude Code, mit der Adresse deiner Instanz:
+
+```bash
+claude mcp add --transport http --scope user eigenhand https://<deine-domain>/mcp
+claude mcp login eigenhand
+```
+
+Der Browser öffnet sich, du meldest dich wie gewohnt an und wählst „Nur lesen“ oder „Lesen und schreiben“. Andere Assistenten brauchen nur die Adresse `https://<deine-domain>/mcp` (Streamable HTTP, OAuth). Löschen und Exportieren bleibt in der App. Unter **Einstellungen → KI-Assistenten (MCP)** trennst du die Verbindung wieder.
 
 ## Selbst betreiben
 Eigenhand läuft als Docker-Stack auf einem eigenen Server:

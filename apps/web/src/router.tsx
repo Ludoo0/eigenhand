@@ -72,6 +72,14 @@ const routeTree = rootRoute.addChildren([
     path: "/admin",
     component: lazyRouteComponent(() => import("@/routes/admin"), "AdminPage"),
   }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/connect",
+    component: lazyRouteComponent(() => import("@/routes/connect"), "ConnectPage"),
+    /** request: signierte Zugriffsanfrage eines KI-Assistenten (ADR-0026) */
+    validateSearch: (s: Record<string, unknown>): { request?: string } =>
+      typeof s.request === "string" ? { request: s.request } : {},
+  }),
   page("/consent", ConsentPage),
   page("/privacy", PrivacyPage),
   page("/invitations/$token", InvitationAcceptPage),

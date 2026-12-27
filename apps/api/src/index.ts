@@ -5,6 +5,7 @@ import { createDataCrypto, parseMasterKey } from "./crypto/index.ts";
 import { createDb } from "./db/index.ts";
 import { adminEmails, env } from "./env.ts";
 import { createMailer } from "./mailer.ts";
+import { mcpConfigFromEnv } from "./oauth/config.ts";
 import { publicConfigFromEnv } from "./public-config.ts";
 import { createPgBossQueue } from "./queue.ts";
 import { createS3Storage } from "./storage.ts";
@@ -37,6 +38,7 @@ const app = createApp({
   getSession: (headers) => sessionFromAuth(auth, headers),
   authHandler: (req) => auth.handler(req),
   sendMail,
+  mcp: mcpConfigFromEnv(env),
   config: {
     adminEmails: adminEmails(env),
     metricsToken: env.METRICS_TOKEN,

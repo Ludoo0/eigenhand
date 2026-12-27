@@ -9,7 +9,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 - Grundlage: Handschriftproben, die live im Browser geschrieben werden und eine Glyphenbibliothek pro Profil bilden.
 
 ## Feste Entscheidungen (nicht ohne neuen ADR ändern)
-- **Keine KI-Anbindung.** Keine LLM-, Vision- oder Cloud-KI-Aufrufe, die App erzeugt keine Inhalte ([ADR-0004](docs/architecture/decisions/ADR-0004-keine-ki.md)). Schlag keine KI-Antwortgenerierung vor und baue keine ein.
+- **Keine KI-Anbindung.** Keine LLM-, Vision- oder Cloud-KI-Aufrufe, die App erzeugt keine Inhalte ([ADR-0004](docs/architecture/decisions/ADR-0004-keine-ki.md)). Schlag keine KI-Antwortgenerierung vor und baue keine ein. Erlaubt ist der MCP-Server, über den Nutzer ihren eigenen Assistenten verbinden ([ADR-0026](docs/architecture/decisions/ADR-0026-mcp-server.md)).
 - **Stack:**
   - Bun + TypeScript (strict), Bun-Workspaces-Monorepo
   - `apps/web`: React + Vite + Tailwind + shadcn/ui
@@ -71,6 +71,7 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run db:generate` / `db:migrate` | Drizzle-Migrationen (apps/api, Ordner `apps/api/drizzle`) |
 | `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
 | `bun run e2e:invitation` | Einladung per Formular mit Passkey/Code (ADR-0024), wie `e2e:flow` nur mit `E2E_DATABASE_URL` auf eine Wegwerf-DB |
+| `bun run e2e:mcp` | KI-Assistent verbinden und Dokument per MCP anlegen (ADR-0026), wie `e2e:flow` nur mit Wegwerf-DB |
 | `bun run infra:up` / `infra:down` / `stack:up` | Postgres+RustFS+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
 | `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
 | `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |

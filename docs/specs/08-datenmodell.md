@@ -465,3 +465,8 @@ ALTER TABLE "invitations" ADD COLUMN "email_code_expires_at" timestamp with time
 ALTER TABLE "invitations" ADD COLUMN "email_code_attempts" integer DEFAULT 0 NOT NULL;
 ```
 - Die Spalten gehören zur Code-Bestätigung bei Einladungslinks ohne feste Adresse; nach erfolgreicher Annahme werden sie geleert.
+
+## Migration 0010 (2026-12-28)
+`0010_mcp_connections` ([ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md)), additiv, auf Wegwerf-DB angewendet:
+- `mcp_connections`: verbundener Assistent je Nutzer (`client_hash`, `client_name`, `scope`, `last_used_at`), eindeutig je `(user_id, client_hash)`, Kaskade mit `user`.
+- `mcp_tokens`: nur SHA-256-Hashes (`token_hash` als Schlüssel, `kind` = `access` oder `refresh`, `expires_at`, `used_at`), Kaskade mit der Verbindung.

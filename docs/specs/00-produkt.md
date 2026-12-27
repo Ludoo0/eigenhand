@@ -29,7 +29,7 @@ Arbeitstitel: **Handschrift-Generator** (Paketpräfix `@hwg/`).
 - **Multi-User**: Konten, Profile, Einwilligungen, Löschung ([09](09-konten-und-datenschutz.md))
 
 ### Non-Goals
-- **Keine KI-Anbindung** (keine Antwortgenerierung, keine Vision-Erkennung) – siehe [ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)
+- **Keine KI-Anbindung** (keine Antwortgenerierung, keine Vision-Erkennung) – siehe [ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md); ein eigener Assistent lässt sich per MCP verbinden ([ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md))
 - **Keine Unterschriften** und kein Nachahmen fremder Handschrift (kein Bild-Upload fremder Schrift als Probe)
 - Kein eigener Notiz-Editor (GoodNotes bleibt das Werkzeug zum Weiterarbeiten)
 - Keine native iOS-App im MVP (PWA im Safari reicht)

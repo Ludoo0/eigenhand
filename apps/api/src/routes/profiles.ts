@@ -9,6 +9,7 @@ import { iso, jsonBody, params } from "../http.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
 import { computeCoverage } from "../services/library.ts";
+import { getProfileOr404 } from "../services/profiles.ts";
 
 const { profiles, glyphLibraries, documents, exports: exportsTable } = schema;
 
@@ -27,19 +28,6 @@ export const profileOut = (p: typeof profiles.$inferSelect) => ({
   createdAt: iso(p.createdAt),
   updatedAt: iso(p.updatedAt),
 });
-
-export async function getProfileOr404(
-  db: AppEnv["Variables"]["deps"]["db"],
-  accountId: string,
-  id: string,
-) {
-  const [p] = await db
-    .select()
-    .from(profiles)
-    .where(inAccount(profiles, accountId, eq(profiles.id, id)));
-  if (!p) throw notFound("Profil nicht gefunden.");
-  return p;
-}
 
 profilesRoutes.get("/profiles", async (c) => {
   const rows = await c

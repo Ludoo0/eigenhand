@@ -9,6 +9,7 @@ describe("titleForPath", () => {
       ["/auth/callback", "Anmeldung – Eigenhand"],
       ["/privacy", "Datenschutz – Eigenhand"],
       ["/consent", "Einwilligung – Eigenhand"],
+      ["/connect", "Zugriff erlauben – Eigenhand"],
       ["/onboarding", "Willkommen – Eigenhand"],
       ["/invitations/abc", "Einladung – Eigenhand"],
       ["/profiles", "Profile – Eigenhand"],

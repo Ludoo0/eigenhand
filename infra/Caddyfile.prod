@@ -153,6 +153,14 @@
 			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
 		}
 	}
+	# MCP-Server und OAuth-Metadaten für KI-Assistenten (ADR-0026); der Rest des OAuth-Servers liegt unter /api/oauth
+	@mcp path /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server
+	handle @mcp {
+		header X-Robots-Tag "noindex"
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GATEWAY_HSTS:max-age=31536000; includeSubDomains}"
+		}
+	}
 	handle /healthz {
 		header X-Robots-Tag "noindex"
 		reverse_proxy api:3000 {

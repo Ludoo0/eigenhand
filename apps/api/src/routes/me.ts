@@ -2,7 +2,6 @@ import {
   InvitationTokenParam,
   PatchMeBody,
   ProblemCode,
-  QUOTA_DEFAULTS,
   RATE_LIMITS,
   SessionIdParam,
   type Theme,
@@ -28,12 +27,11 @@ import {
   sha256Hex,
 } from "../services/accounts.ts";
 import { audit } from "../services/audit.ts";
+import { DOCUMENT_QUOTA } from "../services/documents.ts";
 import { ipHint, shortDevice } from "../services/sessions.ts";
 import { latestConsents } from "./privacy.ts";
 
 const { user, tenantAccount, accountMembers, invitations, session } = schema;
-
-export const DOCUMENT_QUOTA = QUOTA_DEFAULTS.documents;
 
 export const meRoutes = new Hono<AppEnv>();
 

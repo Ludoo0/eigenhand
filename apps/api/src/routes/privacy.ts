@@ -16,7 +16,7 @@ import { inAccount } from "../scope.ts";
 import { audit } from "../services/audit.ts";
 import { currentConsentStatus, currentVersion, USER_LEVEL_KINDS } from "../services/consents.ts";
 import { enqueueJob } from "../services/jobs.ts";
-import { getProfileOr404 } from "./profiles.ts";
+import { getProfileOr404 } from "../services/profiles.ts";
 
 const { consents, tenantAccount, dataExports, session } = schema;
 

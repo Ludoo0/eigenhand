@@ -5,7 +5,7 @@
  * die Migration muss den Constraint ggf. von Hand anpassen.
  */
 
-import type { DocumentLayout } from "@gng/api-contract";
+import type { DocumentLayout, McpScope } from "@gng/api-contract";
 import type { ProfileMetrics } from "@gng/handwriting-engine";
 import type { PageBackground, PaperSpec, Stroke } from "@gng/ink-core";
 import { relations, sql } from "drizzle-orm";
@@ -256,6 +256,47 @@ export const loginCodes = pgTable(
   (t) => [
     uniqueIndex("login_codes_code_hash_uq").on(t.codeHash),
     index("login_codes_user_id_idx").on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Verbundene KI-Assistenten (MCP mit OAuth, ADR-0026)
+// ---------------------------------------------------------------------------
+
+export const mcpConnections = pgTable(
+  "mcp_connections",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** SHA-256 der (signierten, nicht gespeicherten) Client-ID. */
+    clientHash: text("client_hash").notNull(),
+    clientName: text("client_name").notNull(),
+    scope: text("scope").$type<McpScope>().notNull(),
+    lastUsedAt: ts("last_used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("mcp_connections_user_client_uq").on(t.userId, t.clientHash)],
+);
+
+export const mcpTokens = pgTable(
+  "mcp_tokens",
+  {
+    /** SHA-256 des Tokens; der Klartext wird nie gespeichert. */
+    tokenHash: text("token_hash").primaryKey(),
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => mcpConnections.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"access" | "refresh">().notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    /** Refresh-Token: Zeitpunkt der ersten Einlösung (Rotation). */
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("mcp_tokens_connection_id_idx").on(t.connectionId),
+    index("mcp_tokens_expires_at_idx").on(t.expiresAt),
   ],
 );
 

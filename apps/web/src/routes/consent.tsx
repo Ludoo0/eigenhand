@@ -5,6 +5,7 @@ import { CardSkeletons, ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useCurrentConsents, useSetConsent } from "@/features/account/hooks";
 import { CONSENT_LABEL, missingRequiredConsents } from "@/features/account/logic";
+import { afterSignIn } from "@/features/account/pending-connect";
 import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 
@@ -22,7 +23,7 @@ export function ConsentPage() {
       for (const c of missing)
         await set.mutateAsync({ kind: c.kind, version: c.version, granted: true });
       toast.success("Danke!");
-      await navigate({ to: "/" });
+      await navigate(afterSignIn());
     } catch (e) {
       toast.error(errorMessage(e));
     }

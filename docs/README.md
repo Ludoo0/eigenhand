@@ -65,6 +65,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0023](architecture/decisions/ADR-0023-rustfs-statt-minio.md) | RustFS statt MinIO als Objektspeicher | Beschlossen |
 | [0024](architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md) | Einladung annehmen ohne Anmeldung: Formular mit Passkey | Beschlossen |
 | [0025](architecture/decisions/ADR-0025-demo-modus-landingpage.md) | Demo-Modus mit Landingpage | Beschlossen |
+| [0026](architecture/decisions/ADR-0026-mcp-server.md) | Eigenhand hat einen MCP-Server | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

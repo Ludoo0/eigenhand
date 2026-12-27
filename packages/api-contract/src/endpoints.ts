@@ -45,6 +45,13 @@ import {
   PatchPageBody,
 } from "./documents.ts";
 import { AcceptedJob, CreateExportBody, CreateExportResponse, Export, Job } from "./exports.ts";
+import {
+  McpConnectionList,
+  McpDecisionBody,
+  McpDecisionResponse,
+  McpRequestInfo,
+  McpRequestQuery,
+} from "./mcp.ts";
 import { Health, PublicConfig, Readiness } from "./ops.ts";
 import { API_PREFIX, AUTH_PREFIX } from "./paths.ts";
 import {
@@ -205,6 +212,45 @@ export const endpoints = [
     status: 204,
     params: SessionIdParam,
     response: NoContent,
+  },
+  {
+    method: "GET",
+    path: v1("/me/mcp/connections"),
+    summary: "Eigene verbundene KI-Assistenten (ADR-0026)",
+    auth: "user",
+    phase: 4,
+    status: 200,
+    response: McpConnectionList,
+  },
+  {
+    method: "DELETE",
+    path: v1("/me/mcp/connections/:id"),
+    summary: "KI-Assistenten trennen",
+    auth: "user",
+    phase: 4,
+    status: 204,
+    params: IdParam,
+    response: NoContent,
+  },
+  {
+    method: "GET",
+    path: v1("/me/mcp/request"),
+    summary: "Angaben zur Zugriffsanfrage für die Freigabeseite",
+    auth: "user",
+    phase: 4,
+    status: 200,
+    query: McpRequestQuery,
+    response: McpRequestInfo,
+  },
+  {
+    method: "POST",
+    path: v1("/me/mcp/decision"),
+    summary: "Zugriff eines KI-Assistenten erlauben oder ablehnen",
+    auth: "user",
+    phase: 4,
+    status: 200,
+    body: McpDecisionBody,
+    response: McpDecisionResponse,
   },
   {
     method: "GET",

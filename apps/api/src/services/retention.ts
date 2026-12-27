@@ -1,6 +1,7 @@
 /** Aufräumen abgelaufener Tokens, Sessions und Einladungen (ADR-0017 §4, REQ-ACC-050). */
 import { and, isNotNull, lt, or, sql } from "drizzle-orm";
 import { type Db, schema } from "../db/index.ts";
+import { cleanupMcpTokens } from "../oauth/tokens.ts";
 
 const { verification, loginCodes, session, invitations } = schema;
 
@@ -12,6 +13,8 @@ export interface TokenCleanupCounts {
   loginCodes: number;
   sessions: number;
   invitations: number;
+  mcpTokens: number;
+  mcpConnections: number;
 }
 
 /**
@@ -20,7 +23,8 @@ export interface TokenCleanupCounts {
  * - Einmal-Codes, die abgelaufen oder benutzt sind,
  * - Sessions mit `expires_at` < jetzt,
  * - Einladungen, deren Status (angenommen am bzw. abgelaufen am) älter als 30 Tage ist
- *   (widerrufene Einladungen werden schon beim Widerruf gelöscht).
+ *   (widerrufene Einladungen werden schon beim Widerruf gelöscht),
+ * - abgelaufene MCP-Tokens und Verbindungen ohne gültiges Token (ADR-0026).
  */
 export async function cleanupExpiredTokens(
   db: Db,
@@ -53,5 +57,6 @@ export async function cleanupExpiredTokens(
     loginCodes: l.length,
     sessions: s.length,
     invitations: i.length,
+    ...(await cleanupMcpTokens(db, now)),
   };
 }

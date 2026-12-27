@@ -2,6 +2,7 @@ import { createDataCrypto } from "../src/crypto/index.ts";
 import { newId } from "../src/db/ids.ts";
 import type { Db } from "../src/db/index.ts";
 import { schema } from "../src/db/index.ts";
+import { currentVersion } from "../src/services/consents.ts";
 
 /** Bestätigt die aktuellen Rechtstexte (terms/privacy) für ein Konto, damit `requireMember` durchlässt. */
 export async function grantLegal(db: Db, accountId: string, userId: string): Promise<void> {
@@ -10,7 +11,7 @@ export async function grantLegal(db: Db, accountId: string, userId: string): Pro
       id: newId(),
       accountId,
       kind,
-      version: "1",
+      version: currentVersion(kind),
       granted: true,
       grantedByUserId: userId,
     });

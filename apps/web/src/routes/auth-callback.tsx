@@ -3,9 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { afterSignIn } from "@/features/account/pending-connect";
 import { qk, useMe } from "@/lib/hooks";
 
-/** Rückkehrroute nach dem Magic Link: Sitzung prüfen, dann zur Startseite. */
+/** Rückkehrroute nach dem Magic Link: Sitzung prüfen, dann zur Startseite (oder zurück zur offenen Freigabe). */
 export function AuthCallbackPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export function AuthCallbackPage() {
   }, [qc]);
 
   useEffect(() => {
-    if (me.data) void navigate({ to: "/", replace: true });
+    if (me.data) void navigate({ ...afterSignIn(), replace: true });
   }, [me.data, navigate]);
 
   const failed = !me.isFetching && me.data === null;

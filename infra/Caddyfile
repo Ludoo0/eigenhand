@@ -43,6 +43,13 @@
 			header_down Strict-Transport-Security "{$GNG_HSTS:max-age=60}"
 		}
 	}
+	# MCP-Server und OAuth-Metadaten für KI-Assistenten (ADR-0026); der Rest des OAuth-Servers liegt unter /api/oauth
+	@mcp path /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server
+	handle @mcp {
+		reverse_proxy api:3000 {
+			header_down Strict-Transport-Security "{$GNG_HSTS:max-age=60}"
+		}
+	}
 	handle /healthz {
 		reverse_proxy api:3000 {
 			header_down Strict-Transport-Security "{$GNG_HSTS:max-age=60}"

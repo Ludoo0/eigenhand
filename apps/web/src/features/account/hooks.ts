@@ -15,6 +15,10 @@ import {
   InvitationInfo,
   InvitationRegisterResponse,
   LoginCodeIssued,
+  McpConnectionList,
+  type McpDecisionBody,
+  McpDecisionResponse,
+  McpRequestInfo,
   paths,
   SessionList,
 } from "@gng/api-contract";
@@ -26,6 +30,7 @@ import { withReauth } from "@/lib/reauth";
 export const ak = {
   account: ["account"] as const,
   sessions: ["sessions"] as const,
+  mcpConnections: ["mcp", "connections"] as const,
   consents: ["consents", "current"] as const,
   dataExport: ["account", "data-export"] as const,
   deletion: ["account", "deletion"] as const,
@@ -69,6 +74,43 @@ export function useEndOtherSessions() {
   return useMutation({
     mutationFn: () => api(paths.sessions.root, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ak.sessions }),
+  });
+}
+
+// ---- Verbundene KI-Assistenten (ADR-0026)
+
+export const useMcpConnections = () =>
+  useQuery({
+    queryKey: ak.mcpConnections,
+    queryFn: async () => (await api(paths.mcp.connections, { schema: McpConnectionList })).items,
+  });
+
+export function useEndMcpConnection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(paths.mcp.connectionById(id), { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.mcpConnections }),
+  });
+}
+
+/** Angaben zur Zugriffsanfrage; 400 = ungültig oder abgelaufen. */
+export const useMcpRequest = (request: string) =>
+  useQuery({
+    queryKey: ["mcp", "request", request],
+    enabled: request !== "",
+    retry: false,
+    queryFn: () =>
+      api(`${paths.mcp.request}?request=${encodeURIComponent(request)}`, {
+        schema: McpRequestInfo,
+      }),
+  });
+
+export function useMcpDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: McpDecisionBody) =>
+      api(paths.mcp.decision, { method: "POST", body, schema: McpDecisionResponse }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ak.mcpConnections }),
   });
 }
 

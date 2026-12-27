@@ -12,6 +12,7 @@ const RULES: [RegExp, string][] = [
   [/^\/auth\/callback\/?$/, t("Anmeldung")],
   [/^\/privacy\/?$/, t("Datenschutz")],
   [/^\/consent\/?$/, t("Einwilligung")],
+  [/^\/connect\/?$/, t("Zugriff erlauben")],
   [/^\/onboarding\/?$/, t("Willkommen")],
   [/^\/invitations\/[^/]+\/?$/, t("Einladung")],
   [/^\/profiles\/?$/, t("Profile")],

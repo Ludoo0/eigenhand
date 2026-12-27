@@ -18,7 +18,8 @@ export interface ConsentDef {
 
 export const CONSENT_DEFS: readonly ConsentDef[] = [
   { kind: "terms", version: "1", required: true, perProfile: false },
-  { kind: "privacy", version: "1", required: true, perProfile: false },
+  // 2: Hinweis auf selbst verbundene KI-Assistenten (ADR-0026)
+  { kind: "privacy", version: "2", required: true, perProfile: false },
   { kind: "handwriting_storage", version: "1", required: false, perProfile: true },
   { kind: "research_use", version: "1", required: false, perProfile: true },
 ];

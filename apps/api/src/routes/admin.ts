@@ -40,6 +40,7 @@ const {
   dataExports,
   worksheets,
   auditLog,
+  mcpConnections,
 } = schema;
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -167,7 +168,10 @@ async function setUserDisabled(c: Context<AppEnv>, disabled: boolean) {
     .update(user)
     .set({ disabledAt: disabled ? new Date() : null })
     .where(eq(user.id, u.id));
-  if (disabled) await db.delete(session).where(eq(session.userId, u.id));
+  if (disabled) {
+    await db.delete(session).where(eq(session.userId, u.id));
+    await db.delete(mcpConnections).where(eq(mcpConnections.userId, u.id));
+  }
   await audit(db, {
     accountId: await accountIdOfUser(c, u.id),
     actorUserId: c.get("user").userId,
@@ -261,6 +265,8 @@ adminRoutes.post("/admin/users/:id/sign-out", async (c) => {
   const u = await targetUser(c);
   const { db } = c.get("deps");
   await db.delete(session).where(eq(session.userId, u.id));
+  // Auch verbundene KI-Assistenten verlieren den Zugriff (ADR-0026).
+  await db.delete(mcpConnections).where(eq(mcpConnections.userId, u.id));
   let removedPasskeys = 0;
   if (body.resetPasskeys)
     removedPasskeys = (

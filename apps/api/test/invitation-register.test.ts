@@ -5,6 +5,7 @@ import { newId } from "../src/db/ids.ts";
 import { createDb, schema } from "../src/db/index.ts";
 import { parseEnv } from "../src/env.ts";
 import { sha256Hex } from "../src/services/accounts.ts";
+import { currentVersion } from "../src/services/consents.ts";
 import { TEST_KEY_B64 } from "./helpers.ts";
 
 const url = process.env.DATABASE_URL;
@@ -114,7 +115,7 @@ describe.skipIf(!url)("Einladung ohne Anmeldung (ADR-0024)", () => {
       .from(schema.consents)
       .where(eq(schema.consents.accountId, m?.accountId ?? ""));
     expect(cons.map((c) => c.kind).sort()).toEqual(["privacy", "terms"]);
-    expect(cons.every((c) => c.granted && c.version === "1")).toBe(true);
+    expect(cons.every((c) => c.granted && c.version === currentVersion(c.kind))).toBe(true);
     expect((await inv(id))?.acceptedAt).not.toBeNull();
     const [al] = await db.select().from(schema.auditLog).where(eq(schema.auditLog.subjectId, id));
     expect((al?.meta as { via?: string })?.via).toBe("form");

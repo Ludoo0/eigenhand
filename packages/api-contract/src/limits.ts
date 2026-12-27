@@ -38,6 +38,12 @@ export const RATE_LIMITS = {
   exportsPerAccount: { id: "exports", max: 60, windowSeconds: 3600, by: "account" },
   uploadsPerAccount: { id: "uploads", max: 30, windowSeconds: 3600, by: "account" },
   apiPerSession: { id: "api", max: 600, windowSeconds: 60, by: "session" },
+  // MCP und OAuth (ADR-0026). Je IP großzügig: Assistenten hinter einem Router teilen sich die Adresse.
+  mcpPerIp: { id: "mcp_ip", max: 1200, windowSeconds: 60, by: "ip" },
+  mcpPerConnection: { id: "mcp", max: 240, windowSeconds: 60, by: "session" },
+  oauthAuthorizePerIp: { id: "oauth_authorize", max: 300, windowSeconds: 900, by: "ip" },
+  oauthRegisterPerIp: { id: "oauth_register", max: 100, windowSeconds: 900, by: "ip" },
+  oauthTokenPerIp: { id: "oauth_token", max: 600, windowSeconds: 900, by: "ip" },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**
