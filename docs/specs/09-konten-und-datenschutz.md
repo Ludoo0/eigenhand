@@ -180,6 +180,6 @@ Entscheidung und Begründung: [ADR-0022](../architecture/decisions/ADR-0022-ein-
 
 ## MCP-Server (2026-12-28, [ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md))
 - Verbindet eine Person einen KI-Assistenten, erhält dessen Anbieter Titel und Texte ihrer Dokumente und die Namen ihrer Profile, aber keine Handschriftproben. Die Datenschutzinfo nennt das. Sie hat deshalb Version `2`, und alle Personen bestätigen sie beim nächsten Aufruf erneut (REQ-ACC-030).
-- **Trennen:** in den Einstellungen oder durch Abmelden im Assistenten. Sperren und „überall abmelden“ durch den Admin trennen ebenfalls, Kontolöschung per Kaskade.
+- **Trennen:** in den Einstellungen oder durch Abmelden im Assistenten. Der Löschantrag (REQ-ACC-041), Sperren und „überall abmelden“ durch den Admin trennen sofort und verwerfen auch offene Freigabecodes.
 - **Aufbewahrung:** `cleanup.retention` löscht abgelaufene Tokens (Zugriff 1 h, Refresh 90 Tage) und Verbindungen ohne gültiges Token.
 - **Audit:** `mcp.connected`, `mcp.disconnected` (Name des Assistenten und Recht, keine Inhalte).

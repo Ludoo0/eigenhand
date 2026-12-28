@@ -41,6 +41,7 @@ export function readRequest(
 
 export interface CodeGrant {
   userId: string;
+  accountId: string;
   scope: McpScope;
   request: AuthorizationRequest;
   expiresAt: number;
@@ -53,15 +54,20 @@ export interface CodeGrant {
 const codes = new Map<string, CodeGrant>();
 
 export function createCode(
-  userId: string,
+  { userId, accountId }: { userId: string; accountId: string },
   scope: McpScope,
   request: AuthorizationRequest,
   now = Date.now(),
 ): string {
   for (const [code, grant] of codes) if (grant.expiresAt <= now) codes.delete(code);
   const code = randomBytes(32).toString("base64url");
-  codes.set(code, { userId, scope, request, expiresAt: now + CODE_TTL_MS });
+  codes.set(code, { userId, accountId, scope, request, expiresAt: now + CODE_TTL_MS });
   return code;
+}
+
+/** Verwirft alle offenen Codes einer Person. */
+export function discardCodes(userId: string): void {
+  for (const [code, grant] of codes) if (grant.userId === userId) codes.delete(code);
 }
 
 export function peekCode(code: string, clientHash: string, now = Date.now()): CodeGrant | null {

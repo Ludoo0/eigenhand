@@ -242,6 +242,7 @@ oauthRoutes.post(`${OAUTH_PREFIX}/token`, async (c) => {
       scope: grant.scope,
     });
     await audit(db, {
+      accountId: grant.accountId,
       actorUserId: grant.userId,
       action: "mcp.connected",
       subjectType: "mcp_connection",

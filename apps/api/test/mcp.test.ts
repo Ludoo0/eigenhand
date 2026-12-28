@@ -546,6 +546,62 @@ describe.skipIf(!url)("MCP-Server mit OAuth (ADR-0026)", () => {
     expect((await post("enable", {})).status).toBe(204);
   });
 
+  test("Löschantrag (selbst und durch Admin), Abmelden und Sperren verwerfen Verbindung und offenen Code", async () => {
+    const accountId = accounts.get("b") ?? "";
+    const confirmEmail = B.email;
+    const admin = (p: string, body: Json) =>
+      asUser(ADMIN, "POST", `/admin/users/${B.userId}/${p}`, body);
+    const ways: [string, () => Response | Promise<Response>, number][] = [
+      ["selbst", () => asUser(B, "POST", "/account/deletion", { confirmEmail }), 202],
+      ["Admin-Löschung", () => admin("deletion", { confirmEmail }), 202],
+      ["Abmelden", () => admin("sign-out", {}), 204],
+      ["Sperren", () => admin("disable", {}), 204],
+    ];
+    // Der offene Code einer anderen Person bleibt gültig
+    const other = await getCode(A);
+    const redeem = (g: Awaited<ReturnType<typeof getCode>>) =>
+      form("/api/oauth/token", {
+        grant_type: "authorization_code",
+        client_id: g.clientId,
+        code: g.code,
+        code_verifier: g.verifier,
+        redirect_uri: REDIRECT,
+      });
+    for (const [name, act, status] of ways) {
+      const t = await connect(B);
+      const open = await getCode(B);
+      expect((await rpc(t.access_token, "tools/list")).status, name).toBe(200);
+      expect((await act()).status, name).toBe(status);
+      // Zustand zurücksetzen: es zählt, was gelöscht wurde, nicht eine Sperre
+      await db
+        .update(schema.tenantAccount)
+        .set({ deletionRequestedAt: null })
+        .where(eq(schema.tenantAccount.id, accountId));
+      await db.update(user).set({ disabledAt: null }).where(eq(user.id, B.userId));
+      expect((await rpc(t.access_token, "tools/list")).status, name).toBe(401);
+      expect((await refresh(t.clientId, t.refresh_token)).status, name).toBe(400);
+      expect(await errorOf(await redeem(open)), name).toBe("invalid_grant");
+    }
+    expect((await redeem(other)).status).toBe(200);
+  });
+
+  test("Verbinden und Trennen stehen mit Konto im Audit-Log (Datenexport)", async () => {
+    const accountId = accounts.get("a") ?? "";
+    await db.delete(schema.auditLog).where(eq(schema.auditLog.accountId, accountId));
+    await db.delete(mcpConnections).where(eq(mcpConnections.userId, A.userId));
+    await connect(A);
+    const [conn] = await db
+      .select()
+      .from(mcpConnections)
+      .where(eq(mcpConnections.userId, A.userId));
+    await asUser(A, "DELETE", `/me/mcp/connections/${conn?.id}`);
+    const rows = await db
+      .select()
+      .from(schema.auditLog)
+      .where(eq(schema.auditLog.accountId, accountId));
+    expect(rows.map((r) => r.action).sort()).toEqual(["mcp.connected", "mcp.disconnected"]);
+  });
+
   test("Aufräumen löscht abgelaufene Tokens und tote Verbindungen", async () => {
     const t = await connect(B);
     const own = () => db.select().from(mcpConnections).where(eq(mcpConnections.userId, B.userId));

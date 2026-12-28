@@ -93,7 +93,7 @@ mcpConnectionsRoutes.post(routePatterns.mcpDecision, requireMember, async (c) =>
   if (body.allow) {
     // Nie mehr, als der Assistent angefragt hat.
     const scope = request.scope === "read" ? "read" : body.scope;
-    url.searchParams.set("code", createCode(c.get("ctx").userId, scope, request));
+    url.searchParams.set("code", createCode(c.get("ctx"), scope, request));
   } else url.searchParams.set("error", "access_denied");
   if (request.state !== undefined) url.searchParams.set("state", request.state);
   c.header("Cache-Control", "no-store");

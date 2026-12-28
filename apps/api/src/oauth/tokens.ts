@@ -8,6 +8,7 @@ import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { and, eq, gt, isNull, lte, notExists } from "drizzle-orm";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
+import { discardCodes } from "./requests.ts";
 import { sha256 } from "./signed.ts";
 
 const { mcpConnections, mcpTokens, user } = schema;
@@ -138,6 +139,15 @@ export async function revokeByToken(db: Db, token: string, clientHash: string): 
   const found = await findToken(db, token, new Date());
   if (found?.connection.clientHash === clientHash)
     await db.delete(mcpConnections).where(eq(mcpConnections.id, found.connection.id));
+}
+
+/**
+ * Trennt alle Assistenten einer Person und verwirft offene Codes. Gehört überall dazu, wo alle ihre
+ * Sitzungen enden: Sperren, Abmelden durch den Admin, Löschantrag (REQ-ACC-041).
+ */
+export async function disconnectAssistants(db: Db, userId: string): Promise<void> {
+  discardCodes(userId);
+  await db.delete(mcpConnections).where(eq(mcpConnections.userId, userId));
 }
 
 /** Aufräumen: abgelaufene Tokens und Verbindungen, die ohne Token nie wieder nutzbar sind. */
