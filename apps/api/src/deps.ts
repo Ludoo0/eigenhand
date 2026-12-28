@@ -1,6 +1,7 @@
 import type { PublicConfig } from "@gng/api-contract";
 import type { DataCrypto } from "./crypto/index.ts";
 import type { Db } from "./db/index.ts";
+import type { McpConfig } from "./oauth/config.ts";
 import type { JobQueue } from "./queue.ts";
 import type { Storage } from "./storage.ts";
 
@@ -49,6 +50,8 @@ export interface Deps {
   authHandler?: (req: Request) => Promise<Response>;
   sendMail(to: string, subject: string, text: string, html?: string): Promise<void>;
   config?: Partial<AppConfig>;
+  /** MCP-Server mit OAuth (ADR-0026); ohne Angabe gibt es die Endpunkte nicht (404). */
+  mcp?: McpConfig;
 }
 
 export interface AuthCtx {

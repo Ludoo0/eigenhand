@@ -2,7 +2,7 @@ import { ACCOUNT_LIMITS, ProblemCode } from "@gng/api-contract";
 import { eq } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv } from "../app.ts";
-import { schema } from "../db/index.ts";
+import { type Db, schema } from "../db/index.ts";
 import type { SessionUser } from "../deps.ts";
 import { forbidden, ProblemError, reauthRequired, unauthenticated } from "../errors.ts";
 import { missingRequiredConsents } from "../services/consents.ts";
@@ -16,20 +16,25 @@ async function loadCtx(c: Context<AppEnv>): Promise<void> {
   const deps = c.get("deps");
   const user = await deps.getSession(c.req.raw.headers);
   if (!user) throw unauthenticated();
-  await touchActivity(deps.db, user.userId);
-  const [m] = await deps.db
+  c.set("ctx", { ...user, accountId: await activeAccountId(deps.db, user.userId) });
+}
+
+/** Konto des Nutzers; 403 ohne Konto oder bei deaktiviertem Konto. Zählt als Aktivität (ADR-0017 §3). */
+export async function activeAccountId(db: Db, userId: string): Promise<string> {
+  await touchActivity(db, userId);
+  const [m] = await db
     .select({
       accountId: accountMembers.accountId,
       disabledAt: tenantAccount.disabledAt,
     })
     .from(accountMembers)
     .innerJoin(tenantAccount, eq(tenantAccount.id, accountMembers.accountId))
-    .where(eq(accountMembers.userId, user.userId))
+    .where(eq(accountMembers.userId, userId))
     .limit(1);
   if (!m) throw forbidden("Kein Konto vorhanden.");
   if (m.disabledAt)
     throw new ProblemError(403, ProblemCode.accountDisabled, "Dieses Konto ist deaktiviert.");
-  c.set("ctx", { ...user, accountId: m.accountId });
+  return m.accountId;
 }
 
 /**
@@ -39,7 +44,17 @@ async function loadCtx(c: Context<AppEnv>): Promise<void> {
 export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
   await loadCtx(c);
   const ctx = c.get("ctx");
-  const missing = await missingRequiredConsents(c.get("deps").db, ctx.accountId, ctx.userId);
+  await assertRequiredConsents(c.get("deps").db, ctx.accountId, ctx.userId);
+  await next();
+};
+
+/** Wirft 422 `consent.required`, solange aktuelle Rechtstexte nicht bestätigt sind (REQ-ACC-030). */
+export async function assertRequiredConsents(
+  db: Db,
+  accountId: string,
+  userId: string,
+): Promise<void> {
+  const missing = await missingRequiredConsents(db, accountId, userId);
   if (missing.length > 0)
     throw new ProblemError(
       422,
@@ -47,8 +62,7 @@ export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
       "Bitte bestätige zuerst die aktuellen Nutzungsbedingungen und die Datenschutzerklärung.",
       { requiredConsents: missing },
     );
-  await next();
-};
+}
 
 /** Wie `requireMember`, aber ohne Einwilligungsprüfung (Einwilligungen selbst, /me, Sessions, Konto-Status). */
 export const requireMemberLoose: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -3,6 +3,7 @@ import type {
   ConsentStatus,
   ConsentVersion,
   DataExportStatus,
+  McpScope,
 } from "@gng/api-contract";
 
 /** Status eines Nutzers im Admin-Bereich (Löschantrag vor Sperre vor aktiv). */
@@ -101,6 +102,11 @@ export const formatDay = (iso: string): string => dayFmt.format(new Date(iso));
 export function daysLeft(iso: string, now: Date = new Date()): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000));
 }
+
+export const MCP_SCOPE_LABEL: Record<McpScope, string> = {
+  read: "Nur lesen",
+  write: "Lesen und schreiben",
+};
 
 /** "zuletzt aktiv" ohne Server-Feld: wir zeigen den Beginn der Anmeldung. */
 export const sessionTitle = (device: string | null): string => device ?? "Unbekanntes Gerät";

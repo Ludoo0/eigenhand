@@ -12,6 +12,7 @@ import { createDb, schema } from "../src/db/index.ts";
 import { createMemoryQueue } from "../src/queue.ts";
 import { createRateLimiter } from "../src/ratelimit.ts";
 import { applyInvitation, provisionAccount, sha256Hex } from "../src/services/accounts.ts";
+import { currentVersion } from "../src/services/consents.ts";
 import { storeLibrary } from "../src/services/library.ts";
 import { createMemoryStorage } from "../src/storage.ts";
 import { grantLegal, testCrypto } from "./helpers.ts";
@@ -340,9 +341,15 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
     expect(b.code).toBe("consent.required");
     expect(b.requiredConsents.sort()).toEqual(["privacy", "terms"]);
     expect((await call(S, "GET", "/me")).status).toBe(200);
-    for (const kind of ["terms", "privacy"])
+    for (const kind of ["terms", "privacy"] as const)
       expect(
-        (await call(S, "POST", "/account/consents", { kind, version: "1", granted: true })).status,
+        (
+          await call(S, "POST", "/account/consents", {
+            kind,
+            version: currentVersion(kind),
+            granted: true,
+          })
+        ).status,
       ).toBe(201);
     expect(
       (await call(S, "POST", "/account/consents", { kind: "terms", version: "0", granted: true }))
@@ -366,9 +373,15 @@ describe.skipIf(!url)("Phase 4: Autorisierung, Konten, Datenschutz", () => {
       items: { kind: string; granted: boolean }[];
     };
     expect(cur.items.find((i) => i.kind === "terms")?.granted).toBe(false);
-    for (const kind of ["terms", "privacy"])
+    for (const kind of ["terms", "privacy"] as const)
       expect(
-        (await call(S, "POST", "/account/consents", { kind, version: "1", granted: true })).status,
+        (
+          await call(S, "POST", "/account/consents", {
+            kind,
+            version: currentVersion(kind),
+            granted: true,
+          })
+        ).status,
       ).toBe(201);
     expect((await call(S, "GET", "/profiles")).status).toBe(200);
     // Widerruf der Rechtstexte nur durch Löschen des Kontos

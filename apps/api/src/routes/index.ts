@@ -4,6 +4,7 @@ import { adminRoutes } from "./admin.ts";
 import { documentsRoutes } from "./documents.ts";
 import { exportsRoutes } from "./exports.ts";
 import { jobsRoutes } from "./jobs.ts";
+import { mcpConnectionsRoutes } from "./mcp-connections.ts";
 import { meRoutes } from "./me.ts";
 import { privacyRoutes } from "./privacy.ts";
 import { profilesRoutes } from "./profiles.ts";
@@ -16,6 +17,7 @@ export const routes = new Hono<AppEnv>();
 
 routes.route("/", publicRoutes);
 routes.route("/", meRoutes);
+routes.route("/", mcpConnectionsRoutes);
 routes.route("/", privacyRoutes);
 routes.route("/", adminRoutes);
 routes.route("/", profilesRoutes);

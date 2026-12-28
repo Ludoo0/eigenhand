@@ -12,11 +12,12 @@ import { iso, jsonBody } from "../http.ts";
 import { deletionRequestedMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireFreshAuth, requireMemberLoose } from "../middleware/session.ts";
+import { disconnectAssistants } from "../oauth/tokens.ts";
 import { inAccount } from "../scope.ts";
 import { audit } from "../services/audit.ts";
 import { currentConsentStatus, currentVersion, USER_LEVEL_KINDS } from "../services/consents.ts";
 import { enqueueJob } from "../services/jobs.ts";
-import { getProfileOr404 } from "./profiles.ts";
+import { getProfileOr404 } from "../services/profiles.ts";
 
 const { consents, tenantAccount, dataExports, session } = schema;
 
@@ -290,6 +291,7 @@ privacyRoutes.post("/account/deletion", requireMemberLoose, requireFreshAuth, as
     .where(eq(tenantAccount.id, ctx.accountId));
   // Sessions sofort beenden (REQ-ACC-041); zum Zurücknehmen meldet sich die Person neu an.
   await deps.db.delete(session).where(eq(session.userId, ctx.userId));
+  await disconnectAssistants(deps.db, ctx.userId);
   const d = deletionOut(now);
   await audit(deps.db, {
     accountId: ctx.accountId,

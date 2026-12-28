@@ -17,7 +17,8 @@ const SECTIONS: { id: string; title: string; items: string[] }[] = [
     items: [
       "Deine Profile und Dokumente sieht nur du. Jede Person hat einen eigenen Zugang.",
       "Der Betreiber der App kann technisch auf die Server-Daten zugreifen und nutzt das nur für Betrieb und Fehlersuche.",
-      "Es gibt keine Weitergabe an Dritte und keine KI-Dienste. Die App erzeugt Handschrift allein aus deinen eigenen Strichen.",
+      "Die App gibt von sich aus nichts an Dritte weiter und nutzt keine KI-Dienste. Sie erzeugt Handschrift allein aus deinen eigenen Strichen.",
+      "Ausnahme nur auf deinen Wunsch: Verbindest du selbst einen KI-Assistenten (z. B. Claude), erhält sein Anbieter die Titel und Texte deiner Dokumente und die Namen deiner Profile, aber keine Handschriftproben. Die Verbindung kannst du unter Einstellungen jederzeit trennen.",
     ],
   },
   {
@@ -54,7 +55,8 @@ const SECTIONS: { id: string; title: string; items: string[] }[] = [
 export const PRIVACY_TITLE = "Datenschutzinfo und Nutzungsregeln";
 
 /**
- * Text der Datenschutzinfo (REQ-RMP-044, ADR-0009), vom Inhaber am 2026-11-28 freigegeben.
+ * Text der Datenschutzinfo (REQ-RMP-044, ADR-0009), vom Inhaber am 2026-11-28 freigegeben;
+ * Absatz zu KI-Assistenten seit Version 2 (ADR-0026).
  * Eine Quelle für die SPA-Seite (`routes/privacy.tsx`) und die vorgerenderte `privacy.html`.
  */
 export function PrivacyContent(): React.JSX.Element {

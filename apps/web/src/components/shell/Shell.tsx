@@ -5,6 +5,7 @@ import { LogoLink } from "@/components/brand/Logo";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountHost } from "@/features/account/AccountHost";
+import { afterSignIn, savePendingConnect } from "@/features/account/pending-connect";
 import { useMe } from "@/lib/hooks";
 import { LANDING_TITLE, titleForPath, useDocumentTitle } from "@/lib/page-title";
 import { usePublicConfig } from "@/lib/public-config";
@@ -42,6 +43,7 @@ export function isFocusedPath(pathname: string): boolean {
     pathname === "/login" ||
     pathname === "/auth/callback" ||
     pathname === "/onboarding" ||
+    pathname === "/connect" ||
     INVITATION_PATH.test(pathname) ||
     /^\/profiles\/[^/]+\/record\/?$/.test(pathname) ||
     /^\/documents\/[^/]+(\/|$)/.test(pathname)
@@ -90,8 +92,13 @@ export function Shell(): React.JSX.Element {
   // Anmeldung erzwingen bzw. eingeloggte Nutzer von /login wegleiten.
   useEffect(() => {
     if (me.isPending || landingPending) return;
-    if (me.data === null && !isPublic) void navigate({ to: "/login" });
-    if (me.data && pathname === "/login") void navigate({ to: "/" });
+    if (me.data === null && !isPublic) {
+      // Zugriffsanfrage eines KI-Assistenten über die Anmeldung hinweg merken (ADR-0026).
+      const request = new URLSearchParams(window.location.search).get("request");
+      if (pathname === "/connect" && request) savePendingConnect(request);
+      void navigate({ to: "/login" });
+    }
+    if (me.data && pathname === "/login") void navigate(afterSignIn());
   }, [me.isPending, landingPending, me.data, isPublic, pathname, navigate]);
 
   if (showLanding)

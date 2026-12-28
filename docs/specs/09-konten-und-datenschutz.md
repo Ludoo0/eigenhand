@@ -42,7 +42,7 @@ Nutzer = Konto (1:1, ADR-0022)
 | REQ-ACC-020 | Proben entstehen **ausschließlich live** im Browser-Recorder mit Stift (`pointerType === "pen"`). Bilder, Scans oder Dateien mit fremder Handschrift können **nicht** als Probe hochgeladen werden. | MUSS | 1 |
 | REQ-ACC-021 | Vor der ersten Erfassung bestätigt die anlegende Person: „Die Proben schreibt die Person, zu der dieses Profil gehört, selbst. Bei Kindern unter 16 bin ich erziehungsberechtigt und willige ein.“ Diese Einwilligung wird als `consents.kind = handwriting_storage` pro Profil versioniert gespeichert. | MUSS | 1 |
 | REQ-ACC-022 | Die App erzeugt **keine Unterschriften**: kein Vorlagen-Set für Unterschriften, kein Markup für Unterschriften. Der Hinweis in den Nutzungsbedingungen verbietet die Nutzung zur Fälschung von Unterschriften, Urkunden oder Dokumenten Dritter. | MUSS | 1 |
-| REQ-ACC-023 | Die App bietet **keine KI-Funktionen** und schickt keine Inhalte an KI-Dienste ([ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)). Der eingegebene Text kommt vom Nutzer selbst. | MUSS | – |
+| REQ-ACC-023 | Die App bietet **keine KI-Funktionen** und schickt keine Inhalte an KI-Dienste ([ADR-0004](../architecture/decisions/ADR-0004-keine-ki.md)). Ausnahme nur durch die Person selbst: ein per MCP verbundener Assistent ([ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md)). Der eingegebene Text kommt vom Nutzer selbst. | MUSS | – |
 | REQ-ACC-024 | Proben und Glyphen eines Kontos sind für andere Konten technisch unzugänglich: Mandantenfilter in jeder Abfrage, Tests nach AK-API-1. Es gibt keine öffentlichen Profile und kein Teilen von Handschriften zwischen Konten. | MUSS | 1 |
 
 ## 4. Einwilligungen und Rechtstexte
@@ -177,3 +177,9 @@ Entscheidung und Begründung: [ADR-0022](../architecture/decisions/ADR-0022-ein-
 - **Adresse:** Bei Einladungen mit Adresse muss sie übereinstimmen (`invitation.email_mismatch`), `emailVerified` = true. Bei Links ohne Adresse bestätigt ein 6-stelliger Code per Mail die Adresse (`POST /api/auth/invitation/email-code`, 10 Minuten, 5 Versuche, Audit `invitation.email_code_sent`); danach ist `emailVerified` = true. Hat die Adresse schon einen Zugang: `invitation.already_member` (409).
 - Magic Link und Einmal-Code bleiben als Anmeldewege; `POST /invitations/:token/accept` bleibt für den Magic-Link-Weg.
 - **Tests:** `apps/api/test/invitation-register.test.ts`.
+
+## MCP-Server (2026-12-28, [ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md))
+- Verbindet eine Person einen KI-Assistenten, erhält dessen Anbieter Titel und Texte ihrer Dokumente und die Namen ihrer Profile, aber keine Handschriftproben. Die Datenschutzinfo nennt das. Sie hat deshalb Version `2`, und alle Personen bestätigen sie beim nächsten Aufruf erneut (REQ-ACC-030).
+- **Trennen:** in den Einstellungen oder durch Abmelden im Assistenten. Der Löschantrag (REQ-ACC-041), Sperren und „überall abmelden“ durch den Admin trennen sofort und verwerfen auch offene Freigabecodes.
+- **Aufbewahrung:** `cleanup.retention` löscht abgelaufene Tokens (Zugriff 1 h, Refresh 90 Tage) und Verbindungen ohne gültiges Token.
+- **Audit:** `mcp.connected`, `mcp.disconnected` (Name des Assistenten und Recht, keine Inhalte).

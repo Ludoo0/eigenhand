@@ -23,6 +23,7 @@ import { iso, jsonBody, params } from "../http.ts";
 import { deletionRequestedMail, invitationMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireAdmin } from "../middleware/session.ts";
+import { disconnectAssistants } from "../oauth/tokens.ts";
 import { inviteLink, newInviteToken, sha256Hex } from "../services/accounts.ts";
 import { audit } from "../services/audit.ts";
 import { formatLoginCode, issueLoginCode } from "../services/login-codes.ts";
@@ -167,7 +168,10 @@ async function setUserDisabled(c: Context<AppEnv>, disabled: boolean) {
     .update(user)
     .set({ disabledAt: disabled ? new Date() : null })
     .where(eq(user.id, u.id));
-  if (disabled) await db.delete(session).where(eq(session.userId, u.id));
+  if (disabled) {
+    await db.delete(session).where(eq(session.userId, u.id));
+    await disconnectAssistants(db, u.id);
+  }
   await audit(db, {
     accountId: await accountIdOfUser(c, u.id),
     actorUserId: c.get("user").userId,
@@ -210,6 +214,7 @@ adminRoutes.post("/admin/users/:id/deletion", async (c) => {
     .set({ deletionRequestedAt: now })
     .where(eq(tenantAccount.id, accountId));
   await db.delete(session).where(eq(session.userId, u.id));
+  await disconnectAssistants(db, u.id);
   await audit(db, {
     accountId,
     actorUserId: admin.userId,
@@ -261,6 +266,8 @@ adminRoutes.post("/admin/users/:id/sign-out", async (c) => {
   const u = await targetUser(c);
   const { db } = c.get("deps");
   await db.delete(session).where(eq(session.userId, u.id));
+  // Auch verbundene KI-Assistenten verlieren den Zugriff (ADR-0026).
+  await disconnectAssistants(db, u.id);
   let removedPasskeys = 0;
   if (body.resetPasskeys)
     removedPasskeys = (

@@ -1,6 +1,6 @@
 # ADR-0004 – Keine KI-Anbindung
 
-> **Status:** Beschlossen · **Datum:** 2026-11-26 · **Ersetzt:** ursprüngliche Idee „Antworten per Claude erzeugen“ ([Archiv](../../archive/ki-anbindung.md))
+> **Status:** Beschlossen · **Datum:** 2026-11-26 · **Ersetzt:** ursprüngliche Idee „Antworten per Claude erzeugen“ ([Archiv](../../archive/ki-anbindung.md)) · **Ergänzt durch:** [ADR-0026](ADR-0026-mcp-server.md) (MCP-Server erlaubt)
 
 ## Kontext
 Ursprünglich sollten Antworten per Claude-API erzeugt und Arbeitsblätter per Vision analysiert werden. Dagegen sprachen:

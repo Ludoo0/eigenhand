@@ -19,6 +19,12 @@ export const paths = {
     root: v1("/me/sessions"),
     byId: (id: string) => v1(`/me/sessions/${id}`),
   },
+  mcp: {
+    connections: v1("/me/mcp/connections"),
+    connectionById: (id: string) => v1(`/me/mcp/connections/${id}`),
+    request: v1("/me/mcp/request"),
+    decision: v1("/me/mcp/decision"),
+  },
   admin: {
     users: v1("/admin/users"),
     userDisable: (id: string) => v1(`/admin/users/${id}/disable`),
@@ -97,6 +103,10 @@ export const paths = {
 /** Router-Muster (Hono-Syntax mit :param), relativ zu API_PREFIX. */
 export const routePatterns = {
   sessionById: "/me/sessions/:id",
+  mcpConnections: "/me/mcp/connections",
+  mcpConnectionById: "/me/mcp/connections/:id",
+  mcpRequest: "/me/mcp/request",
+  mcpDecision: "/me/mcp/decision",
   invitationAccept: "/invitations/:token/accept",
   invitationInfo: "/invitations/:token",
   adminUserDeletion: "/admin/users/:id/deletion",

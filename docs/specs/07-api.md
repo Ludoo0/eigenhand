@@ -358,3 +358,25 @@ Zwei Endpunkte in einem better-auth-Plugin (`apps/api/src/invitation-register-pl
 - **Code:** 6 Ziffern, 10 Minuten, höchstens 5 Fehlversuche (danach verbraucht), neuer Code ersetzt den alten; in der DB nur ein HMAC (Server-Geheimnis, Einladung, Adresse).
 - **Adresse gebunden (`emailLocked`):** `email` muss der Einladungsadresse entsprechen; `emailVerified` = true (ob die Einladung per Mail ging, ist nicht gespeichert).
 - Die Session ist normal (kein `viaLoginCode`) und für better-auth frisch, damit `passkey.addPasskey` direkt klappt. Der alte Magic-Link-Weg und `POST /invitations/:token/accept` bleiben unverändert.
+
+## MCP-Server (2026-12-28, [ADR-0026](../architecture/decisions/ADR-0026-mcp-server.md))
+Code: `apps/api/src/mcp/` und `apps/api/src/oauth/`. Aktiv, sobald der erste Eintrag in `APP_ORIGIN` HTTPS nutzt oder lokal ist, sonst antworten alle Pfade mit 404. Das Gateway reicht `/mcp` und `/.well-known/oauth-*` an die API weiter.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/mcp` | Streamable HTTP, zustandslos, JSON-Antworten. Nur mit OAuth-Token, nie mit Session-Cookie. GET und DELETE: 405 |
+| GET | `/.well-known/oauth-protected-resource[/mcp]` | Metadaten der Ressource (RFC 9728) |
+| GET | `/.well-known/oauth-authorization-server` | Metadaten des OAuth-Servers (RFC 8414) |
+| POST | `/api/oauth/register` | Client-Registrierung (RFC 7591), ohne Speicherung: Die Client-ID ist signiert |
+| GET | `/api/oauth/authorize` | Prüft Client, Rücksprungadresse und PKCE (S256), leitet auf `/connect` |
+| POST | `/api/oauth/token`, `/api/oauth/revoke` | Code oder Refresh-Token einlösen, widerrufen |
+| GET, DELETE | `/api/v1/me/mcp/connections[/:id]` | Verbindungen auflisten und trennen |
+| GET, POST | `/api/v1/me/mcp/request`, `/decision` | Angaben und Entscheidung der Freigabeseite |
+
+- **Tokens:** Zugriff 1 h, Refresh 90 Tage mit Rotation. Taucht ein ersetztes Refresh-Token später als 60 s wieder auf, endet die Verbindung. Codes gelten 2 min und liegen im Speicher der API (eine Instanz, wie die Rate Limits).
+- **Rechte:** `read` oder `write` (schließt `read` ein). Die Person entscheidet, nie mehr als angefragt.
+- **Jede Anfrage** prüft Sperre, aktives Konto und aktuelle Rechtstexte (422 `consent.required` als JSON-RPC-Fehler) und sieht nur das eigene Konto.
+- **Werkzeuge:** `list_profiles`, `list_documents`, `get_document`, `get_notation_help`; mit `write` zusätzlich `create_document` und `update_document` (verlangt `revision`). Kein Löschen, kein Export, keine Handschriftproben. Texte auf Arbeitsblättern sind lesbar, aber nur in der App änderbar.
+- **Rate Limits:** `RATE_LIMITS.mcp*` und `RATE_LIMITS.oauth*` im Vertrag.
+- Antworten auf `/mcp` und den OAuth-Pfaden tragen kein `Content-Length`, weil manche Webfilter sie sonst beschädigen.
+- **Tests:** `apps/api/test/mcp.test.ts`, `oauth-units.test.ts`, `tests/e2e/mcp-flow.spec.ts`.

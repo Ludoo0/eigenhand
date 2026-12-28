@@ -71,6 +71,13 @@
       "when": 1795967840684,
       "tag": "0009_unknown_serpent_society",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798413491533,
+      "tag": "0010_mcp_connections",
+      "breakpoints": true
     }
   ]
 }

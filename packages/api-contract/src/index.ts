@@ -5,6 +5,7 @@ export * from "./endpoints.ts";
 export * from "./exports.ts";
 export * from "./layout.ts";
 export * from "./limits.ts";
+export * from "./mcp.ts";
 export * from "./ops.ts";
 export * from "./paths.ts";
 export * from "./problem.ts";

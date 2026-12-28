@@ -7,8 +7,10 @@ import { countPlaintextRows } from "./crypto/index.ts";
 import { newId } from "./db/ids.ts";
 import type { AuthCtx, Deps, SessionUser } from "./deps.ts";
 import { ProblemError, problemResponse } from "./errors.ts";
+import { mcpRoutes } from "./mcp/routes.ts";
 import { createHttpMetrics, renderMetrics } from "./metrics.ts";
 import { apiRateLimit, appConfig, clientIp, enforceRateLimit } from "./middleware/rate-limit.ts";
+import { oauthRoutes } from "./oauth/routes.ts";
 import { createRateLimiter, type RateLimiter } from "./ratelimit.ts";
 import { routes } from "./routes/index.ts";
 import { securityHeaders } from "./security.ts";
@@ -142,6 +144,10 @@ export function createApp(deps?: Deps) {
     if (ip !== "unknown") headers.set(CLIENT_IP_HEADER, ip);
     return handler(new Request(c.req.raw, { headers }));
   });
+
+  // MCP-Server und sein OAuth-Server (ADR-0026)
+  app.route("/", oauthRoutes);
+  app.route("/", mcpRoutes);
 
   app.use("/api/v1/*", async (c, next) => {
     const type = c.req.header("content-type") ?? "";

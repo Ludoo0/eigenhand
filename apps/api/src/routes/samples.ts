@@ -31,7 +31,8 @@ import {
   libraryVersions,
   loadLibrary,
 } from "../services/library.ts";
-import { getProfileOr404, profileOut } from "./profiles.ts";
+import { getProfileOr404 } from "../services/profiles.ts";
+import { profileOut } from "./profiles.ts";
 
 const { sampleSessions, sampleCells, glyphLibraries, glyphs, glyphVariants, profiles } = schema;
 

@@ -41,13 +41,17 @@ export default defineConfig({
     host: true,
     port: Number(process.env.VITE_PORT ?? 5173),
     strictPort: true,
-    proxy: {
-      "/api": {
-        target: process.env.API_TARGET ?? "http://localhost:3000",
-        changeOrigin: true,
-        // echte Client-IP für das Rate Limit der API
-        xfwd: true,
-      },
-    },
+    // API, dazu MCP-Endpunkt und OAuth-Metadaten (ADR-0026)
+    proxy: Object.fromEntries(
+      ["/api", "^/mcp$", "/.well-known/oauth-"].map((path) => [
+        path,
+        {
+          target: process.env.API_TARGET ?? "http://localhost:3000",
+          changeOrigin: true,
+          // echte Client-IP für das Rate Limit der API
+          xfwd: true,
+        },
+      ]),
+    ),
   },
 });

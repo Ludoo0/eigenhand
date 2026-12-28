@@ -19,11 +19,11 @@ import { iso, jsonBody, params } from "../http.ts";
 import { rateLimitPerAccount } from "../middleware/rate-limit.ts";
 import { requireMember } from "../middleware/session.ts";
 import { inAccount } from "../scope.ts";
+import { getDocumentOr404 } from "../services/documents.ts";
 import { enqueueJob } from "../services/jobs.ts";
+import { getProfileOr404 } from "../services/profiles.ts";
 import { snapshotFields } from "../services/worksheets.ts";
-import { getDocumentOr404 } from "./documents.ts";
 import { storageUsed } from "./me.ts";
-import { getProfileOr404 } from "./profiles.ts";
 
 const { exports: exportsTable, documents } = schema;
 

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AdminCard } from "@/features/account/AdminCard";
 import { ConsentsCard } from "@/features/account/ConsentsCard";
 import { DataCard } from "@/features/account/DataCard";
+import { McpCard } from "@/features/account/McpCard";
 import { PasskeysCard } from "@/features/account/PasskeysCard";
 import { QuotaCard } from "@/features/account/QuotaCard";
 import { SessionsCard } from "@/features/account/SessionsCard";
@@ -12,6 +13,7 @@ export function AccountSections({ isAdmin }: { isAdmin: boolean }) {
     <>
       <PasskeysCard />
       <SessionsCard />
+      <McpCard />
       <ConsentsCard />
       <QuotaCard />
       <DataCard />
