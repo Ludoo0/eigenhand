@@ -1,6 +1,6 @@
 import { ProblemCode, type RateLimitRule } from "@gng/api-contract";
+import { getConnInfo } from "@hono/bun";
 import type { Context, MiddlewareHandler } from "hono";
-import { getConnInfo } from "hono/bun";
 import type { AppEnv } from "../app.ts";
 import { DEFAULT_CONFIG } from "../deps.ts";
 import { ProblemError } from "../errors.ts";
