@@ -16,7 +16,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23",
+    "hono": "^5.0.5",
     "nodemailer": "^11.1.0",
     "pg-boss": "^12.43.0",
     "postgres": "^4.3.0",
