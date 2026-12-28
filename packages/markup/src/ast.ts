@@ -62,11 +62,7 @@ export type Block =
   | { type: "newpage"; span: SourceSpan };
 
 export type WarningCode =
-  | "unsupported_tex"
-  | "missing_glyph"
-  | "word_too_long"
-  | "overflow"
-  | "unknown";
+  "unsupported_tex" | "missing_glyph" | "word_too_long" | "overflow" | "unknown";
 
 export interface Warning {
   code: WarningCode;
@@ -103,15 +99,7 @@ export interface MathRegion {
  * code_block (```lang, außer `rechnen`), quote `> x`, table `| a | b |` (+ Trennzeile), html `<tag>`.
  */
 export type MarkdownConversionKind =
-  | "bold"
-  | "italic"
-  | "link"
-  | "image"
-  | "code"
-  | "code_block"
-  | "quote"
-  | "table"
-  | "html";
+  "bold" | "italic" | "link" | "image" | "code" | "code_block" | "quote" | "table" | "html";
 
 /** Eine Umwandlung mit Quellbereich (ganzes Konstrukt inkl. Markern, bei `quote` nur der Marker). */
 export interface MarkdownConversion {
