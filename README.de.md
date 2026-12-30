@@ -122,6 +122,8 @@ Den Überblick gibt [docs/architecture/overview.md](docs/architecture/overview.m
 Beiträge sind willkommen. Bitte lies vorher **[CONTRIBUTING.md](CONTRIBUTING.md)**, besonders die Regeln zu privaten Daten. Sicherheitslücken meldest du bitte vertraulich, wie in [SECURITY.md](SECURITY.md) beschrieben.
 
 ## Projektstatus
+Hintergrund und technische Entscheidungen stehen auf der [Projektseite](https://ludoo.dev/projects/eigenhand).
+
 Eigenhand ist ein privates Projekt für Familie und Freunde, das offen geteilt wird. Es gibt keinen öffentlichen Dienst und keine Support-Zusage. Issues und Pull Requests werden nach Zeit und Interesse bearbeitet. Getestet ist es mit Goodnotes 7.1.36 auf dem iPad, der Sync über iCloud oder die Goodnotes Cloud ist ungetestet.
 
 ## Lizenz

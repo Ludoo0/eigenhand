@@ -23,6 +23,9 @@ export const landing: LandingTexts = {
   tagline: "Eigenhand · typed text in your own handwriting",
   unofficial: "Unofficial project, not affiliated with Goodnotes.",
 
+  aboutProject: "About the project",
+  aboutProjectUrl: "https://ludoo.dev/en/projects/eigenhand",
+
   how: "How it works",
   demo: "Demo",
 
