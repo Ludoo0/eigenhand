@@ -3,7 +3,7 @@
 > **Stand:** 2026-12-30 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
-- **Umgesetzt auf `feature/english-landing`, noch nicht gemergt (2026-12-30): Englische Startseite unter `/en` und Datenschutzseite unter `/en/privacy`** ([ADR-0027, Ergänzung](architecture/decisions/ADR-0027-zweisprachigkeit.md)). Nur sichtbar bei `DEMO_MODE=showcase`. Getestet: Unit-Tests, Dev-Server und Produktions-Stack lokal (mit und ohne Kontakt/Impressum, `off`) auf Chromium und WebKit. Beim Deploy Web- und Gateway-Image gemeinsam neu bauen. Ungetestet: echtes iPad.
+- **Umgesetzt und in Betrieb (2026-12-30, PR #26, Release v0.4.1): Englische Startseite unter `/en` und Datenschutzseite unter `/en/privacy`** ([ADR-0027, Ergänzung](architecture/decisions/ADR-0027-zweisprachigkeit.md)). Nur sichtbar bei `DEMO_MODE=showcase`. Getestet: Unit-Tests, Dev-Server und Produktions-Stack lokal (mit und ohne Kontakt/Impressum, `off`) auf Chromium und WebKit, nach dem Deploy dieselbe Stack-Suite gegen die laufende Instanz und Lighthouse mobil. Web- und Gateway-Image immer gemeinsam aktualisieren. Ungetestet: echtes iPad.
 - **Umgesetzt und in Betrieb (2026-12-30, Release v0.4.0): Englische Oberfläche ([ADR-0027](architecture/decisions/ADR-0027-zweisprachigkeit.md)).** Deutsch bleibt vollwertige zweite Sprache.
   - Englisch und deutsch: die ganze App samt Admin, `/connect` und Datenschutzseite, Mails, Datenexport, MCP-Texte. Vor der Anmeldung gilt die eigene Auswahl, sonst der Browser, danach `accounts.locale`. Bestehende Konten bleiben deutsch, keine Migration.
   - Englisch: `README.md` (deutsch in `README.de.md`), `process/deploy.md`, `SECURITY.md`, `.env.production.example`, Meldungen von Compose, Startprüfung und Backup-Skripten. Die alte MinIO-Umstellung steht jetzt in [umstieg-minio-rustfs.md](process/umstieg-minio-rustfs.md).
@@ -169,7 +169,7 @@
 Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandidaten nur nach eigener Entscheidung mit ADR: weitere Stifttypen, Vorlagen und Stapel-Export, Mitgliedschaft in mehreren Konten.
 
 ## Verlauf
-- **2026-12-30:** Englische Oberfläche und englische Anleitungen umgesetzt (ADR-0027, Etappe 1, PR #25) und deployt. **Release v0.4.0** (signierter Tag).
+- **2026-12-30:** Englische Oberfläche und englische Anleitungen umgesetzt (ADR-0027, Etappe 1, PR #25) und deployt. **Release v0.4.0** (signierter Tag). Danach englische Startseite `/en` und Datenschutzseite `/en/privacy` (Etappe 2, PR #26), deployt, **Release v0.4.1**.
 - **2026-12-28:** MCP-Server mit OAuth umgesetzt (ADR-0026, PR #19), vom Inhaber deployt. **Release v0.3.0** (signierter Tag).
 - **2026-11-29:**
   - **Release v0.2.0** (signierter Tag auf `e0979c5`, GitHub-Release mit Hinweis auf die RustFS-Migration). Inhaber hat die Produktion nach `deploy.md` vollständig migriert; Befund dabei: `s3-copy` meldete leere Zugangsdaten/fehlenden Einmal-Container nur unklar. Nachgebessert: `s3-copy` prüft Erreichbarkeit und nennt die scheiternde Seite mit Hinweis, `deploy.md` hat einen geprüften Schritt 0 (Zugangsdaten laden) und Prüfungen/Fehlerhilfe in Schritt 3 und 5.
