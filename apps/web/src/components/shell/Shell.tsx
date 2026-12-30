@@ -6,6 +6,7 @@ import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountHost } from "@/features/account/AccountHost";
 import { afterSignIn, savePendingConnect } from "@/features/account/pending-connect";
+import { langOf, switchLang, tx } from "@/i18n";
 import { useMe } from "@/lib/hooks";
 import { LANDING_TITLE, titleForPath, useDocumentTitle } from "@/lib/page-title";
 import { usePublicConfig } from "@/lib/public-config";
@@ -13,15 +14,15 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Dokumente", icon: FileText, testId: "nav-documents" },
-  { to: "/profiles", label: "Profile", icon: Users, testId: "nav-profiles" },
-  { to: "/settings", label: "Einstellungen", icon: Settings, testId: "nav-settings" },
+  { to: "/", label: tx.common.documents, icon: FileText, testId: "nav-documents" },
+  { to: "/profiles", label: tx.common.profiles, icon: Users, testId: "nav-profiles" },
+  { to: "/settings", label: tx.common.settings, icon: Settings, testId: "nav-settings" },
 ] as const;
 
 /** Nur für Instanz-Admins sichtbar; der Server prüft unabhängig (`requireAdmin`). */
 const ADMIN_NAV_ITEM = {
   to: "/admin",
-  label: "Verwaltung",
+  label: tx.common.admin,
   icon: ShieldCheck,
   testId: "nav-admin",
 } as const;
@@ -80,6 +81,11 @@ export function Shell(): React.JSX.Element {
   useEffect(() => {
     if (serverTheme) setTheme(serverTheme);
   }, [serverTheme, setTheme]);
+  // Nach der Anmeldung gilt die Sprache des Kontos (ADR-0027); `switchLang` lädt nur bei Abweichung neu.
+  const accountLocale = me.data?.locale;
+  useEffect(() => {
+    if (accountLocale) switchLang(langOf(accountLocale));
+  }, [accountLocale]);
   const signedIn = Boolean(me.data);
   // Showcase: Besucher ohne Anmeldung sehen unter "/" die Landingpage statt der Weiterleitung zum Login.
   // Der Modus kommt aus /api/v1/public/config (Rückfall: VITE_DEMO_MODE). Vor der Antwort wird nicht zum Login geleitet.
@@ -129,7 +135,7 @@ export function Shell(): React.JSX.Element {
     <div data-testid="app-shell" className="flex min-h-dvh bg-bg text-text">
       {!focused && signedIn && (
         <nav
-          aria-label="Hauptnavigation"
+          aria-label={tx.common.mainNav}
           className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:sticky sm:inset-x-auto sm:top-0 sm:h-dvh sm:w-16 sm:shrink-0 sm:flex-col sm:justify-start sm:gap-2 sm:border-t-0 sm:border-r sm:py-3 sm:pb-0 sm:pl-[env(safe-area-inset-left)]"
         >
           <LogoLink className="hidden size-11 sm:mb-2 sm:flex" />
@@ -163,7 +169,7 @@ export function Shell(): React.JSX.Element {
             className="flex items-center gap-2 bg-warning/15 px-4 py-2 text-small text-text"
           >
             <WifiOff className="size-4 text-warning" aria-hidden="true" />
-            Offline – Änderungen werden gespeichert, sobald du wieder online bist.
+            {tx.common.offlineBanner}
           </div>
         )}
         {content}

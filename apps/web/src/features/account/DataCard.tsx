@@ -22,6 +22,7 @@ import {
   formatDateTime,
   formatDay,
 } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { ReauthCancelledError } from "@/lib/reauth";
@@ -50,16 +51,13 @@ export function DataCard() {
   return (
     <Card data-testid="data-card">
       <CardHeader>
-        <CardTitle className="text-h2">Deine Daten</CardTitle>
-        <CardDescription>
-          Du kannst alles mitnehmen (ZIP mit Proben, Dokumenten und Kontodaten) oder dein Konto
-          löschen lassen.
-        </CardDescription>
+        <CardTitle className="text-h2">{tx.account.yourData}</CardTitle>
+        <CardDescription>{tx.account.yourDataHint}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <section aria-labelledby="export-title" className="flex flex-col gap-3">
           <h3 id="export-title" className="text-body font-medium">
-            Datenexport
+            {tx.account.dataExport}
           </h3>
           {e && (
             <p
@@ -70,7 +68,7 @@ export function DataCard() {
             >
               {EXPORT_STATUS_LABEL[e.status]}
               {e.status === "ready" && e.downloadExpiresAt
-                ? ` · Download bis ${formatDateTime(e.downloadExpiresAt)}`
+                ? tx.account.downloadUntil(formatDateTime(e.downloadExpiresAt))
                 : ""}
             </p>
           )}
@@ -81,13 +79,13 @@ export function DataCard() {
               data-testid="export-start"
               onClick={() => start.mutate(undefined, { onError })}
             >
-              {busy ? "Läuft …" : "Datenexport anfordern"}
+              {busy ? tx.common.running : tx.account.requestExport}
             </Button>
             {e?.status === "ready" && (
               <Button asChild data-testid="export-download">
                 <a href={paths.account.dataExportFile} download>
                   <Download aria-hidden="true" />
-                  ZIP herunterladen
+                  {tx.account.downloadZip}
                 </a>
               </Button>
             )}
@@ -99,13 +97,13 @@ export function DataCard() {
           className="flex flex-col gap-3 border-t border-border pt-5"
         >
           <h3 id="delete-title" className="text-body font-medium">
-            Konto löschen
+            {tx.account.deleteAccount}
           </h3>
           {d ? (
             <div className="flex flex-col gap-3" data-testid="deletion-pending">
               <p>
-                Dein Konto wird am <strong>{formatDay(d.effectiveAt)}</strong> endgültig gelöscht
-                (noch {daysLeft(d.effectiveAt)} Tage). Bis dahin kannst du es zurückholen.
+                {tx.account.deletionOn} <strong>{formatDay(d.effectiveAt)}</strong>{" "}
+                {tx.account.deletionIn} {daysLeft(d.effectiveAt)} {tx.account.deletionDaysLeft}
               </p>
               <div>
                 <Button
@@ -115,20 +113,17 @@ export function DataCard() {
                   onClick={() =>
                     cancel.mutate(undefined, {
                       onError,
-                      onSuccess: () => toast.success("Löschung abgebrochen."),
+                      onSuccess: () => toast.success(tx.account.deletionCancelled),
                     })
                   }
                 >
-                  Löschung abbrechen
+                  {tx.account.cancelDeletion}
                 </Button>
               </div>
             </div>
           ) : (
             <>
-              <p className="text-small text-muted">
-                Alle Profile, Proben und Dokumente werden nach einer Wartezeit von 7 Tagen endgültig
-                gelöscht. In dieser Zeit kannst du abbrechen.
-              </p>
+              <p className="text-small text-muted">{tx.account.deleteHint}</p>
               <div>
                 <Button
                   variant="destructive"
@@ -139,7 +134,7 @@ export function DataCard() {
                   }}
                 >
                   <Trash2 aria-hidden="true" />
-                  Konto löschen …
+                  {tx.account.deleteAccountDots}
                 </Button>
               </div>
             </>
@@ -150,9 +145,9 @@ export function DataCard() {
       <ConfirmDialog
         open={dialog}
         onOpenChange={setDialog}
-        title="Konto wirklich löschen?"
-        description="Nach 7 Tagen sind alle Daten weg. Gib zur Bestätigung deine E-Mail-Adresse ein."
-        confirmLabel="Löschung beantragen"
+        title={tx.account.deleteConfirmTitle}
+        description={tx.account.deleteConfirmText}
+        confirmLabel={tx.account.requestDeletion}
         destructive
         busy={request.isPending || !emailMatches}
         testId="deletion-dialog"
@@ -161,13 +156,15 @@ export function DataCard() {
             onError,
             onSuccess: () => {
               setDialog(false);
-              toast.success("Löschung beantragt.");
+              toast.success(tx.account.deletionRequested);
             },
           })
         }
       >
         <div className="flex flex-col gap-2">
-          <Label htmlFor="delete-confirm">Deine E-Mail-Adresse: {email}</Label>
+          <Label htmlFor="delete-confirm">
+            {tx.account.yourEmail} {email}
+          </Label>
           <Input
             id="delete-confirm"
             data-testid="deletion-confirm-email"

@@ -1,6 +1,6 @@
 # Spec 11 – Roadmap
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 (ADR-0022: ein Nutzer, ein Konto; REQ-RMP-055 gestrichen, REQ-RMP-056 neu) · **Verwandt:** [00 Produkt](00-produkt.md) · [Architektur](../architecture/overview.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md) · alle Specs [00](00-produkt.md)–[10](10-nichtfunktional.md)
+> **Status:** Entwurf · **Stand:** 2026-12-30 (REQ-RMP-053 teilweise umgesetzt; davor ADR-0022: ein Nutzer, ein Konto; REQ-RMP-055 gestrichen, REQ-RMP-056 neu) · **Verwandt:** [00 Produkt](00-produkt.md) · [Architektur](../architecture/overview.md) · [06 Export](06-export.md) · [10 Nichtfunktional](10-nichtfunktional.md) · alle Specs [00](00-produkt.md)–[10](10-nichtfunktional.md)
 
 Jede Phase endet mit überprüfbaren **Exit-Kriterien**. Eine Phase gilt erst als abgeschlossen, wenn alle MUSS-Anforderungen dieser Phase aus den Specs 00–10 umgesetzt und ihre Akzeptanzkriterien erfüllt sind. Zeitangaben sind grobe Schätzungen für eine Person in Teilzeit und dienen nur der Orientierung.
 
@@ -155,7 +155,7 @@ Jede Phase endet mit überprüfbaren **Exit-Kriterien**. Eine Phase gilt erst al
 - REQ-RMP-050 (KANN): ML-Handschrift-Engine, z. B. DiffInk, selbst trainiert für lateinische Schrift, hinter der Engine-Schnittstelle (REQ-NFR-070). Trainiert wird nur mit `research_use`-Einwilligung (REQ-ACC-032). Vorher Lizenzen der Trainingsdaten klären ([Recherche 02](../research/02-handschrift-synthese.md)).
 - REQ-RMP-051 (KANN): Weitere Stifttypen (Füller mit Druckkontur, Bleistift mit Kraft pro Punkt), Highlighter.
 - REQ-RMP-052 (KANN): Eigene GoodNotes-Notizen als zusätzliche Proben importieren (Reader aus Phase 0, Zuordnung von Zeichen zu Strichen).
-- REQ-RMP-053 (KANN): Englische UI, weitere Sprachen und Zeichensätze.
+- REQ-RMP-053 (KANN): Englische UI (App umgesetzt, [ADR-0027](../architecture/decisions/ADR-0027-zweisprachigkeit.md); Startseite und Demo offen), weitere Sprachen und Zeichensätze.
 - REQ-RMP-054 (KANN): Vorlagenbibliothek (Briefpapier, Karteikarten), Stapel-Export.
 - ~~REQ-RMP-055 (KANN): Mitgliedschaft in mehreren Konten (REQ-ACC-005).~~ Gestrichen durch [ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md): Jeder Nutzer ist für sich.
 - REQ-RMP-056 (SOLL, mittelfristig): **Konten ganz entfernen**, alles hängt direkt am Nutzer (`user_id`): Tabellen umstellen, `account_members` streichen, Datenschlüssel pro Nutzer mit Umschlüsselung, MinIO-Objekte umbenennen, Backup-Format anpassen. Eigener ADR und eigene Phase mit Backup, Probelauf gegen eine Kopie der Produktions-DB und Restore-Test ([ADR-0022](../architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md), „Mittelfristiges Ziel“).

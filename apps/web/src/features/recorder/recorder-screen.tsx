@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { markLibraryBuilding } from "@/features/profiles/building";
+import { isOptionalField } from "@/features/profiles/paper";
+import { fmtPercent, tx } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
@@ -118,9 +120,9 @@ export function RecorderScreen(props: RecorderScreenProps) {
       },
       onChange: setSync,
       onError: (_cellKey, error) =>
-        toast.error(`Speichern hat nicht geklappt. ${errorMessage(error)}`, {
+        toast.error(tx.recorder.saveFailed(errorMessage(error)), {
           id: "recorder-save-error",
-          action: { label: "Erneut versuchen", onClick: () => void queueRef.current?.flush() },
+          action: { label: tx.common.retry, onClick: () => void queueRef.current?.flush() },
         }),
     });
   }
@@ -216,7 +218,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
     async (afterFlush: () => void) => {
       cancelTimer();
       const ok = await queue.flush();
-      if (!ok) toast.error("Ein Teil ist noch nicht gespeichert. Er wird später nachgeholt.");
+      if (!ok) toast.error(tx.recorder.partUnsaved);
       afterFlush();
     },
     [queue, cancelTimer],
@@ -228,7 +230,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
     try {
       const ok = await queue.flush();
       if (!ok) {
-        toast.error("Es ist noch nicht alles gespeichert. Versuche es gleich noch einmal.");
+        toast.error(tx.recorder.notAllSaved);
         return;
       }
       if (!demo && sessionId) {
@@ -238,11 +240,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
         if (res?.job?.id) markLibraryBuilding(profileId, res.job.id);
         forgetSession(profileId, setKey);
       }
-      toast.success(
-        demo
-          ? "Übung beendet. Im Übungsmodus wird nichts an den Server geschickt."
-          : "Geschafft! Deine Handschrift wird jetzt aufbereitet.",
-      );
+      toast.success(demo ? tx.recorder.practiceDone : tx.recorder.finished);
       router.history.push(props.back);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -253,10 +251,10 @@ export function RecorderScreen(props: RecorderScreenProps) {
 
   const statusText =
     sync.failed > 0
-      ? `Nicht gespeichert (${sync.failed})`
+      ? tx.recorder.notSavedCount(sync.failed)
       : sync.saving || sync.pending > 0
-        ? "Speichert …"
-        : "Alles gespeichert";
+        ? tx.common.saving
+        : tx.recorder.allSaved;
 
   return (
     <div
@@ -265,7 +263,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
       data-demo={demo || undefined}
     >
       <header className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2">
-        <Button variant="ghost" size="icon" aria-label="Zurück" onClick={goBack}>
+        <Button variant="ghost" size="icon" aria-label={tx.common.back} onClick={goBack}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 truncate text-body font-medium">
@@ -274,7 +272,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
         <div
           data-testid="recorder-progress"
           role="progressbar"
-          aria-label="Fortschritt"
+          aria-label={tx.common.progress}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -286,7 +284,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
               style={{ width: `${percent}%` }}
             />
           </div>
-          <span className="w-12 text-right text-small tabular-nums">{percent} %</span>
+          <span className="w-12 text-right text-small tabular-nums">{fmtPercent(percent)}</span>
         </div>
         {calibrated && (
           <Button
@@ -296,7 +294,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
             onClick={() => setDialogOpen(true)}
           >
             <Ruler aria-hidden="true" />
-            Kalibrieren
+            {tx.recorder.calibrate}
           </Button>
         )}
       </header>
@@ -306,15 +304,12 @@ export function RecorderScreen(props: RecorderScreenProps) {
           data-testid="recorder-demo"
           className="border-b border-border bg-surface-2 px-4 py-1 text-center text-small text-muted"
         >
-          Übungsmodus: Ohne Server, deine Striche bleiben nur auf diesem Gerät.
+          {tx.recorder.practiceMode}
         </div>
       )}
       {!calibrated && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-4 py-2 text-small">
-          <span>
-            Damit deine Schrift in echter Größe ankommt, kalibriere dein Gerät einmalig. Bis dahin
-            gilt ein Standardwert.
-          </span>
+          <span>{tx.recorder.calibrateHint}</span>
           <Button
             data-testid="recorder-calibrate"
             variant="outline"
@@ -322,26 +317,35 @@ export function RecorderScreen(props: RecorderScreenProps) {
             onClick={() => setDialogOpen(true)}
           >
             <Ruler aria-hidden="true" />
-            Einmalig kalibrieren
+            {tx.recorder.calibrateOnce}
           </Button>
         </div>
       )}
 
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        {group && isOptionalField(`${setKey}.${group.label}`) && (
+          <p data-testid="recorder-optional" className="text-small text-muted">
+            {tx.recorder.optionalChar}
+          </p>
+        )}
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p data-testid="recorder-prompt" aria-live="polite" className="text-h2">
-            Schreibe bitte: <span className="text-display">{group?.label ?? ""}</span>
+            {tx.recorder.pleaseWrite} <span className="text-display">{group?.label ?? ""}</span>
           </p>
           <p
             data-testid="recorder-variant-label"
             aria-live="polite"
             className="text-body text-muted"
           >
-            Variante {state.activeVariant + 1} von {cells.length}
+            {tx.recorder.variant} {state.activeVariant + 1} {tx.common.of} {cells.length}
           </p>
         </div>
 
-        <div className="flex gap-4 overflow-x-auto pb-2" role="group" aria-label="Schreibfelder">
+        <div
+          className="flex gap-4 overflow-x-auto pb-2"
+          role="group"
+          aria-label={tx.recorder.cells}
+        >
           {cells.map((cell, i) => (
             <RecorderCell
               key={cell.cellKey}
@@ -371,7 +375,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
             onClick={() => active && onClear(active.cellKey)}
           >
             <Eraser aria-hidden="true" />
-            Feld leeren
+            {tx.recorder.clearCell}
           </Button>
           <Button
             data-testid="recorder-undo"
@@ -384,10 +388,10 @@ export function RecorderScreen(props: RecorderScreenProps) {
             }}
           >
             <Undo2 aria-hidden="true" />
-            Rückgängig
+            {tx.common.undo}
           </Button>
           <Button data-testid="recorder-next" className="sm:ml-auto" onClick={goNext}>
-            Weiter
+            {tx.recorder.next}
           </Button>
         </div>
 
@@ -400,7 +404,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
               checked={allowTouch}
               onChange={(e) => setAllowTouch(e.target.checked)}
             />
-            Maus/Finger erlauben
+            {tx.recorder.allowMouse}
           </label>
           <label className="flex min-h-11 items-center gap-2">
             <input
@@ -413,7 +417,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
                 store.getState().setAutoAdvance(e.target.checked);
               }}
             />
-            Automatisch weiter
+            {tx.recorder.autoAdvance}
           </label>
           <span
             data-testid="recorder-saving"
@@ -426,7 +430,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
 
         <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-border pt-4">
           <Button data-testid="recorder-later" variant="outline" onClick={goBack}>
-            Später weitermachen
+            {tx.recorder.later}
           </Button>
           {hasInk && (
             <Button
@@ -434,25 +438,23 @@ export function RecorderScreen(props: RecorderScreenProps) {
               disabled={completing}
               onClick={() => void complete()}
             >
-              Sitzung abschließen
+              {tx.recorder.finish}
             </Button>
           )}
           {hasInk && !allDone && (
-            <span className="text-small text-muted">
-              Es fehlen noch Zeichen. Du kannst sie später ergänzen.
-            </span>
+            <span className="text-small text-muted">{tx.recorder.missingLater}</span>
           )}
         </div>
         {noPressure && (
           <p className="text-small text-muted" aria-live="polite">
-            Stift ohne Drucksensor erkannt – Druck wird aus dem Tempo simuliert.
+            {tx.recorder.noPressure}
           </p>
         )}
       </main>
 
       <nav
         data-testid="recorder-charbar"
-        aria-label="Zeichen"
+        aria-label={tx.recorder.characters}
         className="flex items-center gap-1 overflow-x-auto border-t border-border bg-surface px-2 py-1"
       >
         {state.groups.map((g, i) => {
@@ -469,7 +471,7 @@ export function RecorderScreen(props: RecorderScreenProps) {
               title={short ? undefined : g.label}
               data-status={status}
               aria-current={isActive ? "true" : undefined}
-              aria-label={`${shown}${short ? "" : `: ${g.label}`}, ${status === "complete" ? "fertig" : status === "partial" ? "teilweise" : "offen"}`}
+              aria-label={`${shown}${short ? "" : `: ${g.label}`}, ${status === "complete" ? tx.recorder.charDone : status === "partial" ? tx.recorder.charPartial : tx.recorder.charOpen}`}
               onClick={() => {
                 cancelTimer();
                 store.getState().setActive(i);
@@ -497,7 +499,8 @@ export function RecorderScreen(props: RecorderScreenProps) {
           );
         })}
         <span className="ml-2 shrink-0 whitespace-nowrap pr-2 text-small text-muted">
-          ● fertig ○ offen ({capturedCells(state)}/{totalCells(state)})
+          {tx.recorder.legend}
+          {capturedCells(state)}/{totalCells(state)})
         </span>
       </nav>
 

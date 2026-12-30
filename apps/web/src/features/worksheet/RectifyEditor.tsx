@@ -7,6 +7,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { imageWidthFor, pageImageUrl, rectifyWorksheet, waitForJob } from "./api.ts";
@@ -24,13 +25,18 @@ import {
 const LOUPE_PX = 120;
 const LOUPE_FACTOR = 3;
 const HIT_PX = 44;
-const LABELS = ["oben links", "oben rechts", "unten rechts", "unten links"] as const;
+const LABELS = [
+  tx.worksheet.topLeft,
+  tx.worksheet.topRight,
+  tx.worksheet.bottomRight,
+  tx.worksheet.bottomLeft,
+] as const;
 
 type Target = "a4" | "a4_landscape" | "auto";
 const TARGETS: { id: Target; label: string }[] = [
-  { id: "auto", label: "Automatisch" },
-  { id: "a4", label: "A4 hoch" },
-  { id: "a4_landscape", label: "A4 quer" },
+  { id: "auto", label: tx.worksheet.auto },
+  { id: "a4", label: tx.worksheet.a4Portrait },
+  { id: "a4_landscape", label: tx.worksheet.a4Landscape },
 ];
 
 export function initialCorners(
@@ -169,16 +175,14 @@ export function RectifyEditor(props: {
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {props.pageCount > 1 && (
           <p data-testid="rectify-step" className="mb-1 text-h2">
-            Seite {props.pageIndex + 1} von {props.pageCount}
+            {tx.common.page} {props.pageIndex + 1} {tx.common.of} {props.pageCount}
           </p>
         )}
         <p className="mb-2 flex items-start gap-2 text-body" data-testid="rectify-hint">
           <Camera className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
-            Zieh die vier Punkte auf die Ecken des Blatts.
-            <span className="block text-small text-muted">
-              Mit der Lupe siehst du genau, wo der Punkt sitzt.
-            </span>
+            {tx.worksheet.dragCorners}
+            <span className="block text-small text-muted">{tx.worksheet.loupeHint}</span>
           </span>
         </p>
         <div
@@ -195,15 +199,18 @@ export function RectifyEditor(props: {
               imageWidthFor(fitW, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1),
               props.imageVersion,
             )}
-            alt={`Foto, Seite ${props.pageIndex + 1}`}
+            alt={tx.worksheet.photoPage(props.pageIndex + 1)}
             draggable={false}
             onLoad={onImgLoad}
-            onError={() => setError("Das Foto konnte nicht geladen werden.")}
+            onError={() => setError(tx.worksheet.photoFailed)}
             className="absolute inset-0 size-full"
           />
           {!loaded && !error && (
             <div className="absolute inset-0 grid place-items-center">
-              <Loader2 className="size-6 animate-spin text-muted" aria-label="Foto wird geladen" />
+              <Loader2
+                className="size-6 animate-spin text-muted"
+                aria-label={tx.worksheet.photoLoading}
+              />
             </div>
           )}
           <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
@@ -220,7 +227,7 @@ export function RectifyEditor(props: {
               key={i}
               type="button"
               data-testid={`rectify-corner-${i}`}
-              aria-label={`Ecke ${LABELS[i]}`}
+              aria-label={tx.worksheet.corner(LABELS[i])}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 setActive(i);
@@ -274,11 +281,14 @@ export function RectifyEditor(props: {
       <div className="border-t border-border bg-surface px-3 py-2">
         <details className="mb-2" data-testid="rectify-options">
           <summary className="min-h-11 cursor-pointer py-2.5 text-small text-muted">
-            Weitere Optionen
+            {tx.worksheet.moreOptions}
           </summary>
           <div className="grid gap-2 pb-2">
-            <fieldset className="flex flex-wrap items-center gap-1" aria-label="Format des Blatts">
-              <legend className="sr-only">Format des Blatts</legend>
+            <fieldset
+              className="flex flex-wrap items-center gap-1"
+              aria-label={tx.worksheet.sheetFormat}
+            >
+              <legend className="sr-only">{tx.worksheet.sheetFormat}</legend>
               {TARGETS.map((t) => (
                 <label
                   key={t.id}
@@ -308,8 +318,8 @@ export function RectifyEditor(props: {
                 onChange={(e) => setScanLook(e.target.checked)}
               />
               <span>
-                Scan-Look
-                <span className="block text-muted">Macht den Hintergrund weiß wie ein Scan.</span>
+                {tx.worksheet.scanLook}
+                <span className="block text-muted">{tx.worksheet.scanLookHint}</span>
               </span>
             </label>
           </div>
@@ -320,7 +330,7 @@ export function RectifyEditor(props: {
             onClick={() => void apply()}
             disabled={busy || !valid}
           >
-            {busy ? "Wird entzerrt …" : "Passt so – weiter"}
+            {busy ? tx.worksheet.rectifying : tx.worksheet.looksGood}
           </Button>
           <button
             type="button"
@@ -329,7 +339,7 @@ export function RectifyEditor(props: {
             disabled={busy}
             className="min-h-11 text-small text-accent underline underline-offset-4 disabled:opacity-50"
           >
-            {props.skipLabel ?? "Foto unverändert verwenden"}
+            {props.skipLabel ?? tx.worksheet.useUnchanged}
           </button>
           {error && (
             <span role="alert" data-testid="rectify-error" className="text-small text-danger">
@@ -340,7 +350,7 @@ export function RectifyEditor(props: {
       </div>
       {!valid && (
         <p role="status" className="px-3 pb-2 text-small text-danger" data-testid="rectify-invalid">
-          Die Punkte liegen so nicht auf einem Blatt. Zieh sie auf die vier Ecken des Blatts.
+          {tx.worksheet.cornersInvalid}
         </p>
       )}
     </div>

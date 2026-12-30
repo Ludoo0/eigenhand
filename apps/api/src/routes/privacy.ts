@@ -9,6 +9,7 @@ import { type Db, schema } from "../db/index.ts";
 import { appOrigins, env } from "../env.ts";
 import { notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody } from "../http.ts";
+import { langOfAccount } from "../lang.ts";
 import { deletionRequestedMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireFreshAuth, requireMemberLoose } from "../middleware/session.ts";
@@ -300,10 +301,10 @@ privacyRoutes.post("/account/deletion", requireMemberLoose, requireFreshAuth, as
     ip: clientIp(c),
   });
   // Keine Profilnamen oder Inhalte in der Mail (REQ-ACC-014).
-  const mail = deletionRequestedMail({
-    effectiveAt: new Date(d.effectiveAt),
-    settingsUrl: `${appOrigins(env)[0]}/settings`,
-  });
+  const mail = deletionRequestedMail(
+    { effectiveAt: new Date(d.effectiveAt), settingsUrl: `${appOrigins(env)[0]}/settings` },
+    await langOfAccount(deps.db, ctx.accountId),
+  );
   await deps
     .sendMail(ctx.email, mail.subject, mail.text, mail.html)
     .catch((err) => console.error("deletion mail failed", String(err)));

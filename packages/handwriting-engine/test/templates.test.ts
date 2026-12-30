@@ -38,6 +38,21 @@ describe("Vorlagen-Sets (Spec 02 §2)", () => {
     expect(templateFieldsForPhase(2).some((f) => f.text === "≤")).toBe(true);
   });
 
+  test("Englische Sätze und weitere Zeichen sind optional (ADR-0027)", () => {
+    const en = getTemplateSet("saetze_en");
+    expect(en.required).toBe(false);
+    expect(en.fields).toHaveLength(8);
+    expect(en.fields.every((f) => f.glyphKind === null && /^[\x20-\x7e]+$/.test(f.text))).toBe(
+      true,
+    );
+    const extra = getTemplateSet("zeichen");
+    expect(extra.required).toBe(false);
+    expect(extra.fields.map((f) => f.text)).toEqual(["$", "£", "&", "@", "#"]);
+    // Jedes Zeichen gehört zu genau einem Set mit `char`-Glyphen (Ziffern stehen bewusst doppelt in Mathe).
+    const basis = new Set(getTemplateSet("basis").fields.map((f) => f.text));
+    expect(extra.fields.some((f) => basis.has(f.text))).toBe(false);
+  });
+
   test("Hilfslinien liegen im Feld und sind geordnet; Basis-Feld 24 × 24 mm, x-Höhe 4 mm", () => {
     for (const s of TEMPLATE_SETS)
       for (const f of s.fields) {

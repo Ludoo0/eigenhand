@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { tx } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { getAuthClient, passkeySupported } from "@/lib/auth-client";
 import { qk, useMe } from "@/lib/hooks";
@@ -37,7 +38,7 @@ export function ReauthDialog() {
     setError(null);
     try {
       const r = await getAuthClient().signIn.passkey();
-      if (r?.error) throw new Error(r.error.message ?? "Die Bestätigung hat nicht geklappt.");
+      if (r?.error) throw new Error(r.error.message ?? tx.account.confirmFailed);
       await qc.invalidateQueries({ queryKey: qk.me });
       close(true);
     } catch (e) {
@@ -69,16 +70,14 @@ export function ReauthDialog() {
     <Dialog open={open} onOpenChange={(o) => !o && close(false)}>
       <DialogContent data-testid="reauth-dialog">
         <DialogHeader>
-          <DialogTitle>Bitte bestätige, dass du es bist</DialogTitle>
-          <DialogDescription>
-            Für diese Aktion muss deine Anmeldung ganz frisch sein. Das dauert nur einen Moment.
-          </DialogDescription>
+          <DialogTitle>{tx.account.reauthTitle}</DialogTitle>
+          <DialogDescription>{tx.account.reauthText}</DialogDescription>
         </DialogHeader>
 
         {linkSent ? (
           <p role="status" data-testid="reauth-link-sent">
-            Wir haben dir einen Link an <strong>{me.data?.email}</strong> geschickt. Öffne ihn auf
-            diesem Gerät und starte die Aktion danach noch einmal.
+            {tx.account.reauthLinkOnWay} <strong>{me.data?.email}</strong>{" "}
+            {tx.account.reauthLinkOpen}
           </p>
         ) : (
           <div className="flex flex-col gap-3">
@@ -89,7 +88,7 @@ export function ReauthDialog() {
                 data-testid="reauth-passkey"
               >
                 <KeyRound aria-hidden="true" />
-                Mit Passkey bestätigen
+                {tx.account.confirmWithPasskey}
               </Button>
             )}
             <Button
@@ -99,7 +98,7 @@ export function ReauthDialog() {
               data-testid="reauth-magic-link"
             >
               <Mail aria-hidden="true" />
-              Link per E-Mail schicken
+              {tx.account.sendEmailLink}
             </Button>
           </div>
         )}

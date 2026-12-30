@@ -8,6 +8,7 @@ import {
   type McpScope,
   PenSpec,
   ProblemCode,
+  serverTextEn,
   Uuid,
 } from "@gng/api-contract";
 import type { PaperSpec } from "@gng/ink-core";
@@ -68,14 +69,16 @@ async function run(fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await fn();
   } catch (err) {
-    if (err instanceof ProblemError)
+    if (err instanceof ProblemError) {
+      const title = serverTextEn(err.title);
       return fail(
         err.code === ProblemCode.documentRevisionConflict
-          ? `${err.title} Lies es mit get_document neu und wende die Änderung auf den aktuellen Text an.`
-          : err.title,
+          ? `${title} Read it again with get_document and apply the change to the current text.`
+          : title,
       );
+    }
     console.error("mcp tool failed", err);
-    return fail("Interner Fehler im Eigenhand-Server.");
+    return fail("Internal error in the Eigenhand server.");
   }
 }
 
@@ -102,7 +105,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   });
   /** Hinweise des Parsers, z. B. nicht unterstützte LaTeX-Befehle. */
   const written = (d: DocumentOut) => {
-    const warnings = parse(d.source).warnings.map((w) => w.message);
+    const warnings = parse(d.source).warnings.map((w) => serverTextEn(w.message));
     return ok({ ...summary(d), ...(warnings.length > 0 && { warnings }) });
   };
 
@@ -111,7 +114,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "list_profiles",
     {
-      title: "Handschrift-Profile auflisten",
+      title: "List handwriting profiles",
       description:
         "List the handwriting profiles. ready=false means no handwriting has been recorded yet, so documents have no strokes.",
       annotations: readOnly,
@@ -132,7 +135,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "list_documents",
     {
-      title: "Dokumente auflisten",
+      title: "List documents",
       description:
         "List documents, most recently changed first, without their text. Pass nextCursor as cursor for more.",
       inputSchema: {
@@ -162,7 +165,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "get_document",
     {
-      title: "Dokument lesen",
+      title: "Read document",
       description: "Read one document with its full text and current revision.",
       inputSchema: { id: Uuid },
       annotations: readOnly,
@@ -185,7 +188,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "get_notation_help",
     {
-      title: "Schreibweise nachschlagen",
+      title: "Look up the notation",
       description:
         "Explains the text notation: headings, lists, underline, page breaks, fractions, formulas and written arithmetic. Read it before writing a text.",
       annotations: readOnly,
@@ -198,7 +201,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "create_document",
     {
-      title: "Dokument anlegen",
+      title: "Create document",
       description:
         "Create a new document with a text. Returns its url for the user and warnings about unsupported notation.",
       inputSchema: {
@@ -220,12 +223,14 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
           const all = await listProfiles(db, accountId);
           if (all.length > 1)
             return fail(
-              `Es gibt mehrere Profile, bitte profileId angeben: ${all.map((p) => `${p.displayName} (${p.id})`).join(", ")}`,
+              `There are several profiles, please pass profileId: ${all.map((p) => `${p.displayName} (${p.id})`).join(", ")}`,
             );
           profile = all[0];
         }
         if (!profile)
-          return fail("Es gibt noch kein Handschrift-Profil. Lege es zuerst in der App an.");
+          return fail(
+            "There is no handwriting profile yet. The user has to create one in the app first.",
+          );
         const d = await createDocument(
           db,
           accountId,
@@ -245,7 +250,7 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
   server.registerTool(
     "update_document",
     {
-      title: "Dokument ändern",
+      title: "Update document",
       description:
         "Replace the title and/or the whole text of a document. Read it with get_document first and pass its revision.",
       inputSchema: {
@@ -259,10 +264,10 @@ export function createMcpServer({ db, accountId, scope, appUrl }: McpContext): M
     ({ id, revision, title, text }) =>
       run(async () => {
         if (title === undefined && text === undefined)
-          return fail("Nichts zu ändern: Gib title oder text an.");
+          return fail("Nothing to change: pass title or text.");
         const before = await documentOut(db, accountId, await getDocumentOr404(db, accountId, id));
         if (text !== undefined && isWorksheet(before))
-          return fail("Texte auf Arbeitsblättern lassen sich nur in der App ändern.");
+          return fail("Texts on worksheets can only be changed in the app.");
         return written(
           await patchDocument(db, accountId, id, {
             revision,

@@ -1,12 +1,13 @@
 import { PublicConfig, paths } from "@gng/api-contract";
 import { useQuery } from "@tanstack/react-query";
 import { readLandingConfig, safeUrl } from "@/features/landing/config";
+import { tx } from "@/i18n";
 
 export type { PublicConfig };
 
 /** Öffentliche Laufzeit-Konfiguration (ADR-0025, `GET /api/v1/public/config`, ohne Anmeldung); Schema im Vertrag. */
 export const PUBLIC_CONFIG_PATH = paths.publicConfig;
-const DEFAULT_CONTACT_LABEL = "Zugang anfragen";
+const DEFAULT_CONTACT_LABEL = tx.common.requestAccess;
 
 /** Rückfall aus den `VITE_`-Variablen (Dev/E2E) bzw. „nicht gesetzt“. */
 export function fallbackPublicConfig(

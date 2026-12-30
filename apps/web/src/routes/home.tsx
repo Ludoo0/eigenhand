@@ -6,6 +6,7 @@ import { CardSkeletons, EmptyState, ErrorState, PageHeader } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { WorksheetList } from "@/features/worksheet/WorksheetList";
+import { intlLocale, tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useCreateDocument, useDeleteDocument, useDocuments, useProfiles } from "@/lib/hooks";
 
@@ -14,7 +15,7 @@ const NewWorksheetFlow = lazy(() =>
   import("@/features/worksheet/NewWorksheetFlow").then((m) => ({ default: m.NewWorksheetFlow })),
 );
 
-const dateFmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
+const dateFmt = new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" });
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ export function HomePage() {
       await navigate({ to: "/documents/$id", params: { id: doc.id } });
     } catch (e) {
       toast.error(errorMessage(e), {
-        action: { label: "Erneut versuchen", onClick: () => void newDocument() },
+        action: { label: tx.common.retry, onClick: () => void newDocument() },
       });
     }
   };
@@ -52,7 +53,7 @@ export function HomePage() {
   return (
     <section data-testid="page-home" className="mx-auto w-full max-w-5xl p-6">
       <PageHeader
-        title="Dokumente"
+        title={tx.common.documents}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -62,7 +63,7 @@ export function HomePage() {
               data-testid="new-worksheet"
             >
               <FileText aria-hidden="true" />
-              Neues Arbeitsblatt
+              {tx.home.newWorksheet}
             </Button>
             <Button
               onClick={() => void newDocument()}
@@ -70,7 +71,7 @@ export function HomePage() {
               data-testid="new-document"
             >
               <FilePlus2 aria-hidden="true" />
-              Neues Dokument
+              {tx.home.newDocument}
             </Button>
           </div>
         }
@@ -83,11 +84,11 @@ export function HomePage() {
       ) : items.length === 0 ? (
         <EmptyState
           testId="documents-empty"
-          title="Noch keine Dokumente"
-          description="Lege ein Dokument an, tippe einen Text und lass ihn in deiner Handschrift erscheinen."
+          title={tx.home.empty}
+          description={tx.home.emptyText}
           action={
             <Button onClick={() => void newDocument()} disabled={!firstProfile}>
-              Erstes Dokument anlegen
+              {tx.home.createFirst}
             </Button>
           }
         />
@@ -103,7 +104,7 @@ export function HomePage() {
                     data-testid={`document-${d.id}`}
                     className="text-h2 outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
                   >
-                    {d.title || "Ohne Titel"}
+                    {d.title || tx.common.untitled}
                   </Link>
                   <p className="text-small text-muted">
                     {d.worksheetId && (
@@ -111,20 +112,20 @@ export function HomePage() {
                         data-testid={`document-worksheet-badge-${d.id}`}
                         className="mr-1 rounded bg-accent/15 px-1.5 py-0.5 text-accent"
                       >
-                        Arbeitsblatt
+                        {tx.common.worksheet}
                       </span>
                     )}
-                    {d.pageCount} {d.pageCount === 1 ? "Seite" : "Seiten"} ·{" "}
+                    {d.pageCount} {d.pageCount === 1 ? tx.common.pageLower : tx.common.pagesLower} ·{" "}
                     {dateFmt.format(new Date(d.updatedAt))}
                   </p>
                   <Button
                     variant="ghost"
                     size="icon"
                     className="relative z-10 mt-auto self-end"
-                    aria-label={`„${d.title || "Ohne Titel"}“ löschen`}
+                    aria-label={tx.home.deleteLabel(d.title || tx.common.untitled)}
                     data-testid={`document-delete-${d.id}`}
                     onClick={() => {
-                      if (window.confirm("Dokument wirklich löschen?"))
+                      if (window.confirm(tx.home.deleteConfirm))
                         remove.mutate(d.id, { onError: (e) => toast.error(errorMessage(e)) });
                     }}
                   >

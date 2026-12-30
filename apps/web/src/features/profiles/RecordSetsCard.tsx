@@ -3,17 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { tx } from "@/i18n";
 import { useSampleTemplates } from "@/lib/hooks";
-import { percent } from "./paper";
-
-/** Anzeigetitel, falls die Vorlagenliste (noch) nicht geladen ist. */
-export const SET_TITLES: Record<string, string> = {
-  basis: "Basis",
-  verbindungen: "Verbindungen",
-  saetze: "Kontrollsätze",
-  mathe: "Mathe",
-  griechisch: "Griechisch & Extra",
-};
+import { isSetOffered, percent, setText } from "./paper";
 
 /**
  * Karte „Proben-Sets“: Jedes Vorlagen-Set der API (Basis, Mathe, Griechisch …) mit Abdeckung und
@@ -27,12 +19,14 @@ export function RecordSetsCard({
   bySet: Coverage["bySet"];
 }) {
   const templates = useSampleTemplates();
-  const items = templates.data?.items ?? [];
+  const items = (templates.data?.items ?? [])
+    .filter((t) => isSetOffered(t.key, bySet))
+    .map((t) => ({ ...t, ...setText(t.key, t) }));
   if (items.length === 0) return null;
   return (
     <Card data-testid="record-sets-card">
       <CardHeader>
-        <CardTitle className="text-h2">Proben-Sets</CardTitle>
+        <CardTitle className="text-h2">{tx.profiles.sampleSets}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col gap-3">
@@ -50,7 +44,7 @@ export function RecordSetsCard({
                   <p className="text-small text-muted">{t.description}</p>
                   <div
                     role="progressbar"
-                    aria-label={`Abdeckung ${t.title}`}
+                    aria-label={tx.profiles.coverageOf(t.title)}
                     aria-valuenow={done}
                     aria-valuemin={0}
                     aria-valuemax={100}
@@ -67,7 +61,7 @@ export function RecordSetsCard({
                     data-testid={`record-set-link-${t.key}`}
                   >
                     <PenLine aria-hidden="true" />
-                    {done > 0 ? `${t.title} ergänzen` : `${t.title} aufnehmen`}
+                    {done > 0 ? tx.profiles.setExtend(t.title) : tx.profiles.setRecord(t.title)}
                   </Link>
                 </Button>
               </li>

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { tx } from "@/i18n";
 
 interface Props {
   open: boolean;
@@ -34,7 +35,7 @@ export function ConfirmDialog(p: Props) {
         {p.children}
         <DialogFooter>
           <Button variant="outline" onClick={() => p.onOpenChange(false)}>
-            Abbrechen
+            {tx.common.cancel}
           </Button>
           <Button
             variant={p.destructive ? "destructive" : "default"}

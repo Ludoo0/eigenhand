@@ -202,6 +202,8 @@ export type AdminUserList = z.infer<typeof AdminUserList>;
 export const CreateAdminInvitationBody = z.object({
   email: z.email().max(254).optional(),
   sendMail: z.boolean().optional(),
+  /** Sprache der Einladungsmail; ohne Angabe die Sprache der Anfrage. */
+  lang: z.enum(["de", "en"]).optional(),
 });
 export type CreateAdminInvitationBody = z.infer<typeof CreateAdminInvitationBody>;
 

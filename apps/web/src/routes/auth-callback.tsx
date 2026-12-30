@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { afterSignIn } from "@/features/account/pending-connect";
+import { tx } from "@/i18n";
 import { qk, useMe } from "@/lib/hooks";
 
 /** Rückkehrroute nach dem Magic Link: Sitzung prüfen, dann zur Startseite (oder zurück zur offenen Freigabe). */
@@ -30,16 +31,16 @@ export function AuthCallbackPage() {
     >
       {failed ? (
         <>
-          <h1 className="text-h1">Der Link ist abgelaufen</h1>
-          <p className="text-muted">Fordere einfach einen neuen Link an.</p>
+          <h1 className="text-h1">{tx.auth.linkExpired}</h1>
+          <p className="text-muted">{tx.auth.requestNewLink}</p>
           <Button onClick={() => void navigate({ to: "/login" })} data-testid="callback-retry">
-            Zur Anmeldung
+            {tx.auth.toSignIn}
           </Button>
         </>
       ) : (
         <div role="status" className="flex flex-col items-center gap-3">
           <Skeleton className="h-6 w-48" />
-          <p className="text-muted">Du wirst angemeldet …</p>
+          <p className="text-muted">{tx.auth.signingYouIn}</p>
         </div>
       )}
     </section>

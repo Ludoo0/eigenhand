@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/features/account/ConfirmDialog";
 import { formatDateTime } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { getAuthClient, passkeySupported } from "@/lib/auth-client";
 
@@ -21,11 +22,8 @@ const KEY = ["passkeys"] as const;
 
 /** better-auth meldet Fehler als { error } statt zu werfen. */
 function unwrap<T extends { error?: { message?: string; code?: string } | null }>(r: T): T {
-  if (r.error?.code === "SESSION_NOT_FRESH")
-    throw new Error(
-      "Deine Anmeldung ist zu lange her. Bitte melde dich neu an (Link per E-Mail oder Code vom Admin) und füge den Passkey dann innerhalb von 10 Minuten hinzu.",
-    );
-  if (r.error) throw new Error(r.error.message ?? "Das hat nicht geklappt.");
+  if (r.error?.code === "SESSION_NOT_FRESH") throw new Error(tx.account.passkeyNotFresh);
+  if (r.error) throw new Error(r.error.message ?? tx.account.didNotWork);
   return r;
 }
 
@@ -55,7 +53,7 @@ export function PasskeysCard() {
       unwrap(await getAuthClient().passkey.addPasskey({ name: name.trim() || undefined })),
     onSuccess: () => {
       setName("");
-      toast.success("Passkey hinzugefügt.");
+      toast.success(tx.account.passkeyAdded);
       return refresh();
     },
     onError,
@@ -85,15 +83,12 @@ export function PasskeysCard() {
     <Card data-testid="passkeys-card">
       <CardHeader>
         <CardTitle className="text-h2">Passkeys</CardTitle>
-        <CardDescription>
-          Mit einem Passkey meldest du dich per Fingerabdruck, Gesichtserkennung oder Gerätecode an.
-          Der Link per E-Mail bleibt als Alternative.
-        </CardDescription>
+        <CardDescription>{tx.account.passkeysHint}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {!supported ? (
           <p data-testid="passkeys-unsupported" className="text-small text-muted">
-            Passkeys gehen nur über eine sichere Verbindung (HTTPS) in einem unterstützten Browser.
+            {tx.account.passkeysUnsupported}
           </p>
         ) : (
           <>
@@ -116,7 +111,7 @@ export function PasskeysCard() {
                     </p>
                     {p.createdAt && (
                       <p className="text-small text-muted">
-                        Angelegt {formatDateTime(new Date(p.createdAt).toISOString())}
+                        {tx.account.created} {formatDateTime(new Date(p.createdAt).toISOString())}
                       </p>
                     )}
                   </div>
@@ -124,7 +119,7 @@ export function PasskeysCard() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Passkey ${p.name || ""} umbenennen`}
+                      aria-label={tx.account.passkeyRenameLabel(p.name || "")}
                       data-testid={`passkey-rename-${p.id}`}
                       onClick={() => setRenaming({ id: p.id, name: p.name ?? "" })}
                     >
@@ -133,7 +128,7 @@ export function PasskeysCard() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Passkey ${p.name || ""} löschen`}
+                      aria-label={tx.account.passkeyDeleteLabel(p.name || "")}
                       data-testid={`passkey-delete-${p.id}`}
                       onClick={() => setRemoving(p)}
                     >
@@ -144,7 +139,7 @@ export function PasskeysCard() {
               ))}
               {list.data?.length === 0 && (
                 <li className="text-small text-muted" data-testid="passkeys-empty">
-                  Noch kein Passkey eingerichtet.
+                  {tx.account.passkeysNone}
                 </li>
               )}
             </ul>
@@ -156,19 +151,19 @@ export function PasskeysCard() {
               }}
             >
               <div className="flex min-w-48 flex-1 flex-col gap-2">
-                <Label htmlFor="passkey-name">Name für das neue Passkey (optional)</Label>
+                <Label htmlFor="passkey-name">{tx.account.passkeyNameNew}</Label>
                 <Input
                   id="passkey-name"
                   data-testid="passkey-name"
                   value={name}
                   maxLength={60}
-                  placeholder="z. B. iPad"
+                  placeholder={tx.account.passkeyPlaceholder}
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
               <Button type="submit" disabled={add.isPending} data-testid="passkey-add">
                 <KeyRound aria-hidden="true" />
-                Passkey hinzufügen
+                {tx.account.passkeyAdd}
               </Button>
             </form>
           </>
@@ -178,15 +173,15 @@ export function PasskeysCard() {
       <ConfirmDialog
         open={renaming !== null}
         onOpenChange={(o) => !o && setRenaming(null)}
-        title="Passkey umbenennen"
-        description="Ein Name hilft dir, deine Geräte auseinanderzuhalten."
-        confirmLabel="Speichern"
+        title={tx.account.passkeyRename}
+        description={tx.account.passkeyRenameHint}
+        confirmLabel={tx.common.save}
         busy={rename.isPending}
         testId="passkey-rename-dialog"
         onConfirm={() => renaming && renaming.name.trim() && rename.mutate(renaming)}
       >
         <div className="flex flex-col gap-2">
-          <Label htmlFor="passkey-rename-input">Name</Label>
+          <Label htmlFor="passkey-rename-input">{tx.common.name}</Label>
           <Input
             id="passkey-rename-input"
             data-testid="passkey-rename-input"
@@ -199,9 +194,9 @@ export function PasskeysCard() {
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
-        title="Passkey löschen?"
-        description="Mit diesem Gerät kannst du dich dann nicht mehr per Passkey anmelden."
-        confirmLabel="Löschen"
+        title={tx.account.passkeyDeleteTitle}
+        description={tx.account.passkeyDeleteText}
+        confirmLabel={tx.common.delete}
         destructive
         busy={remove.isPending}
         testId="passkey-delete-dialog"

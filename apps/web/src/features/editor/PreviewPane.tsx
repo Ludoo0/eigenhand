@@ -2,6 +2,7 @@ import type { InkDocument, PaperSpec } from "@gng/ink-core";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { fmtPercent, tx } from "@/i18n";
 import { InkPage } from "./InkPage";
 
 const MM_TO_PX = 96 / 25.4;
@@ -99,7 +100,7 @@ export function PreviewPane({
   return (
     <section
       data-testid="preview"
-      aria-label="Vorschau"
+      aria-label={tx.common.preview}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <div className="flex flex-col gap-2 border-b border-border bg-surface px-3 py-2">
@@ -111,7 +112,7 @@ export function PreviewPane({
         <div
           data-testid="preview-loading"
           role="progressbar"
-          aria-label="Vorschau wird aktualisiert"
+          aria-label={tx.editor.previewUpdating}
           className="absolute inset-x-0 top-0 z-10 h-1 animate-pulse bg-accent"
           style={{ top: 0 }}
         />
@@ -128,7 +129,7 @@ export function PreviewPane({
       >
         {renderError ? (
           <p role="alert" className="p-4 text-danger">
-            Die Vorschau konnte nicht erstellt werden. Ändere den Text oder versuche es erneut.
+            {tx.editor.previewFailed}
           </p>
         ) : page ? (
           <div className="mx-auto w-fit">
@@ -151,7 +152,7 @@ export function PreviewPane({
             variant="ghost"
             size="icon"
             data-testid="preview-prev"
-            aria-label="Vorherige Seite"
+            aria-label={tx.common.previousPage}
             disabled={safeIdx <= 0}
             onClick={() => setPageIdx(safeIdx - 1)}
           >
@@ -162,13 +163,13 @@ export function PreviewPane({
             aria-live="polite"
             className="text-small tabular-nums"
           >
-            Seite {pageCount ? safeIdx + 1 : 0} / {pageCount}
+            {tx.common.page} {pageCount ? safeIdx + 1 : 0} / {pageCount}
           </span>
           <Button
             variant="ghost"
             size="icon"
             data-testid="preview-next"
-            aria-label="Nächste Seite"
+            aria-label={tx.common.nextPage}
             disabled={safeIdx >= pageCount - 1}
             onClick={() => setPageIdx(safeIdx + 1)}
           >
@@ -188,7 +189,7 @@ export function PreviewPane({
             variant="ghost"
             size="icon"
             data-testid="preview-zoom-out"
-            aria-label="Verkleinern"
+            aria-label={tx.common.zoomOut}
             onClick={() => setZoom((z) => clamp(z / 1.25))}
           >
             <Minus />
@@ -196,17 +197,17 @@ export function PreviewPane({
           <Button
             variant="ghost"
             size="sm"
-            aria-label="Zwischen Seitenbreite und 100 Prozent umschalten"
+            aria-label={tx.editor.toggleZoom}
             onClick={toggleZoom}
             className="min-w-16 tabular-nums"
           >
-            {realPct} %
+            {fmtPercent(realPct)}
           </Button>
           <Button
             variant="ghost"
             size="icon"
             data-testid="preview-zoom-in"
-            aria-label="Vergrößern"
+            aria-label={tx.common.zoomIn}
             onClick={() => setZoom((z) => clamp(z * 1.25))}
           >
             <Plus />

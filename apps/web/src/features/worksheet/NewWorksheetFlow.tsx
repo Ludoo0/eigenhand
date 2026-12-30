@@ -8,6 +8,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Camera, FileUp, Loader2, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { serverText, tx } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useCreateDocument } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -31,11 +32,11 @@ const ACCEPT =
   "application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
 const LABEL = {
-  prepare: "Dein Foto wird vorbereitet …",
-  upload: "Dein Blatt wird hochgeladen …",
-  analyze: "Wir suchen die Schreibfelder auf deinem Blatt …",
-  reanalyze: "Wir suchen die Schreibfelder noch einmal, jetzt mit dem entzerrten Foto …",
-  create: "Dein Dokument wird angelegt …",
+  prepare: tx.worksheet.stepPrepare,
+  upload: tx.worksheet.stepUpload,
+  analyze: tx.worksheet.stepAnalyze,
+  reanalyze: tx.worksheet.stepReanalyze,
+  create: tx.worksheet.stepCreate,
 } as const;
 
 export const stripExt = (name: string): string => name.replace(/\.[^./\\]+$/, "").trim();
@@ -91,9 +92,7 @@ export function NewWorksheetFlow({
       const busy = e instanceof ApiError && (e.status === 422 || e.status === 409);
       setStep({
         name: "error",
-        message: busy
-          ? "Das Blatt wird noch untersucht. Warte einen Moment und tippe dann auf „Noch einmal versuchen“."
-          : errorMessage(e),
+        message: busy ? tx.worksheet.stillAnalyzing : errorMessage(e),
       });
     }
   };
@@ -123,7 +122,10 @@ export function NewWorksheetFlow({
       }
       const ws = await waitForAnalysis(res.worksheet.id, { signal: ctl.signal });
       if (ws.analysisStatus === "failed")
-        throw new JobFailedError(ws.analysisError ?? "Die Analyse ist fehlgeschlagen.", null);
+        throw new JobFailedError(
+          ws.analysisError ? serverText(ws.analysisError) : tx.worksheet.analysisFailed,
+          null,
+        );
       if (ws.pages.some((p) => p.isPhoto))
         setStep({ name: "rectify", worksheet: ws, page: firstPhoto(ws, 0), version: 0 });
       else await finish(ws);
@@ -154,7 +156,9 @@ export function NewWorksheetFlow({
     if (current.analysisStatus === "failed") {
       setStep({
         name: "error",
-        message: current.analysisError ?? "Die Analyse ist fehlgeschlagen.",
+        message: current.analysisError
+          ? serverText(current.analysisError)
+          : tx.worksheet.analysisFailed,
       });
       return;
     }
@@ -170,16 +174,16 @@ export function NewWorksheetFlow({
       data-testid="new-worksheet-flow"
       role="dialog"
       aria-modal="true"
-      aria-label="Arbeitsblatt hinzufügen"
+      aria-label={tx.worksheet.addWorksheet}
       className="fixed inset-0 z-50 flex flex-col bg-bg text-text"
     >
       <header className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2">
-        <h2 className="text-h2">Arbeitsblatt hinzufügen</h2>
+        <h2 className="text-h2">{tx.worksheet.addWorksheet}</h2>
         <Button
           variant="ghost"
           size="icon"
           className="ml-auto"
-          aria-label="Schließen"
+          aria-label={tx.common.close}
           data-testid="ws-flow-close"
           onClick={() => {
             abort.current?.abort();
@@ -192,10 +196,7 @@ export function NewWorksheetFlow({
 
       {step.name === "pick" && (
         <div className="mx-auto flex w-full max-w-xl min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
-          <p className="text-muted">
-            Wähle eine PDF-Datei oder ein Foto von deinem Arbeitsblatt. Bei Fotos kannst du mehrere
-            Seiten nacheinander aufnehmen.
-          </p>
+          <p className="text-muted">{tx.worksheet.chooseHint}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant={files.length > 0 ? "outline" : "default"}
@@ -203,9 +204,7 @@ export function NewWorksheetFlow({
               onClick={() => fileInput.current?.click()}
             >
               <FileUp aria-hidden="true" />
-              {files.length > 0
-                ? "Weiteres Foto oder weitere Datei"
-                : "Datei auswählen (PDF oder Foto)"}
+              {files.length > 0 ? tx.worksheet.anotherFile : tx.worksheet.chooseFile}
             </Button>
             <Button
               variant="outline"
@@ -214,8 +213,8 @@ export function NewWorksheetFlow({
             >
               <Camera aria-hidden="true" />
               {files.length > 0 && lastSource === "camera"
-                ? "Weitere Seite fotografieren"
-                : "Mit Kamera fotografieren"}
+                ? tx.worksheet.anotherPhoto
+                : tx.worksheet.takePhoto}
             </Button>
           </div>
           <input
@@ -243,13 +242,14 @@ export function NewWorksheetFlow({
             }}
           />
           <p className="text-small text-muted" data-testid="ws-capture-tips">
-            Tipps für Fotos: Lege das Blatt flach hin, sorge für gleichmäßiges Licht ohne Schatten
-            und fotografiere das ganze Blatt mit etwas Rand.
+            {tx.worksheet.photoTips}
           </p>
 
           {files.length > 0 && (
             <p className="text-small font-medium" data-testid="ws-selected-title">
-              {files.length === 1 ? "Deine Auswahl" : `Deine Auswahl: ${files.length} Seiten`}
+              {files.length === 1
+                ? tx.worksheet.selection
+                : tx.worksheet.selectionPages(files.length)}
             </p>
           )}
           {files.length > 0 && (
@@ -265,7 +265,7 @@ export function NewWorksheetFlow({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`„${f.name}“ entfernen`}
+                    aria-label={tx.worksheet.removeFile(f.name)}
                     onClick={() => setFiles((cur) => cur.filter((_, k) => k !== i))}
                   >
                     <Trash2 className="text-danger" />
@@ -283,7 +283,7 @@ export function NewWorksheetFlow({
           )}
           <div className="mt-auto flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>
-              Abbrechen
+              {tx.common.cancel}
             </Button>
             {files.length > 0 && (
               <Button
@@ -291,7 +291,7 @@ export function NewWorksheetFlow({
                 disabled={issues.length > 0}
                 onClick={() => void start()}
               >
-                {photoCount > 1 ? `Weiter mit ${photoCount} Fotos` : "Weiter"}
+                {photoCount > 1 ? tx.worksheet.continuePhotos(photoCount) : tx.common.continue}
               </Button>
             )}
           </div>
@@ -334,15 +334,13 @@ export function NewWorksheetFlow({
           <p role="alert" data-testid="ws-error" className="text-danger">
             {step.message}
           </p>
-          <p className="text-small text-muted">
-            Prüfe deine Internetverbindung oder wähle das Blatt noch einmal aus.
-          </p>
+          <p className="text-small text-muted">{tx.worksheet.checkConnection}</p>
           <Button
             variant="outline"
             data-testid="ws-error-back"
             onClick={() => setStep({ name: "pick" })}
           >
-            Noch einmal versuchen
+            {tx.worksheet.retryOnce}
           </Button>
         </div>
       )}

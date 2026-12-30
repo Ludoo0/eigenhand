@@ -89,7 +89,8 @@ export async function containerOf(service: string): Promise<string> {
     `label=com.docker.compose.service=${service}`,
   ]);
   const id = r.stdout.trim().split(/\s+/)[0];
-  if (!id) throw new Error(`Container für Dienst „${service}“ läuft nicht (bun run infra:up)`);
+  if (!id)
+    throw new Error(`the container of service "${service}" is not running (bun run infra:up)`);
   return id;
 }
 
@@ -145,7 +146,7 @@ export async function run(
     const secrets = Object.values(env);
     const head = redactArgs(cmd).slice(0, 4).join(" ");
     throw new Error(
-      `${redact(head, secrets)} … endete mit ${code}: ${redact(stderr.trim().slice(0, 500), secrets)}`,
+      `${redact(head, secrets)} … exited with ${code}: ${redact(stderr.trim().slice(0, 500), secrets)}`,
     );
   }
   return { code, stdout, stderr };
@@ -255,7 +256,7 @@ export async function decryptFile(src: string, dest: string, passphrase: string)
     const head = Buffer.alloc(MAGIC.length + 28);
     await fh.read(head, 0, head.length, 0);
     if (!head.subarray(0, MAGIC.length).equals(MAGIC))
-      throw new Error(`${src}: kein GNGENC1-Format`);
+      throw new Error(`${src}: not in GNGENC1 format`);
     const salt = head.subarray(8, 24);
     const iv = head.subarray(24, 36);
     const tag = Buffer.alloc(16);
@@ -285,7 +286,7 @@ export function decryptBytes(blob: Uint8Array, passphrase: string): Buffer {
   const buf = Buffer.from(blob);
   const head = MAGIC.length + 28;
   if (buf.length < head + 16 || !buf.subarray(0, MAGIC.length).equals(MAGIC))
-    throw new Error("kein GNGENC1-Format");
+    throw new Error("not in GNGENC1 format");
   const decipher = createDecipheriv(
     "aes-256-gcm",
     scryptSync(passphrase, buf.subarray(8, 24), 32),
@@ -331,5 +332,5 @@ export function objectsTarName(files: Record<string, unknown>): string {
   for (const base of ["objects.tar", "minio.tar"]) {
     if (base in files || `${base}.enc` in files) return base;
   }
-  throw new Error("Backup enthält kein Objekt-tar (objects.tar / minio.tar)");
+  throw new Error("the backup contains no object archive (objects.tar / minio.tar)");
 }

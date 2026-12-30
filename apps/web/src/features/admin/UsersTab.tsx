@@ -32,6 +32,7 @@ import {
   formatDay,
   matchesSearch,
 } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { ReauthCancelledError } from "@/lib/reauth";
 import { copyText, StatusBadge } from "./shared";
@@ -70,21 +71,21 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
       <div className="flex flex-wrap gap-2">
         <Input
           type="search"
-          aria-label="Nutzer suchen"
-          placeholder="Name oder E-Mail suchen"
+          aria-label={tx.admin.searchUsers}
+          placeholder={tx.admin.searchPlaceholder}
           data-testid="admin-users-search"
           className="min-w-48 flex-1"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <select
-          aria-label="Status filtern"
+          aria-label={tx.admin.filterStatus}
           data-testid="admin-users-status"
           className="h-11 rounded-md border border-input bg-surface-2 px-3"
           value={status}
           onChange={(e) => setStatus(e.target.value as AdminStatus | "all")}
         >
-          <option value="all">Alle</option>
+          <option value="all">{tx.admin.all}</option>
           {(Object.keys(ADMIN_STATUS_LABEL) as AdminStatus[]).map((s) => (
             <option key={s} value={s}>
               {ADMIN_STATUS_LABEL[s]}
@@ -93,7 +94,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
         </select>
       </div>
       {rows.length === 0 ? (
-        <EmptyState title="Keine Nutzer gefunden" testId="admin-users-empty" />
+        <EmptyState title={tx.admin.noUsers} testId="admin-users-empty" />
       ) : (
         <ul className="flex flex-col gap-2" data-testid="admin-user-list">
           {rows.map((u) => {
@@ -107,21 +108,22 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                 <div className="min-w-0">
                   <p className="font-medium">
                     {u.email}
-                    {self && <span className="ml-2 text-small text-muted">(du)</span>}
+                    {self && <span className="ml-2 text-small text-muted">{tx.admin.you}</span>}
                     {adminUserStatus(u) !== "active" && <StatusBadge status={adminUserStatus(u)} />}
                   </p>
                   <p className="text-small text-muted" data-testid={`admin-user-stats-${u.id}`}>
-                    {u.profileCount} Profile · {u.documentCount} Dokumente ·{" "}
-                    {formatBytes(u.storageBytes)} · seit {formatDay(u.createdAt)}
+                    {u.profileCount} {tx.admin.profilesCount} {u.documentCount}{" "}
+                    {tx.admin.documentsCount} {formatBytes(u.storageBytes)} {tx.admin.since}{" "}
+                    {formatDay(u.createdAt)}
                     {u.deletionRequestedAt &&
-                      ` · Löschung geplant (${formatDay(u.deletionRequestedAt)})`}
+                      tx.admin.deletionPlanned(formatDay(u.deletionRequestedAt))}
                   </p>
                   <p className="text-small text-muted">
-                    {u.passkeyCount} Passkey{u.passkeyCount === 1 ? "" : "s"} · {u.activeSessions}{" "}
-                    Sitzung{u.activeSessions === 1 ? "" : "en"} ·{" "}
+                    {tx.admin.passkeyCount(u.passkeyCount)} ·{" "}
+                    {tx.admin.sessionCount(u.activeSessions)} ·{" "}
                     {u.lastLoginAt
-                      ? `zuletzt ${formatDateTime(u.lastLoginAt)}`
-                      : "noch nie angemeldet"}
+                      ? tx.admin.lastLogin(formatDateTime(u.lastLoginAt))
+                      : tx.admin.neverSignedIn}
                   </p>
                 </div>
                 {!self && (
@@ -134,7 +136,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                         data-testid={`admin-user-enable-${u.id}`}
                         onClick={() => toggle.mutate({ id: u.id, disable: false }, { onError })}
                       >
-                        Entsperren
+                        {tx.admin.enable}
                       </Button>
                     ) : (
                       <Button
@@ -143,7 +145,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                         data-testid={`admin-user-disable-${u.id}`}
                         onClick={() => setDisabling(u)}
                       >
-                        Sperren
+                        {tx.admin.suspend}
                       </Button>
                     )}
                     <Button
@@ -155,7 +157,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                         setSigningOut(u);
                       }}
                     >
-                      Abmelden erzwingen
+                      {tx.admin.forceSignOut}
                     </Button>
                     <Button
                       variant="outline"
@@ -170,7 +172,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                       }
                     >
                       <KeyRound aria-hidden="true" />
-                      Anmelde-Code
+                      {tx.admin.loginCode}
                     </Button>
                     {u.deletionRequestedAt ? (
                       <Button
@@ -180,12 +182,12 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                         data-testid={`admin-user-cancel-delete-${u.id}`}
                         onClick={() =>
                           cancelDel.mutate(u.id, {
-                            onSuccess: () => toast.success("Löschung abgebrochen."),
+                            onSuccess: () => toast.success(tx.account.deletionCancelled),
                             onError,
                           })
                         }
                       >
-                        Löschung abbrechen
+                        {tx.account.cancelDeletion}
                       </Button>
                     ) : (
                       <Button
@@ -198,7 +200,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
                         }}
                       >
                         <Trash2 aria-hidden="true" />
-                        Löschen
+                        {tx.common.delete}
                       </Button>
                     )}
                   </div>
@@ -212,9 +214,9 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
       <ConfirmDialog
         open={disabling !== null}
         onOpenChange={(o) => !o && setDisabling(null)}
-        title="Nutzer sperren?"
-        description={`${disabling?.email} wird sofort abgemeldet und kann sich nicht mehr anmelden, bis du den Zugang wieder freigibst.`}
-        confirmLabel="Sperren"
+        title={tx.admin.suspendTitle}
+        description={tx.admin.suspendText(disabling?.email)}
+        confirmLabel={tx.admin.suspend}
         destructive
         busy={toggle.isPending}
         testId="admin-user-disable-dialog"
@@ -230,9 +232,9 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Nutzer löschen?"
-        description={`${deleting?.email} und alle Profile, Proben und Dokumente werden nach 7 Tagen endgültig gelöscht. Bis dahin lässt sich die Löschung abbrechen. Gib zur Bestätigung die E-Mail-Adresse des Nutzers ein.`}
-        confirmLabel="Löschung beantragen"
+        title={tx.admin.deleteTitle}
+        description={tx.admin.deleteText(deleting?.email)}
+        confirmLabel={tx.account.requestDeletion}
         destructive
         busy={del.isPending || !deletionEmailMatches(confirmEmail, deleting?.email)}
         testId="admin-delete-dialog"
@@ -241,7 +243,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
           del.mutate(
             { id: deleting.id, confirmEmail: confirmEmail.trim() },
             {
-              onSuccess: () => toast.success("Löschung beantragt."),
+              onSuccess: () => toast.success(tx.account.deletionRequested),
               onSettled: () => setDeleting(null),
               onError,
             },
@@ -251,7 +253,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
         <Input
           type="email"
           inputMode="email"
-          aria-label="E-Mail-Adresse des Nutzers zur Bestätigung"
+          aria-label={tx.admin.userEmailConfirm}
           data-testid="admin-delete-email"
           autoComplete="off"
           value={confirmEmail}
@@ -262,9 +264,9 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
       <ConfirmDialog
         open={signingOut !== null}
         onOpenChange={(o) => !o && setSigningOut(null)}
-        title="Abmelden erzwingen?"
-        description={`${signingOut?.email} wird auf allen Geräten abgemeldet.`}
-        confirmLabel="Abmelden"
+        title={tx.admin.signOutTitle}
+        description={tx.admin.signOutText(signingOut?.email)}
+        confirmLabel={tx.common.signOut}
         destructive
         busy={signOut.isPending}
         testId="admin-signout-dialog"
@@ -273,7 +275,7 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
           signOut.mutate(
             { id: signingOut.id, resetPasskeys: reset },
             {
-              onSuccess: () => toast.success("Abgemeldet."),
+              onSuccess: () => toast.success(tx.admin.signedOut),
               onSettled: () => setSigningOut(null),
               onError,
             },
@@ -288,22 +290,17 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
             checked={reset}
             onChange={(e) => setReset(e.target.checked)}
           />
-          <span>
-            Zusätzlich alle Passkeys zurücksetzen (z. B. bei verlorenem Gerät). Die Person muss sich
-            danach per E-Mail-Link oder Code anmelden und neue Passkeys einrichten.
-          </span>
+          <span>{tx.admin.resetPasskeys}</span>
         </label>
       </ConfirmDialog>
 
       <Dialog open={code !== null} onOpenChange={(o) => !o && setCode(null)}>
         <DialogContent data-testid="admin-code-dialog">
           <DialogHeader>
-            <DialogTitle>Anmelde-Code für {code?.user.email}</DialogTitle>
-            <DialogDescription>
-              Gilt 15 Minuten und nur einmal. Er wird nur jetzt angezeigt. Die Person gibt ihn auf
-              der Anmeldeseite unter „Code eingeben“ ein oder öffnet den Link. Danach muss sie sich
-              für Löschung oder Datenexport erneut per Passkey oder E-Mail-Link bestätigen.
-            </DialogDescription>
+            <DialogTitle>
+              {tx.admin.codeFor} {code?.user.email}
+            </DialogTitle>
+            <DialogDescription>{tx.admin.codeHint}</DialogDescription>
           </DialogHeader>
           <p
             data-testid="admin-code-value"
@@ -324,16 +321,16 @@ export function UsersTab({ selfUserId }: { selfUserId: string }) {
               onClick={async () =>
                 toast(
                   (await copyText(code?.issued.link ?? ""))
-                    ? "Link kopiert."
-                    : "Kopieren nicht möglich, bitte markieren.",
+                    ? tx.admin.linkCopied
+                    : tx.admin.copyFailed,
                 )
               }
             >
               <Copy aria-hidden="true" />
-              Link kopieren
+              {tx.admin.copyLink}
             </Button>
             <Button data-testid="admin-code-close" onClick={() => setCode(null)}>
-              Fertig
+              {tx.common.done}
             </Button>
           </DialogFooter>
         </DialogContent>

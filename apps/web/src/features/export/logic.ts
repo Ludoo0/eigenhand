@@ -1,10 +1,11 @@
 /** Reine Export-Logik (DOM-frei, testbar). */
 import { type Export, type ExportFormat, ProblemCode } from "@gng/api-contract";
+import { tx } from "@/i18n";
 
 export const FORMAT_EXT: Record<ExportFormat, string> = { goodnotes: ".goodnotes", pdf: ".pdf" };
 
 /** Dateinamen säubern: verbotene Zeichen entfernen, Leerraum glätten, Länge begrenzen. */
-export function sanitizeFilename(name: string, fallback = "Handschrift"): string {
+export function sanitizeFilename(name: string, fallback = tx.common.handwriting): string {
   const cleaned = name
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
@@ -19,7 +20,7 @@ export function sanitizeFilename(name: string, fallback = "Handschrift"): string
 /** Vorschlag: `<Titel> – <Datum>` (Datum TT.MM.JJJJ). */
 export function suggestFilename(title: string, date: Date = new Date()): string {
   const d = `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}.${date.getFullYear()}`;
-  return sanitizeFilename(`${title.trim() || "Handschrift"} – ${d}`);
+  return sanitizeFilename(`${title.trim() || tx.common.handwriting} – ${d}`);
 }
 
 /** Dateiname mit Endung; eine bereits vorhandene passende Endung wird nicht verdoppelt. */
@@ -63,9 +64,9 @@ export function isAbortError(e: unknown): boolean {
 export function exportProblemMessage(code: string | null | undefined): string | null {
   switch (code) {
     case ProblemCode.exportNoGlyphs:
-      return "Für diesen Text fehlen Handschrift-Zeichen. Schreibe zuerst Proben.";
+      return tx.exporting.noGlyphs;
     case ProblemCode.exportDisabled:
-      return "Der Export ist gerade ausgeschaltet. Versuche es später noch einmal.";
+      return tx.exporting.disabled;
     default:
       return null;
   }
@@ -82,9 +83,9 @@ export interface ExportStep {
 export function exportSteps(progress: number | null, finished: boolean): ExportStep[] {
   const p = finished ? 1 : (progress ?? 0);
   const defs: { key: ExportStep["key"]; label: string; from: number; to: number }[] = [
-    { key: "render", label: "Rendern", from: 0, to: 0.6 },
-    { key: "package", label: "Paketieren", from: 0.6, to: 0.85 },
-    { key: "validate", label: "Prüfen", from: 0.85, to: 1 },
+    { key: "render", label: tx.exporting.stepRender, from: 0, to: 0.6 },
+    { key: "package", label: tx.exporting.stepPackage, from: 0.6, to: 0.85 },
+    { key: "validate", label: tx.exporting.stepValidate, from: 0.85, to: 1 },
   ];
   return defs.map((d) => ({
     key: d.key,

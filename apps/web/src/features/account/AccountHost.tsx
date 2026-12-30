@@ -12,6 +12,7 @@ import {
   savePendingInvite,
 } from "@/features/account/logic";
 import { ReauthDialog } from "@/features/account/ReauthDialog";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { onApiProblem } from "@/lib/problem-bus";
@@ -31,8 +32,7 @@ export function AccountHost() {
       onApiProblem((p) => {
         if (p.code === ProblemCode.consentRequired && window.location.pathname !== "/consent")
           void navigate({ to: "/consent" });
-        if (p.code === ProblemCode.accountDisabled)
-          toast.error("Dieses Konto ist gesperrt. Wende dich an den Betreiber.");
+        if (p.code === ProblemCode.accountDisabled) toast.error(tx.account.suspended);
       }),
     [navigate],
   );
@@ -75,8 +75,8 @@ function DeletionBanner() {
     >
       <Trash2 className="size-4 text-danger" aria-hidden="true" />
       <span>
-        Dein Konto wird am <strong>{formatDay(d.effectiveAt)}</strong> endgültig gelöscht (noch{" "}
-        {days} {days === 1 ? "Tag" : "Tage"}).
+        {tx.account.deletionOn} <strong>{formatDay(d.effectiveAt)}</strong> {tx.account.deletionIn}{" "}
+        {days} {days === 1 ? tx.account.day : tx.account.days}).
       </span>
       <button
         type="button"
@@ -85,20 +85,20 @@ function DeletionBanner() {
         onClick={() =>
           cancel.mutate(undefined, {
             onSuccess: () => {
-              toast.success("Löschung abgebrochen.");
+              toast.success(tx.account.deletionCancelled);
             },
             onError: (e) => toast.error(errorMessage(e)),
           })
         }
         className="inline-flex min-h-11 items-center underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        Abbrechen
+        {tx.common.cancel}
       </button>
       <Link
         to="/settings"
         className="inline-flex min-h-11 items-center underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        Einstellungen
+        {tx.common.settings}
       </Link>
     </div>
   );

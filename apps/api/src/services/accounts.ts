@@ -4,6 +4,7 @@ import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { newId } from "../db/ids.ts";
 import { type Db, schema } from "../db/index.ts";
 import { adminEmails, appOrigins, type Env, env } from "../env.ts";
+import { type Lang, localeOf } from "../lang.ts";
 import { audit } from "./audit.ts";
 
 /** Kopierbarer Einladungslink (erster APP_ORIGIN). */
@@ -50,14 +51,18 @@ export async function isSignupAllowed(
 async function createOwnAccount(
   db: Db,
   user: { id: string; email: string; name: string },
+  lang: Lang,
   invitationId?: string,
 ): Promise<string> {
   const accountId = newId();
   const label = user.name || user.email.split("@")[0] || "Familie";
   await db.transaction(async (tx) => {
-    await tx
-      .insert(schema.tenantAccount)
-      .values({ id: accountId, name: `Konto von ${label}`, ownerUserId: user.id });
+    await tx.insert(schema.tenantAccount).values({
+      id: accountId,
+      name: lang === "de" ? `Konto von ${label}` : `Account of ${label}`,
+      ownerUserId: user.id,
+      locale: localeOf(lang),
+    });
     await tx.insert(schema.accountMembers).values({ accountId, userId: user.id, role: "owner" });
     if (invitationId)
       await tx
@@ -76,8 +81,9 @@ export async function applyInvitation(
   db: Db,
   inv: InvitationRow,
   user: { id: string; email: string; name: string },
+  lang: Lang = "de",
 ): Promise<{ accountId: string }> {
-  return { accountId: await createOwnAccount(db, user, inv.id) };
+  return { accountId: await createOwnAccount(db, user, lang, inv.id) };
 }
 
 /**
@@ -101,6 +107,8 @@ export async function provisionAccountRestricted(
   db: Db,
   user: { id: string; email: string; name: string },
   allowOwnAccount: boolean,
+  /** Sprache eines neuen Kontos; bestehende Konten bleiben unverändert. */
+  lang: Lang = "de",
 ): Promise<{ accountId: string } | null> {
   const [existing] = await db
     .select()
@@ -111,7 +119,7 @@ export async function provisionAccountRestricted(
 
   const inv = await findOpenInvitation(db, user.email);
   if (inv) {
-    const r = await applyInvitation(db, inv, user);
+    const r = await applyInvitation(db, inv, user, lang);
     await audit(db, {
       accountId: r.accountId,
       actorUserId: user.id,
@@ -123,7 +131,7 @@ export async function provisionAccountRestricted(
     return r;
   }
   if (!allowOwnAccount) return null;
-  return { accountId: await createOwnAccount(db, user) };
+  return { accountId: await createOwnAccount(db, user, lang) };
 }
 
 export async function findInvitationByToken(db: Db, token: string) {

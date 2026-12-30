@@ -1,6 +1,6 @@
 # Spec 10 – Nichtfunktionale Anforderungen
 
-> **Status:** Entwurf · **Stand:** 2026-11-29 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
+> **Status:** Entwurf · **Stand:** 2026-12-30 · **Verwandt:** [Architektur](../architecture/overview.md) · [ADR-0001](../architecture/decisions/ADR-0001-bun-typescript.md) · [ADR-0003](../architecture/decisions/ADR-0003-postgres-docker-minio.md) · [ADR-0008](../architecture/decisions/ADR-0008-isomorphe-engine-seed.md) · [Recherche 03 – Erfassung im Browser](../research/03-erfassung-im-browser.md) · [01 UX/UI](01-ux-ui.md) · [04 Render-Engine](04-render-engine.md) · [06 Export](06-export.md) · [07 API](07-api.md) · [09 Konten & Datenschutz](09-konten-und-datenschutz.md)
 
 ## 1. Plattform- und Browser-Unterstützung
 
@@ -10,7 +10,7 @@
 | REQ-NFR-002 | Sekundär werden die jeweils letzten zwei Versionen von Safari (macOS), Chrome, Edge und Firefox auf dem Desktop unterstützt: Editor, Export und Verwaltung. Probenerfassung am Desktop nur mit Grafiktablett (`pointerType "pen"`). | MUSS | 1 |
 | REQ-NFR-003 | Smartphones (iOS und Android) bekommen eine lesbare Ansicht für Dokumentliste und Export-Download. Die volle Bearbeitung ist dort nicht vorgesehen. | SOLL | 4 |
 | REQ-NFR-004 | Die App ist eine installierbare **PWA** (Manifest, Icons, Splash). Ein Offline-Betrieb ist nicht vorgesehen. Die Vorschau läuft aber ohne Server-Roundtrip (isomorphe Engine). | SOLL | 1 |
-| REQ-NFR-005 | Die UI ist auf Deutsch. Texte liegen von Anfang an in i18n-Dateien, Englisch kommt später (KANN, Phase 5). | MUSS | 1 |
+| REQ-NFR-005 | Die UI ist vollständig auf Deutsch und Englisch nutzbar, umschaltbar vor und nach der Anmeldung. Texte liegen in typisierten i18n-Dateien, fehlende Übersetzungen scheitern im Typecheck ([ADR-0027](../architecture/decisions/ADR-0027-zweisprachigkeit.md)). ~~Englisch kommt später (KANN, Phase 5).~~ | MUSS | 1 |
 
 ## 2. Performance-Budgets
 

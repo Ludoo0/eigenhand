@@ -27,7 +27,7 @@ const EnvSchema = z.object({
     .string()
     .refine(
       isValidMasterKey,
-      "DATA_MASTER_KEY muss 32 Byte in base64 sein (z. B. `openssl rand -base64 32`).",
+      "DATA_MASTER_KEY must be 32 bytes in base64 (e.g. `openssl rand -base64 32`).",
     ),
   /** Kommagetrennte Instanz-Admins (Spec 09, REQ-ACC-007). */
   ADMIN_EMAILS: z.string().default(""),

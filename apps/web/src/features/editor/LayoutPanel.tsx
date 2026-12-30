@@ -3,6 +3,7 @@ import type { PaperSpec } from "@gng/ink-core";
 import { RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   type BoolFieldDef,
@@ -52,7 +53,7 @@ function Hint({ inherited, def }: { inherited: Inherited; def: NumberFieldDef })
       : `: ${formatNumber(def, inherited.value)}${def.unit ? ` ${def.unit}` : ""}`;
   return (
     <span className="text-small text-muted">
-      {inherited.source}
+      {inherited.source === "Profil" ? tx.layout.sourceProfile : tx.layout.sourceDefault}
       {v}
     </span>
   );
@@ -65,8 +66,8 @@ function ResetButton({ def, onReset }: { def: FieldDef; onReset: () => void }) {
       variant="ghost"
       size="icon"
       data-testid={tid(def, "reset")}
-      aria-label={`${def.label} zurücksetzen`}
-      title="Zurücksetzen auf Profil-Standard"
+      aria-label={tx.editor.resetField(def.label)}
+      title={tx.editor.resetToDefault}
       onClick={onReset}
     >
       <RotateCcw aria-hidden="true" />
@@ -124,7 +125,7 @@ function NumberRow({
         <input
           type="range"
           data-testid={tid(def, "slider")}
-          aria-label={`${def.label} (Regler)`}
+          aria-label={tx.editor.slider(def.label)}
           min={def.min}
           max={def.max}
           step={def.step}
@@ -215,7 +216,7 @@ function ChoiceRow({
       />
       {value === undefined && (
         <span data-testid={tid(def, "hint")} className="text-small text-muted">
-          Standard: {def.options[0]?.label}
+          {tx.editor.defaultPrefix} {def.options[0]?.label}
         </span>
       )}
     </div>
@@ -242,8 +243,8 @@ function BoolRow({
       <Segmented
         def={def}
         options={[
-          { value: "on", label: "An" },
-          { value: "off", label: "Aus" },
+          { value: "on", label: tx.editor.on },
+          { value: "off", label: tx.editor.off },
         ]}
         value={value === undefined ? undefined : value ? "on" : "off"}
         onPick={(v) => onChange(v === "on")}
@@ -251,7 +252,7 @@ function BoolRow({
       />
       {value === undefined && (
         <span data-testid={tid(def, "hint")} className="text-small text-muted">
-          Profil-Standard
+          {tx.editor.profileDefault}
         </span>
       )}
     </div>
@@ -276,7 +277,7 @@ export function LayoutPanel({
   return (
     <aside
       data-testid="layout-panel"
-      aria-label="Schrift und Layout"
+      aria-label={tx.editor.layoutLabel}
       className={cn(
         "flex min-h-0 flex-col border-border bg-surface",
         side
@@ -285,13 +286,13 @@ export function LayoutPanel({
       )}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <h2 className="text-body font-semibold">Schrift &amp; Layout</h2>
+        <h2 className="text-body font-semibold">{tx.common.fontAndLayout}</h2>
         <Button
           type="button"
           variant="ghost"
           size="icon"
           data-testid="layout-close"
-          aria-label="Panel schließen"
+          aria-label={tx.editor.closePanel}
           onClick={onClose}
         >
           <X aria-hidden="true" />
@@ -306,18 +307,16 @@ export function LayoutPanel({
           onClick={() => onChange(resetAll())}
         >
           <RotateCcw aria-hidden="true" />
-          Auf Profil-Standard zurücksetzen
+          {tx.editor.resetAll}
         </Button>
         {ignored.length > 0 && (
           <p data-testid="layout-ignored-note" className="text-small text-muted">
-            {ignored.length === 1
-              ? "Eine Einstellung gilt für dieses Papier nicht und wird ignoriert."
-              : `${ignored.length} Einstellungen gelten für dieses Papier nicht und werden ignoriert.`}
+            {ignored.length === 1 ? tx.editor.ignoredOne : tx.editor.ignoredMany(ignored.length)}
           </p>
         )}
         {adjusted.length > 0 && (
           <p data-testid="layout-adjusted-note" className="text-small text-warning">
-            Die Ränder sind für die Seite zu groß und wurden verkleinert.
+            {tx.editor.marginsAdjusted}
           </p>
         )}
         {GROUP_ORDER.map((group) => {
@@ -365,9 +364,7 @@ export function LayoutPanel({
                         onChange={set(def.group, def.key)}
                       />
                     )}
-                    {disabled && (
-                      <p className="text-small text-muted">Für dieses Papier nicht anwendbar.</p>
-                    )}
+                    {disabled && <p className="text-small text-muted">{tx.editor.notApplicable}</p>}
                   </div>
                 );
               })}

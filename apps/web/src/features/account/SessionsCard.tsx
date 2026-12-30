@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useEndOtherSessions, useEndSession, useSessions } from "@/features/account/hooks";
 import { formatDateTime, sessionTitle } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 
 export function SessionsCard() {
@@ -17,10 +18,8 @@ export function SessionsCard() {
   return (
     <Card data-testid="sessions-card">
       <CardHeader>
-        <CardTitle className="text-h2">Angemeldete Geräte</CardTitle>
-        <CardDescription>
-          Hier siehst du, wo du gerade angemeldet bist. Beende Anmeldungen, die du nicht kennst.
-        </CardDescription>
+        <CardTitle className="text-h2">{tx.account.sessions}</CardTitle>
+        <CardDescription>{tx.account.sessionsHint}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {sessions.isPending ? (
@@ -45,12 +44,12 @@ export function SessionsCard() {
                           data-testid="session-current"
                           className="rounded-full bg-accent/15 px-2 text-small text-accent"
                         >
-                          Dieses Gerät
+                          {tx.account.thisDevice}
                         </span>
                       )}
                     </p>
                     <p className="text-small text-muted">
-                      Angemeldet seit {formatDateTime(s.createdAt)}
+                      {tx.account.signedInSince} {formatDateTime(s.createdAt)}
                       {s.ipHint ? ` · ${s.ipHint}` : ""}
                     </p>
                   </div>
@@ -62,7 +61,7 @@ export function SessionsCard() {
                       data-testid={`session-end-${s.id}`}
                       onClick={() => end.mutate(s.id, { onError })}
                     >
-                      Beenden
+                      {tx.account.endSession}
                     </Button>
                   )}
                 </li>
@@ -77,11 +76,11 @@ export function SessionsCard() {
                   onClick={() =>
                     endOthers.mutate(undefined, {
                       onError,
-                      onSuccess: () => toast.success("Alle anderen Anmeldungen wurden beendet."),
+                      onSuccess: () => toast.success(tx.account.othersEnded),
                     })
                   }
                 >
-                  Alle anderen beenden
+                  {tx.account.endOthers}
                 </Button>
               </div>
             )}

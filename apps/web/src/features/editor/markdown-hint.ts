@@ -4,6 +4,7 @@
  * Die Anbindung an den Parser steckt in `extractConversions`, damit eine Änderung der Parser-Form
  * an einer Stelle landet.
  */
+import { tx } from "@/i18n";
 
 export interface MarkdownConversion {
   /** z. B. bold, italic, link, table, code, strike, quote, image, html */
@@ -13,17 +14,17 @@ export interface MarkdownConversion {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  bold: "fett",
-  italic: "kursiv",
-  strike: "durchgestrichen",
-  link: "Link",
-  image: "Bild",
-  table: "Tabelle",
-  code: "Code",
-  code_block: "Code",
-  quote: "Zitat",
+  bold: tx.editor.mdBold,
+  italic: tx.editor.mdItalic,
+  strike: tx.editor.mdStrike,
+  link: tx.editor.mdLink,
+  image: tx.editor.mdImage,
+  table: tx.editor.mdTable,
+  code: tx.editor.mdCode,
+  code_block: tx.editor.mdCode,
+  quote: tx.editor.mdQuote,
   html: "HTML",
-  rule: "Linie",
+  rule: tx.editor.mdRule,
 };
 
 export const kindLabel = (kind: string): string => KIND_LABEL[kind] ?? kind;
@@ -33,9 +34,7 @@ export function conversionSummary(list: readonly MarkdownConversion[]): string |
   if (list.length === 0) return null;
   const labels = [...new Set(list.map((c) => kindLabel(c.kind)))];
   const n = list.length;
-  return n === 1
-    ? `1 Markdown-Formatierung wurde umgewandelt: ${labels.join(", ")}`
-    : `${n} Markdown-Formatierungen wurden umgewandelt: ${labels.join(", ")}`;
+  return n === 1 ? tx.editor.mdOne(labels.join(", ")) : tx.editor.mdMany(n, labels.join(", "));
 }
 
 /**

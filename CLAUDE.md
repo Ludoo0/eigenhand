@@ -28,6 +28,7 @@ Anleitung für Agenten, die an diesem Repo arbeiten. **Zuerst lesen:** `docs/STA
 
 ## Zusammenarbeit mit dem Projektinhaber
 - **Sprache: Deutsch.** Code-Bezeichner, Pfade und Commit-Messages auf Englisch.
+- **Texte der App immer auf Deutsch und Englisch** ([ADR-0027](docs/architecture/decisions/ADR-0027-zweisprachigkeit.md)): Oberfläche in `apps/web/src/i18n/`, Mails in `apps/api/src/mail/texts.ts`, Server- und Engine-Meldungen in `packages/api-contract/src/server-texts.ts`. `README.md` (Englisch) und `README.de.md` gemeinsam pflegen.
 - **Erst denken, dann bauen:** Der Inhaber will vor der Umsetzung Recherche, Plan und Rückfragen. Wenn er eine Frage stellt oder „mach noch nichts“ sagt, nur antworten bzw. planen, nichts umsetzen. Größere Schritte vor dem Start kurz vorschlagen und auf Freigabe warten.
 - **Arbeitsweise ab Phase 1:** Hypervisor orchestriert Team Leads und Worker (Runbook). Jeder Sub-Agent bekommt explizit ein passendes Modell (haiku/sonnet/opus), der Inhaber will keine Verschwendung.
 - **Bei echten Entscheidungen fragen** (Optionen mit Empfehlung). Konventionelle Details selbst entscheiden und nennen.
@@ -72,6 +73,7 @@ Voraussetzung: `bun install`, `.env` aus `.env.example` kopieren, Infrastruktur 
 | `bun run e2e:flow` | Phase-1-Hauptablauf (braucht `infra:up` + API, siehe `tests/e2e/phase1-flow.spec.ts`) |
 | `bun run e2e:invitation` | Einladung per Formular mit Passkey/Code (ADR-0024), wie `e2e:flow` nur mit `E2E_DATABASE_URL` auf eine Wegwerf-DB |
 | `bun run e2e:mcp` | KI-Assistent verbinden und Dokument per MCP anlegen (ADR-0026), wie `e2e:flow` nur mit Wegwerf-DB |
+| `bun run e2e:english` | Durchlauf auf Englisch, sucht jede Ansicht nach deutschen Resten ab (ADR-0027), wie `e2e:flow` nur mit Wegwerf-DB |
 | `bun run infra:up` / `infra:down` / `stack:up` | Postgres+RustFS+Mailpit / alles stoppen / kompletter Docker-Stack mit Caddy (siehe `infra/README.md`) |
 | `bun run crypto:migrate` | Bestandsdaten verschlüsseln (ADR-0017, idempotent; braucht `DATA_MASTER_KEY` in `.env`) |
 | `bun run backup` / `restore` / `restore:test` / `monitor` | Backup (inkl. Schlüsselbund + Shredding alter Backups), Restore, Restore-Test, Monitoring (siehe `infra/README.md`) |

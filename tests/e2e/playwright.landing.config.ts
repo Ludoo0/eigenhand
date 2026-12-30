@@ -32,7 +32,12 @@ export default defineConfig({
   reporter: [["list"]],
   fullyParallel: false,
   workers: 1,
-  use: { ignoreHTTPSErrors: true, trace: "retain-on-failure", acceptDownloads: true },
+  use: {
+    ignoreHTTPSErrors: true,
+    locale: "de-DE",
+    trace: "retain-on-failure",
+    acceptDownloads: true,
+  },
   projects: [
     {
       name: "chromium-contact",

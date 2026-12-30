@@ -19,7 +19,7 @@ const MIN_SEALED = 1 + IV_BYTES + TAG_BYTES;
 /** Der Schlüssel eines Kontos fehlt (nie angelegt oder geshreddert): Daten sind nicht lesbar. */
 export class KeyUnavailableError extends Error {
   constructor(accountId: string, why: string) {
-    super(`Datenschlüssel für Konto ${accountId} nicht verfügbar: ${why}`);
+    super(`Data key for account ${accountId} is not available: ${why}`);
     this.name = "KeyUnavailableError";
   }
 }
@@ -27,7 +27,7 @@ export class KeyUnavailableError extends Error {
 /** Das Chiffrat ist beschädigt, manipuliert oder gehört an einen anderen Ort (falsche AAD). */
 export class DecryptError extends Error {
   constructor(aad: string) {
-    super(`Entschlüsselung fehlgeschlagen (${aad})`);
+    super(`Decryption failed (${aad})`);
     this.name = "DecryptError";
   }
 }
@@ -43,9 +43,10 @@ export const aad = {
 /** Master-Key aus base64 (genau 32 Byte); wirft bei ungültigem Wert. */
 export function parseMasterKey(b64: string): Buffer {
   const trimmed = b64.trim();
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) throw new Error("DATA_MASTER_KEY ist kein base64.");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed))
+    throw new Error("DATA_MASTER_KEY is not valid base64.");
   const key = Buffer.from(trimmed, "base64");
-  if (key.length !== 32) throw new Error("DATA_MASTER_KEY muss 32 Byte (base64) lang sein.");
+  if (key.length !== 32) throw new Error("DATA_MASTER_KEY must be 32 bytes long (base64).");
   return key;
 }
 
@@ -116,7 +117,7 @@ export function createDataCrypto(
   masterKey: Uint8Array,
   opts: DataCryptoOptions = {},
 ): DataCrypto {
-  if (masterKey.length !== 32) throw new Error("Master-Key muss 32 Byte lang sein.");
+  if (masterKey.length !== 32) throw new Error("The master key must be 32 bytes long.");
   const ttl = opts.cacheTtlMs ?? 10 * 60_000;
   const now = opts.now ?? Date.now;
   const cache = new Map<string, { dek: Uint8Array; at: number }>();
@@ -124,7 +125,7 @@ export function createDataCrypto(
 
   const unwrap = (accountId: string, row: { wrappedDek: Uint8Array; kekId: string }) => {
     if (row.kekId !== KEK_ID)
-      throw new KeyUnavailableError(accountId, `unbekannte Schlüssel-ID ${row.kekId}`);
+      throw new KeyUnavailableError(accountId, `unknown key id ${row.kekId}`);
     return openWithKey(masterKey, aad.dek(accountId), row.wrappedDek);
   };
 
@@ -138,12 +139,12 @@ export function createDataCrypto(
     if (hit && now() - hit.at < ttl) return hit.dek;
     let dek = await readKey(accountId);
     if (!dek) {
-      if (!create) throw new KeyUnavailableError(accountId, "kein Schlüssel vorhanden");
+      if (!create) throw new KeyUnavailableError(accountId, "no key found");
       const [gone] = await db
         .select()
         .from(shreddedAccounts)
         .where(eq(shreddedAccounts.accountId, accountId));
-      if (gone) throw new KeyUnavailableError(accountId, "Konto wurde gelöscht");
+      if (gone) throw new KeyUnavailableError(accountId, "the account was deleted");
       const fresh = new Uint8Array(randomBytes(32));
       // Race-sicher: parallele Prozesse legen höchstens einen Schlüssel an, alle lesen danach dieselbe Zeile.
       await db
@@ -155,7 +156,7 @@ export function createDataCrypto(
         })
         .onConflictDoNothing();
       dek = await readKey(accountId);
-      if (!dek) throw new KeyUnavailableError(accountId, "Schlüssel konnte nicht angelegt werden");
+      if (!dek) throw new KeyUnavailableError(accountId, "the key could not be created");
     }
     cache.set(accountId, { dek, at: now() });
     return dek;

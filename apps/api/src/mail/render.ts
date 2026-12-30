@@ -7,6 +7,9 @@
  * HTML-escaped, URLs nur als `https?:` oder relativ zugelassen. Reines TS, keine Template-Engine.
  */
 
+import type { Lang } from "../lang.ts";
+import { mailTexts } from "./texts.ts";
+
 export interface RenderedMail {
   subject: string;
   text: string;
@@ -32,9 +35,9 @@ export function safeUrl(url: string): string {
   throw new Error("unsafe url in mail");
 }
 
-/** Datum auf Deutsch, z. B. „6. Dezember 2026“ (Europe/Berlin). */
-export const formatDateDe = (d: Date): string =>
-  d.toLocaleDateString("de-DE", {
+/** Ausgeschriebenes Datum, z. B. „6. Dezember 2026“ bzw. „6 December 2026“ (Europe/Berlin). */
+export const formatDate = (d: Date, lang: Lang): string =>
+  d.toLocaleDateString(lang === "de" ? "de-DE" : "en-GB", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -142,8 +145,8 @@ const button = (url: string, label: string, secondary = false): string => {
   );
 };
 
-const fallbackLink = (url: string): string =>
-  muted(`Knopf geht nicht? Diese Adresse in den Browser kopieren:<br>${link(url)}`, 13);
+const fallbackLink = (url: string, lang: Lang): string =>
+  muted(`${escapeHtml(mailTexts(lang).fallbackLink)}<br>${link(url)}`, 13);
 
 const noteBox = (html: string): string =>
   `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 20px 0"><tr>` +
@@ -158,6 +161,7 @@ const warnBox = (label: string, valueHtml: string): string =>
 // ---------------------------------------------------------------------------
 
 export interface LayoutParts {
+  lang: Lang;
   /** Vorschautext im Posteingang (Klartext, wird escaped). */
   preheader: string;
   /** Titel der Mail, erscheint als Überschrift im Karton (Klartext, wird escaped). */
@@ -168,11 +172,11 @@ export interface LayoutParts {
   footer: string;
 }
 
-export function layout({ preheader, title, bodyHtml, footer }: LayoutParts): string {
+export function layout({ lang, preheader, title, bodyHtml, footer }: LayoutParts): string {
   const t = escapeHtml(title);
   const pad = "&#847;&zwnj;&nbsp;".repeat(40);
   return `<!doctype html>
-<html lang="de" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${lang}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -208,183 +212,183 @@ ${bodyHtml}
 // Mails
 // ---------------------------------------------------------------------------
 
-export function invitationMail(a: { link: string; ttlDays: number }): RenderedMail {
-  const footer =
-    "Du bekommst diese Mail, weil dich jemand zu Eigenhand eingeladen hat. Wenn du das nicht erwartet hast, ignoriere sie einfach. Es passiert nichts.";
-  const valid = `Der Link ist ${a.ttlDays} Tage gültig und funktioniert einmal. Öffne ihn am besten auf dem Gerät, mit dem du Eigenhand nutzen willst, zum Beispiel deinem iPad.`;
+export function invitationMail(
+  a: { link: string; ttlDays: number },
+  lang: Lang = "de",
+): RenderedMail {
+  const t = mailTexts(lang).invitation;
+  const valid = t.valid(a.ttlDays);
   const html = layout({
-    preheader: "Lege deinen Zugang an. Das dauert eine Minute.",
-    title: "Du bist eingeladen",
+    lang,
+    preheader: t.preheader,
+    title: t.title,
     bodyHtml:
-      p(
-        "Mit Eigenhand wird getippter Text zu deiner eigenen Handschrift – als Goodnotes-Datei mit echten, editierbaren Strichen.",
-      ) +
-      p(
-        "Lege jetzt deinen Zugang an. Das dauert eine Minute: Einwilligungen bestätigen, Passkey anlegen, fertig.",
-      ) +
-      button(a.link, "Zugang anlegen") +
+      p(escapeHtml(t.intro)) +
+      p(escapeHtml(t.steps)) +
+      button(a.link, t.button) +
       rule() +
       muted(escapeHtml(valid)) +
-      fallbackLink(a.link),
-    footer,
+      fallbackLink(a.link, lang),
+    footer: t.footer,
   });
   const text = [
-    "Du bist eingeladen",
+    t.title,
     "",
-    "Mit Eigenhand wird getippter Text zu deiner eigenen Handschrift – als Goodnotes-Datei mit echten, editierbaren Strichen.",
+    t.intro,
     "",
-    "Lege jetzt deinen Zugang an. Das dauert eine Minute: Einwilligungen bestätigen, Passkey anlegen, fertig.",
+    t.steps,
     "",
-    `Zugang anlegen: ${a.link}`,
+    `${t.button}: ${a.link}`,
     "",
     valid,
     "",
-    footer,
+    t.footer,
     "",
   ].join("\n");
-  return { subject: "Einladung", text, html };
+  return { subject: t.subject, text, html };
 }
 
-export function emailCodeMail(a: { code: string; minutes: number }): RenderedMail {
-  const footer =
-    "Du hast keinen Code angefordert? Dann ignoriere diese Mail. Ohne den Code passiert nichts.";
+export function emailCodeMail(
+  a: { code: string; minutes: number },
+  lang: Lang = "de",
+): RenderedMail {
+  const t = mailTexts(lang).code;
   const shown = /^\d{6}$/.test(a.code) ? `${a.code.slice(0, 3)} ${a.code.slice(3)}` : a.code;
   const html = layout({
-    preheader: `Dein Code: ${shown}. ${a.minutes} Minuten gültig.`,
-    title: "Dein Bestätigungscode",
+    lang,
+    preheader: t.preheader(shown, a.minutes),
+    title: t.subject,
     bodyHtml:
-      p("Gib diesen Code im Einladungsformular ein, um deine Adresse zu bestätigen.") +
+      p(escapeHtml(t.intro)) +
       `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 20px 0"><tr>` +
       `<td class="box" align="center" bgcolor="${C.box}" style="background-color:${C.box};border-radius:12px;padding:26px 8px">` +
       `<div class="tx code" style="font-family:${MONO};font-weight:600;font-size:40px;line-height:1.2;letter-spacing:0.22em;color:${C.word};padding-left:0.22em">${escapeHtml(shown)}</div>` +
-      `<div class="mu" style="margin-top:8px;font-family:${SANS};font-size:13px;color:${C.muted}">${a.minutes} Minuten gültig</div>` +
+      `<div class="mu" style="margin-top:8px;font-family:${SANS};font-size:13px;color:${C.muted}">${escapeHtml(t.valid(a.minutes))}</div>` +
       `</td></tr></table>` +
       rule() +
-      muted("Gib den Code niemandem weiter. Eigenhand fragt nie per Mail oder Telefon danach."),
-    footer,
+      muted(escapeHtml(t.warning)),
+    footer: t.footer,
   });
   const text = [
-    `Dein Bestätigungscode: ${a.code}`,
+    t.textCode(a.code),
     "",
-    `Gib diesen Code im Einladungsformular ein, um deine Adresse zu bestätigen. Er ist ${a.minutes} Minuten gültig.`,
+    `${t.intro} ${t.textValid(a.minutes)}`,
     "",
-    "Gib den Code niemandem weiter. Eigenhand fragt nie per Mail oder Telefon danach.",
+    t.warning,
     "",
-    footer,
+    t.footer,
     "",
   ].join("\n");
-  return { subject: "Dein Bestätigungscode", text, html };
+  return { subject: t.subject, text, html };
 }
 
-export function magicLinkMail(a: { url: string }): RenderedMail {
-  const footer =
-    "Du wolltest dich nicht anmelden? Dann ignoriere diese Mail. Ohne Klick passiert nichts.";
-  const device =
-    "Öffne den Link auf dem Gerät und im Browser, in dem du dich anmelden willst. Auf einem anderen Gerät klappt die Anmeldung nicht.";
+export function magicLinkMail(a: { url: string }, lang: Lang = "de"): RenderedMail {
+  const t = mailTexts(lang).signIn;
   const html = layout({
-    preheader: "Dein Anmelde-Link für Eigenhand, 15 Minuten gültig.",
-    title: "Hier anmelden",
+    lang,
+    preheader: t.preheader,
+    title: t.title,
     bodyHtml:
-      p("Mit diesem Knopf meldest du dich bei Eigenhand an. Ein Passwort brauchst du nicht.") +
-      button(a.url, "Anmelden") +
-      noteBox(escapeHtml(device)) +
+      p(escapeHtml(t.intro)) +
+      button(a.url, t.button) +
+      noteBox(escapeHtml(t.device)) +
       rule() +
-      muted("Der Link ist 15 Minuten gültig und funktioniert einmal.") +
-      fallbackLink(a.url),
-    footer,
+      muted(escapeHtml(t.valid)) +
+      fallbackLink(a.url, lang),
+    footer: t.footer,
   });
   const text = [
-    "Hier anmelden",
+    t.title,
     "",
-    "Mit diesem Link meldest du dich bei Eigenhand an. Ein Passwort brauchst du nicht.",
+    t.textIntro,
     "",
     a.url,
     "",
-    device,
+    t.device,
     "",
-    "Der Link ist 15 Minuten gültig und funktioniert einmal.",
+    t.valid,
     "",
-    footer,
+    t.footer,
     "",
   ].join("\n");
-  return { subject: "Dein Anmelde-Link", text, html };
+  return { subject: t.subject, text, html };
 }
 
-export function deletionRequestedMail(a: { effectiveAt: Date; settingsUrl: string }): RenderedMail {
-  const date = formatDateDe(a.effectiveAt);
-  const footer =
-    "Du hast die Löschung nicht beantragt? Melde dich an und nimm sie zurück, oder wende dich an die Person, die Eigenhand für dich betreibt.";
+export function deletionRequestedMail(
+  a: { effectiveAt: Date; settingsUrl: string },
+  lang: Lang = "de",
+): RenderedMail {
+  const t = mailTexts(lang).deletion;
+  const date = formatDate(a.effectiveAt, lang);
   const html = layout({
-    preheader: `Dein Konto wird am ${date} endgültig gelöscht.`,
-    title: "Löschung deines Kontos beantragt",
+    lang,
+    preheader: t.preheader(date),
+    title: t.subject,
     bodyHtml:
-      p(
-        "Dein Konto und alle Daten darin werden gelöscht: Handschriftproben, Profile, Dokumente und Exporte.",
-      ) +
+      p(escapeHtml(t.intro)) +
       warnBox(
-        `<div style="font-family:${SANS};font-size:13px;font-weight:600;color:${C.warnLabel};text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px" class="warn-l">Endgültig gelöscht am</div>`,
+        `<div style="font-family:${SANS};font-size:13px;font-weight:600;color:${C.warnLabel};text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px" class="warn-l">${escapeHtml(t.dateLabel)}</div>`,
         `<div class="tx" style="font-family:${HEAD};font-size:22px;font-weight:700;color:${C.text}">${escapeHtml(date)}</div>`,
       ) +
-      p("Bis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen.") +
-      button(a.settingsUrl, "Löschung zurücknehmen", true),
-    footer,
+      p(escapeHtml(`${t.undo}.`)) +
+      button(a.settingsUrl, t.button, true),
+    footer: t.footer,
   });
   const text = [
-    "Löschung deines Kontos beantragt",
+    t.subject,
     "",
-    "Dein Konto und alle Daten darin werden gelöscht: Handschriftproben, Profile, Dokumente und Exporte.",
+    t.intro,
     "",
-    `Endgültig gelöscht am: ${date}`,
+    `${t.dateLabel}: ${date}`,
     "",
-    "Bis dahin kannst du dich anmelden und die Löschung in den Einstellungen zurücknehmen:",
+    `${t.undo}:`,
     a.settingsUrl,
     "",
-    footer,
+    t.footer,
     "",
   ].join("\n");
-  return { subject: "Löschung deines Kontos beantragt", text, html };
+  return { subject: t.subject, text, html };
 }
 
-export function inactivityNoticeMail(a: {
-  appOrigin: string;
-  deleteOn: Date;
-  hasAccount: boolean;
-}): RenderedMail {
-  const date = formatDateDe(a.deleteOn);
-  const what = a.hasAccount
-    ? "wird dein Zugang gelöscht, mit allen Handschriftproben, Dokumenten und Exporten."
-    : "wird dein Zugang gelöscht.";
-  const footer =
-    "Daten, die niemand mehr nutzt, heben wir nicht ewig auf. So steht es in der Datenschutzinfo von Eigenhand.";
+export function inactivityNoticeMail(
+  a: {
+    appOrigin: string;
+    deleteOn: Date;
+    hasAccount: boolean;
+  },
+  lang: Lang = "de",
+): RenderedMail {
+  const t = mailTexts(lang).inactivity;
+  const date = formatDate(a.deleteOn, lang);
+  const what = a.hasAccount ? t.whatAccount : t.whatUser;
   const html = layout({
-    preheader: `Einmal anmelden genügt. Sonst wird dein Zugang am ${date} gelöscht.`,
-    title: "Du hast dich lange nicht angemeldet",
+    lang,
+    preheader: t.preheader(date),
+    title: t.subject,
     bodyHtml:
-      p(
-        "Hallo, du warst seit über einem Jahr nicht mehr bei Eigenhand. Einmal anmelden genügt, dann bleibt alles, wie es ist.",
-      ) +
-      button(a.appOrigin, "Jetzt anmelden") +
+      p(escapeHtml(t.intro)) +
+      button(a.appOrigin, t.button) +
       warnBox(
-        `<div class="tx" style="font-family:${SANS};font-size:15px;font-weight:600;color:${C.text};margin-bottom:6px">Ohne Anmeldung bis zum ${escapeHtml(date)}</div>`,
+        `<div class="tx" style="font-family:${SANS};font-size:15px;font-weight:600;color:${C.text};margin-bottom:6px">${escapeHtml(t.until(date))}</div>`,
         `<div class="box-t" style="font-family:${SANS};font-size:14px;line-height:1.55;color:${C.boxText}">${escapeHtml(what)}</div>`,
       ) +
       rule() +
-      muted("Diese Erinnerung schicken wir nur einmal."),
-    footer,
+      muted(escapeHtml(t.once)),
+    footer: t.footer,
   });
   const text = [
-    "Hallo,",
+    t.textHello,
     "",
-    "du hast dich seit über einem Jahr nicht mehr bei Eigenhand angemeldet.",
+    t.textIntro,
     "",
-    `Anmelden genügt, dann bleibt alles, wie es ist: ${a.appOrigin}`,
+    t.textLink(a.appOrigin),
     "",
-    `Meldest du dich bis zum ${date} nicht an, ${what}`,
+    t.textUntil(date, what),
     "",
-    "Diese Erinnerung schicken wir nur einmal.",
+    t.once,
     "",
-    footer,
+    t.footer,
     "",
   ].join("\n");
-  return { subject: "Du hast dich lange nicht angemeldet", text, html };
+  return { subject: t.subject, text, html };
 }

@@ -4,7 +4,15 @@ import { IsoDateTime, Uuid } from "./common.ts";
 import { Job } from "./exports.ts";
 
 /** Schlüssel der Vorlagen-Sets; identisch zu `TemplateSetKey` in `@gng/handwriting-engine` (templates.ts). */
-export const SAMPLE_SET_KEYS = ["basis", "verbindungen", "saetze", "mathe", "griechisch"] as const;
+export const SAMPLE_SET_KEYS = [
+  "basis",
+  "verbindungen",
+  "saetze",
+  "saetze_en",
+  "mathe",
+  "griechisch",
+  "zeichen",
+] as const;
 export const SampleSetKey = z.enum(SAMPLE_SET_KEYS);
 export type SampleSetKey = z.infer<typeof SampleSetKey>;
 

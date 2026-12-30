@@ -2,6 +2,7 @@
 import { and, asc, eq, gte } from "drizzle-orm";
 import { aad, type DataCrypto, openObject, readStrokes } from "../crypto/index.ts";
 import { type Db, schema } from "../db/index.ts";
+import { langOf } from "../lang.ts";
 import { inAccount } from "../scope.ts";
 import type { Storage } from "../storage.ts";
 import { strokesToInkml } from "./inkml.ts";
@@ -27,7 +28,7 @@ const {
 const enc = new TextEncoder();
 const json = (v: unknown) => enc.encode(JSON.stringify(v, null, 2));
 
-const README = `Datenexport - Eigenhand
+const README_DE = `Datenexport - Eigenhand
 ======================================
 
 Dieses Archiv enthaelt alle Daten deines Kontos.
@@ -49,6 +50,30 @@ Formate
 JSON (UTF-8) und InkML (XML, http://www.w3.org/2003/InkML).
 Alle Laengen sind in Millimetern, Zeiten in Millisekunden seit Strichbeginn.
 Passwoerter, Tokens und Schluessel sind nicht enthalten.
+`;
+
+const README_EN = `Data export - Eigenhand
+======================================
+
+This archive contains all data of your account.
+
+Contents
+--------
+account.json                          Account, members (email, role), consents
+audit-log.json                        Activity log of the account for the last 12 months
+profiles/<id>/profile.json            Profile with its settings
+profiles/<id>/samples/<session>.json  Handwriting samples (cells with strokes, coordinates in mm)
+profiles/<id>/samples/<session>.inkml The same samples in the W3C format InkML
+profiles/<id>/libraries/<id>.json     Glyph library (strokes of the letters)
+documents/<id>.json                   Documents (title, text, pen, pages)
+worksheets/<id>/original.<ext>        Uploaded worksheets (original file, for photos original-<n>.<ext>)
+worksheets/<id>/worksheet.json        Metadata of the worksheets
+
+Formats
+-------
+JSON (UTF-8) and InkML (XML, http://www.w3.org/2003/InkML).
+All lengths are in millimetres, times in milliseconds since the start of the stroke.
+Passwords, tokens and keys are not included.
 `;
 
 function ext(name: string, mime: string): string {
@@ -75,6 +100,7 @@ export async function buildDataExportZip(
     .innerJoin(user, eq(user.id, accountMembers.userId))
     .where(eq(accountMembers.accountId, accountId));
   const [account] = await db.select().from(tenantAccount).where(eq(tenantAccount.id, accountId));
+  const de = langOf(account?.locale) === "de";
   const consentRows = await db
     .select()
     .from(consents)
@@ -151,8 +177,10 @@ export async function buildDataExportZip(
         );
       } catch (err) {
         add(
-          `profiles/${p.id}/libraries/${l.id}.FEHLER.txt`,
-          enc.encode(`Die Bibliothek konnte nicht exportiert werden: ${String(err)}\n`),
+          `profiles/${p.id}/libraries/${l.id}.${de ? "FEHLER" : "ERROR"}.txt`,
+          enc.encode(
+            `${de ? "Die Bibliothek konnte nicht exportiert werden" : "The library could not be exported"}: ${String(err)}\n`,
+          ),
         );
       }
     }
@@ -249,7 +277,7 @@ export async function buildDataExportZip(
       })),
     ),
   );
-  add("README.txt", enc.encode(README));
+  add("README.txt", enc.encode(de ? README_DE : README_EN));
 
   return createZip(files);
 }

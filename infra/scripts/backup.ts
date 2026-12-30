@@ -80,7 +80,7 @@ async function main() {
     const { pg } = await resolveTargets(cfg);
     if (cfg.remote && !cfg.passphrase)
       throw new Error(
-        "BACKUP_S3_* gesetzt, aber BACKUP_PASSPHRASE fehlt: Upload unverschlüsselter Backups ist verboten",
+        "BACKUP_S3_* is set but BACKUP_PASSPHRASE is missing: uploading unencrypted backups is not allowed",
       );
     await rm(tmp, { recursive: true, force: true });
     await mkdir(tmp, { recursive: true });
@@ -102,7 +102,7 @@ async function main() {
       process.env.BACKUP_REQUIRE_PASSPHRASE === "1"
     ) {
       throw new Error(
-        "BACKUP_REQUIRE_PASSPHRASE=1, aber BACKUP_PASSPHRASE fehlt: Backup mit Schlüsselbund verweigert",
+        "BACKUP_REQUIRE_PASSPHRASE=1 but BACKUP_PASSPHRASE is missing: refusing to back up the key ring",
       );
     }
 
@@ -114,7 +114,7 @@ async function main() {
       files[kf] = { bytes: blob.length, sha256: sha256Bytes(blob) };
     } else {
       console.warn(
-        "WARNUNG: Tabelle account_keys fehlt (Migration 0005 nicht angewendet), kein Schlüsselbund im Backup.",
+        "WARNING: table account_keys is missing (migration 0005 not applied), no key ring in this backup.",
       );
     }
     for (const f of ["db.dump", "objects.tar"]) {
@@ -131,7 +131,7 @@ async function main() {
     }
     if (!cfg.passphrase) {
       console.warn(
-        "WARNUNG: BACKUP_PASSPHRASE nicht gesetzt, Backup liegt UNVERSCHLÜSSELT vor (nur auf verschlüsselter Platte/BitLocker ablegen).",
+        "WARNING: BACKUP_PASSPHRASE is not set, this backup is NOT ENCRYPTED (keep it on an encrypted disk only).",
       );
     }
     const manifest: Manifest = {
@@ -154,7 +154,7 @@ async function main() {
     for (const f of shred.failed) console.warn(`WARNUNG Shredding ${f.backup}: ${f.reason}`);
     if (shred.failed.length > 0) {
       throw new Error(
-        `Shredding fehlgeschlagen in ${shred.failed.length} Backup(s): ${shred.failed.map((f) => f.backup).join(", ")}`,
+        `Shredding failed in ${shred.failed.length} backup(s): ${shred.failed.map((f) => f.backup).join(", ")}`,
       );
     }
     let remoteInfo = "";
@@ -162,18 +162,18 @@ async function main() {
       const n = await uploadBackup(cfg.remote, join(root, name), name);
       const rr = await remoteRetention(cfg.remote, cfg.retentionDays);
       console.log(await remoteShred(cfg.remote, shredded, cfg.passphrase, tmpdir()));
-      remoteInfo = `; Remote: ${n} Dateien hochgeladen, ${rr.length} alte entfernt`;
+      remoteInfo = `; Remote: ${n} files uploaded, ${rr.length} old ones removed`;
     }
     const tables = Object.keys(rows).length;
     const total = Object.values(rows).reduce((a, b) => a + b, 0);
-    const detail = `${name}: ${tables} Tabellen, ${total} Zeilen, ${objects} Objekte${cfg.passphrase ? ", verschlüsselt" : ""}; entfernt (Aufbewahrung): ${removed.length}${remoteInfo}`;
+    const detail = `${name}: ${tables} tables, ${total} rows, ${objects} objects${cfg.passphrase ? ", encrypted" : ""}; removed (retention): ${removed.length}${remoteInfo}`;
     await status(true, detail);
     console.log(`Backup OK ${join(root, name)}\n  ${detail}`);
   } catch (e) {
     await rm(tmp, { recursive: true, force: true }).catch(() => {});
     const msg = e instanceof Error ? e.message : String(e);
     await status(false, msg).catch(() => {});
-    console.error(`Backup FEHLGESCHLAGEN: ${msg}`);
+    console.error(`Backup FAILED: ${msg}`);
     process.exit(1);
   }
 }

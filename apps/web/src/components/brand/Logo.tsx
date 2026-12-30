@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const MARK_STROKE =
@@ -68,7 +69,7 @@ export function LogoLink({
   return (
     <Link
       to="/"
-      aria-label="Eigenhand – Startseite"
+      aria-label={tx.common.homeLabel}
       data-testid="brand-home"
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-md text-text outline-none focus-visible:ring-2 focus-visible:ring-ring",

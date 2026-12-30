@@ -47,7 +47,7 @@ async function main(): Promise<void> {
       console.error(JSON.stringify({ level: "error", msg: String((err as Error).message) }));
       process.exit(1);
     }
-    console.log(JSON.stringify({ level: "info", msg: "Sandbox-Isolation geprüft" }));
+    console.log(JSON.stringify({ level: "info", msg: "sandbox isolation verified" }));
   }
   const selection = {
     allow: parseQueueList(env.WORKER_QUEUES),

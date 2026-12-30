@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrentConsents, useSetConsent } from "@/features/account/hooks";
 import { CONSENT_LABEL, consentGranted } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useMe, useProfiles } from "@/lib/hooks";
 
@@ -26,7 +27,7 @@ export function ConsentsCard() {
       { kind: kind.kind, version: kind.version, granted, ...(profileId ? { profileId } : {}) },
       {
         onSuccess: () =>
-          toast.success(granted ? "Einwilligung erteilt." : "Einwilligung widerrufen."),
+          toast.success(granted ? tx.account.consentGiven : tx.account.consentWithdrawn),
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
@@ -34,12 +35,11 @@ export function ConsentsCard() {
   return (
     <Card data-testid="consents-card">
       <CardHeader>
-        <CardTitle className="text-h2">Einwilligungen</CardTitle>
+        <CardTitle className="text-h2">{tx.account.consents}</CardTitle>
         <CardDescription>
-          Du bestimmst, was mit deinen Daten passiert. Das Widerrufen ist jederzeit möglich und
-          verlangt eine kurze Bestätigung.{" "}
+          {tx.account.consentsHint}{" "}
           <Link to={"/privacy" as "/"} className="underline underline-offset-2">
-            Datenschutzinfo lesen
+            {tx.account.readPrivacy}
           </Link>
         </CardDescription>
       </CardHeader>
@@ -53,7 +53,7 @@ export function ConsentsCard() {
                   <div className="min-w-0">
                     <p className="font-medium">{label.title}</p>
                     <p className="text-small text-muted">
-                      {label.text} · Version {c.version}
+                      {label.text} {tx.account.versionLabel} {c.version}
                     </p>
                   </div>
                   {!c.perProfile && (
@@ -64,7 +64,7 @@ export function ConsentsCard() {
                           c.granted ? "text-small text-success" : "text-small text-warning"
                         }
                       >
-                        {c.granted ? "Erteilt" : "Nicht erteilt"}
+                        {c.granted ? tx.account.given : tx.account.notGiven}
                       </span>
                       <ConsentToggle
                         pending={set.isPending}
@@ -93,7 +93,7 @@ export function ConsentsCard() {
                                 granted ? "text-small text-success" : "text-small text-warning"
                               }
                             >
-                              {granted ? "Erteilt" : "Nicht erteilt"}
+                              {granted ? tx.account.given : tx.account.notGiven}
                             </span>
                             <ConsentToggle
                               pending={set.isPending}
@@ -101,7 +101,7 @@ export function ConsentsCard() {
                               c={c}
                               granted={granted}
                               profileId={p.id}
-                              label={`${label.title} für ${p.displayName}`}
+                              label={tx.account.consentFor(label.title, p.displayName)}
                             />
                           </span>
                         </li>
@@ -130,7 +130,8 @@ interface ToggleProps {
 }
 
 function ConsentToggle({ c, granted, profileId, label, pending, onChange }: ToggleProps) {
-  if (granted && c.required) return <span className="text-small text-muted">Erforderlich</span>;
+  if (granted && c.required)
+    return <span className="text-small text-muted">{tx.account.required}</span>;
   return (
     <Button
       variant={granted ? "outline" : "default"}
@@ -140,7 +141,7 @@ function ConsentToggle({ c, granted, profileId, label, pending, onChange }: Togg
       data-testid={`consent-${c.kind}${profileId ? `-${profileId}` : ""}-${granted ? "revoke" : "grant"}`}
       onClick={() => onChange(c, !granted, profileId)}
     >
-      {granted ? "Widerrufen" : "Erteilen"}
+      {granted ? tx.account.withdraw : tx.account.give}
     </Button>
   );
 }

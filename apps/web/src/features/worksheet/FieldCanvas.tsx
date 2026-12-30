@@ -9,6 +9,7 @@ import type { Page } from "@gng/ink-core";
 import { Minus, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { fmtPercent, tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { PT_TO_MM, strokeToPath } from "../editor/strokes.ts";
 import { imageWidthFor, pageImageUrl } from "./api.ts";
@@ -234,7 +235,7 @@ export function FieldCanvas(props: FieldCanvasProps) {
           <img
             data-testid="ws-page-image"
             src={src}
-            alt={`Seite ${props.pageIndex + 1} des Arbeitsblatts`}
+            alt={tx.worksheet.pageOfSheet(props.pageIndex + 1)}
             draggable={false}
             className="absolute inset-0 size-full select-none bg-paper shadow-md"
           />
@@ -247,7 +248,7 @@ export function FieldCanvas(props: FieldCanvasProps) {
             onClick={(e) => {
               if (e.target === e.currentTarget) props.onSelect(null);
             }}
-            aria-label="Felder auf der Seite"
+            aria-label={tx.worksheet.fieldsOnPage}
           >
             {drawMode && (
               <rect
@@ -416,7 +417,7 @@ export function FieldCanvas(props: FieldCanvasProps) {
             data-testid="ws-snap-state"
             className={cn("text-small", snapOff ? "text-warning" : "text-muted")}
           >
-            {snapOff ? "Einrasten aus" : "Einrasten an (Alt oder zweiter Finger: aus)"}
+            {snapOff ? tx.worksheet.snapOff : tx.worksheet.snapOn}
           </span>
         ) : (
           <span />
@@ -426,7 +427,7 @@ export function FieldCanvas(props: FieldCanvasProps) {
             variant="ghost"
             size="icon"
             data-testid="ws-zoom-out"
-            aria-label="Verkleinern"
+            aria-label={tx.common.zoomOut}
             onClick={() => setZoom((z) => clamp(z / 1.25, MIN_ZOOM, MAX_ZOOM))}
           >
             <Minus />
@@ -437,13 +438,13 @@ export function FieldCanvas(props: FieldCanvasProps) {
             className="min-h-11 min-w-14 rounded-md text-small tabular-nums hover:bg-surface-2"
             onClick={() => setZoom(1)}
           >
-            {Math.round(zoom * 100)} %
+            {fmtPercent(Math.round(zoom * 100))}
           </button>
           <Button
             variant="ghost"
             size="icon"
             data-testid="ws-zoom-in"
-            aria-label="Vergrößern"
+            aria-label={tx.common.zoomIn}
             onClick={() => setZoom((z) => clamp(z * 1.25, MIN_ZOOM, MAX_ZOOM))}
           >
             <Plus />

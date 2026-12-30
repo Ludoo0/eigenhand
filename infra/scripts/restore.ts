@@ -44,7 +44,7 @@ async function resolveBackup(cfg: Cfg, wanted: string | undefined): Promise<stri
   if (wanted && wanted !== "latest") return resolve(wanted);
   const names = (await readdir(root)).filter((n) => STAMP_RE.test(n)).sort();
   const last = names.at(-1);
-  if (!last) throw new Error(`kein Backup in ${root}`);
+  if (!last) throw new Error(`no backup in ${root}`);
   return join(root, last);
 }
 
@@ -83,7 +83,7 @@ async function sampleUnwrap(ring: Keyring): Promise<boolean> {
   if (ring.keys.length === 0) return true;
   const mk = process.env.DATA_MASTER_KEY;
   if (!mk) {
-    console.log("Stichprobe Entschlüsselung übersprungen: DATA_MASTER_KEY nicht gesetzt");
+    console.log("Decryption sample skipped: DATA_MASTER_KEY is not set");
     return true;
   }
   const master = parseMasterKey(mk);
@@ -96,7 +96,7 @@ async function sampleUnwrap(ring: Keyring): Promise<boolean> {
   }
   const n = Math.min(3, ring.keys.length);
   console.log(
-    `Stichprobe Entschlüsselung: ${ok} von ${n} Datenschlüsseln mit DATA_MASTER_KEY lesbar ${ok === n ? "ok" : "DIFF"}`,
+    `Decryption sample: ${ok} of ${n} data keys readable with DATA_MASTER_KEY ${ok === n ? "ok" : "DIFF"}`,
   );
   return ok === n;
 }
@@ -111,14 +111,15 @@ async function main() {
   const manifest = (await Bun.file(join(dir, "manifest.json")).json()) as Manifest;
   const db = test ? TEST_DB : arg("db");
   const bucket = test ? TEST_BUCKET : arg("bucket");
-  if (!db) throw new Error("--db <neue-db> angeben (oder restore:test)");
+  if (!db) throw new Error("pass --db <new-db> (or use restore:test)");
   if (db === cfg.dbName || db === "gng" || db === "postgres") {
-    throw new Error(`Ziel-DB „${db}“ ist geschützt (Quelle/Produktivdaten)`);
+    throw new Error(`target database "${db}" is protected (source/production data)`);
   }
-  if (test && !db.startsWith("gng_restore")) throw new Error("Testmodus nur mit gng_restore*");
+  if (test && !db.startsWith("gng_restore"))
+    throw new Error("test mode only works with gng_restore*");
 
   console.log(
-    `Backup: ${dir} (${manifest.createdAt}, DB ${manifest.db}, verschlüsselt: ${manifest.encrypted})`,
+    `Backup: ${dir} (${manifest.createdAt}, DB ${manifest.db}, encrypted: ${manifest.encrypted})`,
   );
   const { pg } = await resolveTargets(cfg);
   const work = await mkdtemp(join(tmpdir(), "gng-restore-"));
@@ -128,13 +129,13 @@ async function main() {
     for (const [f, meta] of Object.entries(manifest.files)) {
       const got = await sha256File(join(dir, f));
       if (got !== meta.sha256)
-        throw new Error(`Hash von ${f} stimmt nicht (Manifest ${meta.sha256}, Ist ${got})`);
+        throw new Error(`hash mismatch for ${f} (manifest ${meta.sha256}, actual ${got})`);
     }
-    console.log(`Integrität OK (${Object.keys(manifest.files).length} Dateien, SHA-256)`);
+    console.log(`Integrity OK (${Object.keys(manifest.files).length} files, SHA-256)`);
 
     const plain = async (base: string): Promise<string> => {
       if (!manifest.encrypted) return join(dir, base);
-      if (!cfg.passphrase) throw new Error("Backup ist verschlüsselt: BACKUP_PASSPHRASE setzen");
+      if (!cfg.passphrase) throw new Error("the backup is encrypted: set BACKUP_PASSPHRASE");
       const out = join(work, base);
       await decryptFile(join(dir, `${base}.enc`), out, cfg.passphrase);
       return out;
@@ -142,28 +143,29 @@ async function main() {
 
     // 2) Datenbank
     if (await dbExists(cfg, pg, db)) {
-      if (!test) throw new Error(`Ziel-DB „${db}“ existiert bereits – bitte neuen Namen wählen`);
+      if (!test)
+        throw new Error(`target database "${db}" already exists – please choose a new name`);
       await run(psqlArgs(cfg, pg, "postgres", ["-c", `drop database "${db}" with (force)`]));
     }
     await restoreDb(cfg, pg, db, await plain("db.dump"));
-    console.log(`Datenbank „${db}“ wiederhergestellt`);
+    console.log(`Database "${db}" restored`);
 
     // Schlüsselbund (ADR-0017): nach pg_restore in account_keys einspielen
     const ring = await readKeyring(dir, manifest, cfg.passphrase);
     if (ring) {
       const { inserted, skipped } = await importKeyring(cfg, pg, db, ring);
       console.log(
-        `Schlüsselbund: ${inserted} von ${ring.keys.length} Schlüsseln eingespielt${skipped ? `, ${skipped} übersprungen (Konto fehlt in der DB)` : ""}`,
+        `Key ring: ${inserted} of ${ring.keys.length} keys restored${skipped ? `, ${skipped} skipped (account missing in the database)` : ""}`,
       );
       if (test && (inserted !== ring.keys.length || inserted !== (manifest.keys ?? inserted))) {
         console.log(
-          `  DIFF Schlüsselzahl: Manifest ${manifest.keys ?? "-"}, Bund ${ring.keys.length}, eingespielt ${inserted}`,
+          `  DIFF number of keys: manifest ${manifest.keys ?? "-"}, key ring ${ring.keys.length}, restored ${inserted}`,
         );
         failed = true;
       }
       if (test && !(await sampleUnwrap(ring))) failed = true;
     } else {
-      console.log("Backup ohne Schlüsselbund (Format vor ADR-0017), nichts einzuspielen");
+      console.log("Backup without a key ring (format before ADR-0017), nothing to restore");
     }
 
     if (test) {
@@ -181,9 +183,7 @@ async function main() {
           `  ${ok ? "ok  " : "DIFF"} ${n.padEnd(36)} Manifest ${want ?? "-"}  Restore ${have ?? "-"}`,
         );
       }
-      console.log(
-        `Zeilenvergleich: ${names.length} Tabellen, ${total} Zeilen, ${diff} Abweichung(en)`,
-      );
+      console.log(`Row comparison: ${names.length} tables, ${total} rows, ${diff} difference(s)`);
       if (diff > 0) failed = true;
     }
 
@@ -192,7 +192,7 @@ async function main() {
       const n = await restoreBucket(cfg, bucket, await plain(objectsTarName(manifest.files)), work);
       const ok = n === manifest.objects;
       console.log(
-        `S3-Bucket „${bucket}“: ${n} Objekte (Manifest ${manifest.objects}) ${ok ? "ok" : "DIFF"}`,
+        `S3 bucket "${bucket}": ${n} objects (manifest ${manifest.objects}) ${ok ? "ok" : "DIFF"}`,
       );
       if (!ok) failed = true;
     }
@@ -208,12 +208,12 @@ async function main() {
         },
       );
       await removeBucket(cfg.s3, TEST_BUCKET).catch(() => {});
-      console.log("Wegwerf-DB und -Bucket entfernt");
+      console.log("Throwaway database and bucket removed");
     }
     await rm(work, { recursive: true, force: true });
   }
   if (failed) process.exit(1);
-  console.log(test ? "RESTORE-TEST BESTANDEN" : "Restore abgeschlossen");
+  console.log(test ? "RESTORE TEST PASSED" : "Restore finished");
 }
 
 await main();

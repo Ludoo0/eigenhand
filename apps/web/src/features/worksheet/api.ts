@@ -16,6 +16,7 @@ import {
 } from "@gng/api-contract";
 import type { PaperSpec } from "@gng/ink-core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { serverText, tx } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { notifyApiProblem } from "@/lib/problem-bus";
 
@@ -136,14 +137,14 @@ export function uploadWorksheet(files: readonly File[], opts: UploadOptions = {}
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) opts.onProgress?.(e.loaded / e.total);
     };
-    xhr.onerror = () => reject(new ApiError(0, null, "Keine Verbindung zum Server."));
-    xhr.onabort = () => reject(new DOMException("Abgebrochen", "AbortError"));
+    xhr.onerror = () => reject(new ApiError(0, null, tx.errors.offlineShort));
+    xhr.onabort = () => reject(new DOMException(tx.worksheet.aborted, "AbortError"));
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           resolve(UploadWorksheetResponse.parse(JSON.parse(xhr.responseText)));
         } catch {
-          reject(new ApiError(xhr.status, null, "Unerwartete Antwort des Servers."));
+          reject(new ApiError(xhr.status, null, tx.worksheet.unexpected));
         }
         return;
       }
@@ -179,13 +180,13 @@ export async function waitForJob(jobId: string, opts: WaitOptions = {}): Promise
   const { intervalMs = 1000, fetchJob = fetchJobStatus } = opts;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (;;) {
-    if (opts.signal?.aborted) throw new DOMException("Abgebrochen", "AbortError");
+    if (opts.signal?.aborted) throw new DOMException(tx.worksheet.aborted, "AbortError");
     const job = await fetchJob(jobId);
     opts.onProgress?.(job.progress);
     if (job.status === "succeeded") return job;
     if (job.status === "failed")
       throw new JobFailedError(
-        job.error?.message || "Die Analyse ist fehlgeschlagen.",
+        (job.error?.message && serverText(job.error.message)) || tx.worksheet.analysisFailed,
         job.error?.code ?? null,
       );
     await sleep(intervalMs);
@@ -205,14 +206,10 @@ export async function waitForAnalysis(
   const { intervalMs = 1000, timeoutMs = 180_000, fetch: get = fetchWorksheet } = opts;
   const t0 = Date.now();
   for (;;) {
-    if (opts.signal?.aborted) throw new DOMException("Abgebrochen", "AbortError");
+    if (opts.signal?.aborted) throw new DOMException(tx.worksheet.aborted, "AbortError");
     const ws = await get(id);
     if (ws.analysisStatus === "done" || ws.analysisStatus === "failed") return ws;
-    if (Date.now() - t0 > timeoutMs)
-      throw new JobFailedError(
-        "Die Analyse dauert ungewöhnlich lange. Versuche es später noch einmal.",
-        null,
-      );
+    if (Date.now() - t0 > timeoutMs) throw new JobFailedError(tx.worksheet.analysisSlow, null);
     await new Promise((r) => setTimeout(r, intervalMs));
   }
 }

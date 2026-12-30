@@ -37,7 +37,7 @@ export const defaultProbes: IsolationProbes = {
 };
 
 export const ISOLATION_ERROR =
-  "Sandbox hat Netzzugang nach außen – Container darf nur im internen Netz `sandbox` hängen; Isolated Deployments in Dokploy abschalten";
+  "The sandbox can reach the internet – attach the container only to the internal network `sandbox`; turn off Isolated Deployments in Dokploy";
 
 /** Standard: an in Produktion, wenn der Worker nur Worksheet-Queues bedient; explizites `false` schaltet ab. */
 export function requireIsolation(

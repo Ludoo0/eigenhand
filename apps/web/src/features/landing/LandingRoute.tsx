@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { usePublicConfig } from "@/lib/public-config";
 import { readLandingConfig } from "./config";
 import { LandingPage } from "./LandingPage";
@@ -10,6 +10,14 @@ import { makeSampleSheets } from "./samples";
  */
 export default function LandingRoute(): React.JSX.Element {
   const { config } = usePublicConfig();
+  // Die Startseite gibt es nur auf Deutsch, auch wenn die App englisch eingestellt ist.
+  useEffect(() => {
+    const before = document.documentElement.lang;
+    document.documentElement.lang = "de";
+    return () => {
+      document.documentElement.lang = before;
+    };
+  }, []);
   const demoMaxChars = useMemo(() => readLandingConfig().demoMaxChars, []);
   const sheets = useMemo(() => makeSampleSheets(), []);
   return (

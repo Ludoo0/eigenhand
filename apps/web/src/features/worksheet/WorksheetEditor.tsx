@@ -50,6 +50,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { serverText, tx } from "@/i18n";
 import { api, errorMessage, isRevisionConflict } from "@/lib/api";
 import { patchDocument, qk, useProfile } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -125,15 +126,15 @@ function useVisibleViewport(): { height: number; top: number } | null {
 }
 
 const EXTRA_PAPERS: { label: string; paper: PaperSpec }[] = [
-  { label: "Liniert", paper: { kind: "ruled", lineatur: "L4", marginMm: 0 } },
-  { label: "Kariert", paper: { kind: "squared", cellMm: 5, marginMm: 0 } },
+  { label: tx.common.ruled, paper: { kind: "ruled", lineatur: "L4", marginMm: 0 } },
+  { label: tx.common.squared, paper: { kind: "squared", cellMm: 5, marginMm: 0 } },
 ];
 
 const PAPER_NAME: Record<string, string> = {
-  ruled: "liniert",
-  squared: "kariert",
-  dotted: "gepunktet",
-  blank: "leer",
+  ruled: tx.worksheet.paperRuled,
+  squared: tx.worksheet.paperSquared,
+  dotted: tx.worksheet.paperDotted,
+  blank: tx.worksheet.paperBlank,
 };
 
 type Mode = "fill" | "edit";
@@ -286,7 +287,7 @@ export function WorksheetEditor({
           setOut(renderFields(renderInput));
           setRenderError(null);
         } catch (e) {
-          setRenderError(e instanceof Error ? e.message : "Fehler");
+          setRenderError(e instanceof Error ? e.message : tx.common.error);
         }
       });
     }, 150);
@@ -323,7 +324,7 @@ export function WorksheetEditor({
   const onRectChange = (id: string, before: Field["rect"], after: Field["rect"]) => {
     const f = fields.find((x) => x.id === id);
     const keep = f ? keepStatus(f) : null;
-    editor.commit("Feld ändern", [
+    editor.commit(tx.worksheet.changeField, [
       {
         id,
         before: { rect: before, ...keep?.before },
@@ -335,7 +336,7 @@ export function WorksheetEditor({
     const f = fields.find((x) => x.id === id);
     if (!f || f.kind === kind) return;
     const keep = keepStatus(f);
-    editor.commit("Art ändern", [
+    editor.commit(tx.worksheet.changeKind, [
       {
         id,
         before: { kind: f.kind, ...keep?.before },
@@ -344,12 +345,12 @@ export function WorksheetEditor({
     ]);
   };
   const onDelete = (id: string) => {
-    commitStatus("Feld löschen", id, "rejected");
+    commitStatus(tx.worksheet.deleteField, id, "rejected");
     if (selectedId === id) setSelectedId(null);
     if (textId === id) setTextId(null);
   };
   const onMoveOrder = (id: string, delta: number) =>
-    editor.commit("Reihenfolge ändern", reorderChanges(fields, id, delta));
+    editor.commit(tx.worksheet.changeOrder, reorderChanges(fields, id, delta));
   const onDraw = async (rect: Field["rect"]) => {
     if (wsPageIndex === null) return;
     try {
@@ -481,7 +482,7 @@ export function WorksheetEditor({
       autosave.setRevision(fresh.revision);
       setPages(fresh.pages);
       setPageIdx(fresh.pages.length - 1);
-      toast.success("Zusatzseite hinzugefügt.");
+      toast.success(tx.worksheet.extraAdded);
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -503,7 +504,7 @@ export function WorksheetEditor({
   const jumpToField = (fieldId: string) => {
     const f = fields.find((x) => x.id === fieldId);
     if (!f || f.status === "rejected") {
-      toast.message("Dieses Feld gibt es nicht mehr.");
+      toast.message(tx.worksheet.fieldGone);
       return;
     }
     setMode("fill");
@@ -558,7 +559,7 @@ export function WorksheetEditor({
         if (!wide) setView("page");
       }}
       onMove={onMoveOrder}
-      onRestore={(id) => commitStatus("Feld zurückholen", id, "confirmed")}
+      onRestore={(id) => commitStatus(tx.worksheet.restoreField, id, "confirmed")}
       onReload={() => setReanalyzeOpen(true)}
       reloading={reloading}
     />
@@ -566,8 +567,8 @@ export function WorksheetEditor({
 
   const extraPaperName =
     docPage?.background.kind === "paper"
-      ? (PAPER_NAME[docPage.background.paper.kind] ?? "leer")
-      : "leer";
+      ? (PAPER_NAME[docPage.background.paper.kind] ?? tx.worksheet.paperBlank)
+      : tx.worksheet.paperBlank;
 
   return (
     <div
@@ -581,16 +582,16 @@ export function WorksheetEditor({
     >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-surface px-3 py-2 pl-[max(0.75rem,env(safe-area-inset-left))]">
         <Button asChild variant="ghost" size="icon">
-          <Link to="/" aria-label="Zurück zu deinen Dokumenten">
+          <Link to="/" aria-label={tx.common.backToDocuments}>
             <ArrowLeft />
           </Link>
         </Button>
         <Input
           data-testid="ws-title"
-          aria-label="Titel"
+          aria-label={tx.common.title}
           value={title}
           maxLength={120}
-          placeholder="Titel"
+          placeholder={tx.common.title}
           onChange={(e) => {
             setTitle(e.target.value);
             autosave.update({ title: e.target.value });
@@ -601,7 +602,7 @@ export function WorksheetEditor({
           variant="ghost"
           size="icon"
           data-testid="ws-undo"
-          aria-label="Rückgängig"
+          aria-label={tx.common.undo}
           disabled={!editor.canUndo}
           onClick={editor.undo}
         >
@@ -611,7 +612,7 @@ export function WorksheetEditor({
           variant="ghost"
           size="icon"
           data-testid="ws-redo"
-          aria-label="Wiederholen"
+          aria-label={tx.common.redo}
           disabled={!editor.canRedo}
           onClick={editor.redo}
         >
@@ -619,14 +620,14 @@ export function WorksheetEditor({
         </Button>
         <div
           role="group"
-          aria-label="Bearbeitungsmodus"
+          aria-label={tx.worksheet.editMode}
           data-testid="ws-mode"
           className="flex rounded-lg border border-border bg-surface-2 p-0.5"
         >
           {(
             [
-              ["fill", "Ausfüllen"],
-              ["edit", "Felder anpassen"],
+              ["fill", tx.worksheet.fillIn],
+              ["edit", tx.worksheet.adjustFields],
             ] as const
           ).map(([m, label]) => (
             <button
@@ -652,7 +653,9 @@ export function WorksheetEditor({
           {failed ? (
             <>
               <CloudOff className="size-4 text-danger" aria-hidden="true" />
-              <span>{offline ? "Offline" : "Fehler"} – nicht gespeichert</span>
+              <span>
+                {offline ? tx.common.offline : tx.common.error} {tx.common.notSaved}
+              </span>
               <Button
                 size="sm"
                 variant="outline"
@@ -661,7 +664,7 @@ export function WorksheetEditor({
                   void autosave.retry();
                 }}
               >
-                Erneut versuchen
+                {tx.common.retry}
               </Button>
             </>
           ) : (
@@ -670,14 +673,23 @@ export function WorksheetEditor({
                 <Check className="size-4 text-success" aria-hidden="true" />
               )}
               <span className="max-[900px]:sr-only">
-                {status === "conflict" ? "Konflikt" : saving ? "Speichert …" : "Gespeichert"}
+                {status === "conflict"
+                  ? tx.common.conflict
+                  : saving
+                    ? tx.common.saving
+                    : tx.common.saved}
               </span>
             </>
           )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" data-testid="ws-more" aria-label="Mehr">
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid="ws-more"
+              aria-label={tx.worksheet.more}
+            >
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
@@ -685,10 +697,10 @@ export function WorksheetEditor({
             {isPhoto && (
               <DropdownMenuItem data-testid="ws-rectify-open" onSelect={() => setRectifyOpen(true)}>
                 <Crop aria-hidden="true" />
-                Foto entzerren
+                {tx.worksheet.rectifyPhoto}
               </DropdownMenuItem>
             )}
-            <DropdownMenuLabel>Zusatzseite anhängen</DropdownMenuLabel>
+            <DropdownMenuLabel>{tx.worksheet.addExtraPage}</DropdownMenuLabel>
             {EXTRA_PAPERS.map((p) => (
               <DropdownMenuItem
                 key={p.label}
@@ -703,7 +715,7 @@ export function WorksheetEditor({
         </DropdownMenu>
         <Button data-testid="ws-export" onClick={() => setExportOpen(true)}>
           <Share2 aria-hidden="true" />
-          Exportieren
+          {tx.exporting.title}
         </Button>
       </header>
 
@@ -713,8 +725,7 @@ export function WorksheetEditor({
           data-testid="ws-analyzing"
           className="flex items-center gap-2 border-b border-border bg-accent/10 px-3 py-2 text-small"
         >
-          Wir suchen die Schreibfelder auf deinem Blatt. Das dauert einen Moment, die Felder
-          erscheinen gleich von selbst.
+          {tx.worksheet.analyzing}
         </div>
       )}
       {worksheet.analysisStatus === "failed" && (
@@ -725,8 +736,10 @@ export function WorksheetEditor({
         >
           <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
           <span>
-            {worksheet.analysisError ?? "Wir konnten die Felder auf dem Blatt nicht erkennen."} Du
-            kannst die Felder auch selbst einzeichnen.
+            {worksheet.analysisError
+              ? serverText(worksheet.analysisError)
+              : tx.worksheet.detectFailed}{" "}
+            {tx.worksheet.drawYourself}
           </span>
           {!editing && (
             <Button
@@ -735,7 +748,7 @@ export function WorksheetEditor({
               data-testid="ws-analysis-to-edit"
               onClick={startDrawing}
             >
-              Felder anpassen
+              {tx.worksheet.adjustFields}
             </Button>
           )}
         </div>
@@ -745,14 +758,14 @@ export function WorksheetEditor({
           data-testid="demo-library-banner"
           className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-warning/10 px-3 py-2 text-small"
         >
-          <span>Demo-Handschrift – schreibe Proben im Recorder</span>
+          <span>{tx.common.demoHandwriting}</span>
           <Link
             to="/profiles/$id/record"
             params={{ id: doc.profileId }}
             search={{ back: `/documents/${doc.id}/worksheet` }}
             className="inline-flex min-h-11 items-center text-accent underline-offset-4 hover:underline"
           >
-            Proben schreiben
+            {tx.common.writeSamples}
           </Link>
         </div>
       )}
@@ -764,7 +777,7 @@ export function WorksheetEditor({
           pageCount={worksheet.pageCount}
           page={wsPage}
           imageVersion={imageVersion}
-          skipLabel="Abbrechen"
+          skipLabel={tx.common.cancel}
           onApplied={() => {
             setRectifyOpen(false);
             setImageVersion((v) => v + 1);
@@ -791,7 +804,7 @@ export function WorksheetEditor({
                       view === v ? "bg-accent/15 font-medium" : "hover:bg-surface-2",
                     )}
                   >
-                    {v === "page" ? "Seite" : `Felder (${ordered.length})`}
+                    {v === "page" ? tx.common.page : tx.worksheet.fieldsCount(ordered.length)}
                   </button>
                 ))}
               </div>
@@ -809,14 +822,14 @@ export function WorksheetEditor({
                       >
                         <Info className="size-4 shrink-0 text-accent" aria-hidden="true" />
                         <span className="min-w-0 flex-1">
-                          Tippe auf ein Feld und schreib los. Fehlt ein Feld? Dann geh zu{" "}
+                          {tx.worksheet.tapField}{" "}
                           <button
                             type="button"
                             data-testid="ws-hint-to-edit"
                             className="min-h-11 text-accent underline underline-offset-4"
                             onClick={() => switchMode("edit")}
                           >
-                            Felder anpassen
+                            {tx.worksheet.adjustFields}
                           </button>
                           .
                         </span>
@@ -824,7 +837,7 @@ export function WorksheetEditor({
                           variant="ghost"
                           size="icon"
                           data-testid="ws-first-hint-close"
-                          aria-label="Hinweis schließen"
+                          aria-label={tx.worksheet.closeHint}
                           onClick={dismissHint}
                         >
                           <X />
@@ -844,7 +857,7 @@ export function WorksheetEditor({
                       </span>
                       <div
                         role="progressbar"
-                        aria-label="Fortschritt"
+                        aria-label={tx.common.progress}
                         aria-valuemin={0}
                         aria-valuemax={ordered.length}
                         aria-valuenow={doneCount}
@@ -865,7 +878,7 @@ export function WorksheetEditor({
                         onClick={() => setDistOpen(true)}
                       >
                         <Wand2 aria-hidden="true" />
-                        Text für mehrere Felder einfügen
+                        {tx.worksheet.pasteMany}
                       </Button>
                     </div>
                     {ordered.length === 0 && !analyzing && (
@@ -873,9 +886,9 @@ export function WorksheetEditor({
                         data-testid="ws-no-fields"
                         className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-small"
                       >
-                        Auf diesem Blatt gibt es noch keine Schreibfelder.
+                        {tx.worksheet.noFieldsYet}
                         <Button size="sm" onClick={startDrawing}>
-                          Felder anpassen
+                          {tx.worksheet.adjustFields}
                         </Button>
                       </div>
                     )}
@@ -897,16 +910,14 @@ export function WorksheetEditor({
                       }}
                     >
                       <Plus aria-hidden="true" />
-                      {drawMode ? "Zeichnen beenden" : "Feld zeichnen"}
+                      {drawMode ? tx.worksheet.stopDrawing : tx.worksheet.drawField}
                     </Button>
                     <p
                       role="status"
                       data-testid={drawMode ? "ws-draw-hint" : "ws-edit-hint"}
                       className="min-w-0 flex-1 text-small text-muted"
                     >
-                      {drawMode
-                        ? "Zieh mit Finger oder Stift ein Rechteck dort auf, wo du schreiben willst."
-                        : "Tippe ein Feld an, um es zu verschieben, die Größe zu ändern oder es zu löschen. Fehlt ein Feld? Dann zeichne es neu."}
+                      {drawMode ? tx.worksheet.drawHint : tx.worksheet.adjustHint}
                     </p>
                   </div>
                 )}
@@ -955,8 +966,9 @@ export function WorksheetEditor({
                     className="min-h-0 flex-1 overflow-auto bg-surface-2 p-4"
                   >
                     <p className="mb-2 text-small text-muted">
-                      Zusatzseite ({extraPaperName}). Sie bleibt in dieser App leer und wird beim
-                      Exportieren mit angehängt. In GoodNotes kannst du darauf weiterschreiben.
+                      {tx.worksheet.extraPage}
+                      {extraPaperName}
+                      {tx.worksheet.extraPageText}
                     </p>
                     <div className="mx-auto w-fit">
                       <InkPage
@@ -988,14 +1000,14 @@ export function WorksheetEditor({
                       disabled={pageIdx <= 0}
                       onClick={() => setPageIdx(pageIdx - 1)}
                     >
-                      Vorherige Seite
+                      {tx.common.previousPage}
                     </Button>
                     <span
                       data-testid="ws-page-label"
                       aria-live="polite"
                       className="text-small tabular-nums"
                     >
-                      Seite {pageIdx + 1} von {pages.length}
+                      {tx.common.page} {pageIdx + 1} {tx.common.of} {pages.length}
                     </span>
                     <Button
                       variant="ghost"
@@ -1004,12 +1016,12 @@ export function WorksheetEditor({
                       disabled={pageIdx >= pages.length - 1}
                       onClick={() => setPageIdx(pageIdx + 1)}
                     >
-                      Nächste Seite
+                      {tx.common.nextPage}
                     </Button>
                   </div>
                   {renderError ? (
                     <span role="alert" className="text-small text-danger">
-                      Die Vorschau konnte nicht erstellt werden.
+                      {tx.worksheet.previewFailed}
                     </span>
                   ) : (
                     out &&
@@ -1063,10 +1075,7 @@ export function WorksheetEditor({
                       );
                       if (!est) return;
                       onRectChange(textField.id, textField.rect, est.rect);
-                      if (!est.fits)
-                        toast.message(
-                          "Das Feld ist jetzt so groß, wie die Seite es erlaubt. Der Text passt trotzdem nicht ganz.",
-                        );
+                      if (!est.fits) toast.message(tx.worksheet.maxSize);
                     }}
                     onClose={() => {
                       setTextId(null);
@@ -1095,12 +1104,8 @@ export function WorksheetEditor({
       <Dialog open={reanalyzeOpen} onOpenChange={setReanalyzeOpen}>
         <DialogContent data-testid="ws-reload-dialog">
           <DialogHeader>
-            <DialogTitle>Felder neu erkennen?</DialogTitle>
-            <DialogDescription>
-              Wir suchen die Schreibfelder auf dem Blatt noch einmal. Felder, die du selbst
-              gezeichnet, verändert oder mit Text gefüllt hast, bleiben erhalten. Alle anderen
-              Felder werden durch neue ersetzt.
-            </DialogDescription>
+            <DialogTitle>{tx.worksheet.redetectTitle}</DialogTitle>
+            <DialogDescription>{tx.worksheet.redetectText}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
@@ -1108,10 +1113,10 @@ export function WorksheetEditor({
               data-testid="ws-reload-cancel"
               onClick={() => setReanalyzeOpen(false)}
             >
-              Abbrechen
+              {tx.common.cancel}
             </Button>
             <Button data-testid="ws-reload-confirm" onClick={() => void reanalyze()}>
-              Felder neu erkennen
+              {tx.worksheet.redetect}
             </Button>
           </DialogFooter>
         </DialogContent>

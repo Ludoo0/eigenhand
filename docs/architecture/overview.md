@@ -119,6 +119,7 @@ Editor: Felder bestätigen/ändern, Text pro Feld ─► Engine layoutet in Feld
 | [0009](decisions/ADR-0009-betrieb-engerer-kreis-open-source.md) | Betrieb im engeren Kreis, Repository ggf. Open Source |
 | [0010](decisions/ADR-0010-phase0-go-nativer-export.md) | Phase 0: Go für nativen `.goodnotes`-Export |
 | [0026](decisions/ADR-0026-mcp-server.md) | Eigenhand hat einen MCP-Server |
+| [0027](decisions/ADR-0027-zweisprachigkeit.md) | Oberfläche auf Deutsch und Englisch |
 
 ## 8. Größte Risiken
 1. **`.goodnotes`-Import auf dem iPad** ist unbewiesen → Phase 0 Spike ([Recherche 01](../research/01-goodnotes-dateiformat.md)).

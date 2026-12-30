@@ -11,6 +11,7 @@ import {
 } from "@gng/api-contract";
 import { type LayoutFieldPath, layoutFieldApplies } from "@gng/handwriting-engine";
 import type { PaperSpec } from "@gng/ink-core";
+import { intlLocale, tx } from "@/i18n";
 
 export type LayoutGroup = keyof DocumentLayout;
 export type FieldKey = string;
@@ -46,55 +47,55 @@ const num = (
 ): NumberFieldDef => ({ kind: "number", group, key, label, unit, ...r });
 
 export const GROUP_LABELS: Record<LayoutGroup, string> = {
-  text: "Schrift & Zeilen",
-  spacing: "Abstände",
-  margins: "Ränder",
-  style: "Stil",
+  text: tx.layout.groupText,
+  spacing: tx.layout.groupSpacing,
+  margins: tx.layout.groupMargins,
+  style: tx.layout.groupStyle,
 };
 export const GROUP_ORDER: LayoutGroup[] = ["text", "spacing", "margins", "style"];
 
 /** Alle Felder; die Gruppe „Schrift & Zeilen“ wird je Papiertyp gefiltert (`fieldsFor`). */
 export const FIELDS: FieldDef[] = [
-  num("text", "xHeightMm", "Schriftgröße (x-Höhe)", "mm", L.xHeightMm),
-  num("text", "lineSpacing", "Zeilenabstand", "×", L.lineSpacing),
+  num("text", "xHeightMm", tx.layout.xHeight, "mm", L.xHeightMm),
+  num("text", "lineSpacing", tx.layout.lineSpacing, "×", L.lineSpacing),
   {
     kind: "choice",
     group: "text",
     key: "karoCells",
-    label: "Schrift über",
+    label: tx.layout.karoCells,
     options: [
-      { value: 1, label: "1 Kästchen" },
-      { value: 2, label: "2 Kästchen" },
+      { value: 1, label: tx.layout.cell1 },
+      { value: 2, label: tx.layout.cell2 },
     ],
   },
   {
     kind: "choice",
     group: "text",
     key: "lineStep",
-    label: "Beschriebene Zeilen",
+    label: tx.layout.lineStep,
     options: [
-      { value: 1, label: "Jede Zeile" },
-      { value: 2, label: "Jede zweite Zeile" },
+      { value: 1, label: tx.layout.everyLine },
+      { value: 2, label: tx.layout.everySecond },
     ],
   },
-  num("spacing", "wordScale", "Wortabstand", "×", L.wordScale),
-  num("spacing", "letterMm", "Buchstabenabstand", "mm", L.letterMm),
-  num("spacing", "paragraphMm", "Absatzabstand", "mm", L.paragraphMm),
-  num("margins", "topMm", "Rand oben", "mm", L.marginMm),
-  num("margins", "bottomMm", "Rand unten", "mm", L.marginMm),
-  num("margins", "leftMm", "Rand links", "mm", L.marginMm),
-  num("margins", "rightMm", "Rand rechts", "mm", L.marginMm),
-  num("margins", "firstLineIndentMm", "Erstzeilen-Einzug", "mm", L.firstLineIndentMm),
-  num("style", "neatness", "Ordentlichkeit", "", L.neatness),
-  num("style", "slantDeg", "Neigung", "°", L.slantDeg),
-  { kind: "bool", group: "style", key: "connected", label: "Verbundene Schrift" },
+  num("spacing", "wordScale", tx.common.wordSpacing, "×", L.wordScale),
+  num("spacing", "letterMm", tx.layout.letterSpacing, "mm", L.letterMm),
+  num("spacing", "paragraphMm", tx.layout.paragraphSpacing, "mm", L.paragraphMm),
+  num("margins", "topMm", tx.layout.marginTop, "mm", L.marginMm),
+  num("margins", "bottomMm", tx.layout.marginBottom, "mm", L.marginMm),
+  num("margins", "leftMm", tx.layout.marginLeft, "mm", L.marginMm),
+  num("margins", "rightMm", tx.layout.marginRight, "mm", L.marginMm),
+  num("margins", "firstLineIndentMm", tx.layout.indent, "mm", L.firstLineIndentMm),
+  num("style", "neatness", tx.common.neatness, "", L.neatness),
+  num("style", "slantDeg", tx.common.slant, "°", L.slantDeg),
+  { kind: "bool", group: "style", key: "connected", label: tx.layout.connected },
 ];
 
 export const fieldId = (f: Pick<FieldDef, "group" | "key">): string => `${f.group}.${f.key}`;
 
 /** Hinweis unter der Gruppe „Schrift & Zeilen“ (nur Lineatur: die Größe ergibt sich aus der Lineatur). */
 export function textHint(paper: PaperSpec): string | null {
-  return paper.kind === "ruled" ? "Größe gibt die Lineatur vor." : null;
+  return paper.kind === "ruled" ? tx.layout.sizeFromRuling : null;
 }
 
 /**
@@ -150,10 +151,10 @@ export function parseNumberInput(text: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** Zahl für die Anzeige (deutsches Komma, Dezimalstellen der Schrittweite). */
+/** Zahl für die Anzeige (Schreibweise der Sprache, Dezimalstellen der Schrittweite). */
 export function formatNumber(def: Pick<NumberFieldDef, "step">, v: number): string {
   const decimals = (String(def.step).split(".")[1] ?? "").length;
-  return v.toLocaleString("de-DE", {
+  return v.toLocaleString(intlLocale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });

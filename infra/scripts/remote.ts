@@ -86,7 +86,7 @@ export async function remoteShred(
     }
     for (const f of res.failed) console.warn(`WARNUNG Remote-Shredding ${f.backup}: ${f.reason}`);
     if (res.failed.length > 0)
-      throw new Error(`Remote-Shredding fehlgeschlagen in ${res.failed.length} Backup(s)`);
+      throw new Error(`Remote shredding failed in ${res.failed.length} backup(s)`);
     return `Remote ${formatShred(res)}`;
   } finally {
     await rm(root, { recursive: true, force: true });

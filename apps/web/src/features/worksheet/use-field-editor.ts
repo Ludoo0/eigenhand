@@ -5,6 +5,7 @@
  */
 import type { CreateFieldBody, Field } from "@gng/api-contract";
 import { useCallback, useRef, useState } from "react";
+import { tx } from "@/i18n";
 import { createField, patchField } from "./api.ts";
 import { applyChanges, type Change, type Command, History } from "./history.ts";
 
@@ -73,7 +74,7 @@ export function useFieldEditor(worksheetId: string, initial: Field[], deps: Fiel
       const created = await create(worksheetId, body);
       setFields((fs) => [...fs, created]);
       history.push({
-        label: "Feld anlegen",
+        label: tx.worksheet.createField,
         changes: [
           { id: created.id, before: { status: "rejected" }, after: { status: created.status } },
         ],

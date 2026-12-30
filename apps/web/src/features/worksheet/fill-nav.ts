@@ -1,4 +1,5 @@
 /** Reine Hilfen für den Ausfüllen-Modus: Fortschritt, Vorheriges/Nächstes Feld, gemerkter Hinweis. */
+import { tx } from "@/i18n";
 
 export const isFilled = (texts: Readonly<Record<string, string>>, id: string): boolean =>
   (texts[id] ?? "").trim() !== "";
@@ -25,7 +26,11 @@ export function neighborId(
 }
 
 export const progressLabel = (done: number, total: number): string =>
-  `${done} von ${total} ${total === 1 ? "Feld" : "Feldern"} ausgefüllt`;
+  tx.worksheet.filled(
+    done,
+    total,
+    total === 1 ? tx.worksheet.fieldDative : tx.worksheet.fieldsDative,
+  );
 
 const HINT_KEY = "gng.ws.fillHintDismissed";
 

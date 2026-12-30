@@ -1,4 +1,5 @@
 import { ProblemCode, type ProblemDetails } from "@gng/api-contract";
+import { lang, serverText, tx } from "@/i18n";
 import { notifyApiProblem } from "@/lib/problem-bus";
 import { problemMessage } from "@/lib/problem-messages";
 
@@ -52,6 +53,8 @@ export async function api<T = unknown>(path: string, options: ApiOptions<T> = {}
   const { method = "GET", body, schema, signal } = options;
   const headers: Record<string, string> = {
     Accept: "application/json, application/problem+json",
+    // Sprache der Oberfläche, nicht des Browsers: für Mails und neue Konten (ADR-0027)
+    "Accept-Language": lang,
     "X-Requested-With": "gng",
   };
   const init: RequestInit = { method, headers, credentials: "same-origin" };
@@ -65,7 +68,7 @@ export async function api<T = unknown>(path: string, options: ApiOptions<T> = {}
   try {
     res = await fetch(path, init);
   } catch {
-    throw new ApiError(0, null, "Keine Verbindung zum Server.");
+    throw new ApiError(0, null, tx.errors.offlineShort);
   }
   const text = await res.text();
   let json: unknown = null;
@@ -90,15 +93,14 @@ export function errorMessage(e: unknown): string {
   if (isApiError(e)) {
     const specific = problemMessage(e.problem);
     if (specific) return specific;
-    if (e.status === 0) return "Keine Verbindung zum Server. Prüfe dein Netzwerk.";
-    if (e.status === 401) return "Bitte melde dich erneut an.";
-    if (e.status === 403) return "Dafür fehlt dir die Berechtigung.";
-    if (e.status === 404) return "Das gibt es nicht (mehr).";
-    if (e.status === 409)
-      return "Zwischenzeitlich wurde etwas geändert. Lade neu und versuche es erneut.";
-    if (e.status === 429) return "Zu viele Anfragen. Warte kurz und versuche es erneut.";
-    if (e.status >= 500) return "Der Server hat ein Problem. Versuche es gleich noch einmal.";
-    return e.problem?.title ?? e.message;
+    if (e.status === 0) return tx.errors.offline;
+    if (e.status === 401) return tx.errors.signInAgain;
+    if (e.status === 403) return tx.errors.forbidden;
+    if (e.status === 404) return tx.errors.notFound;
+    if (e.status === 409) return tx.errors.conflict;
+    if (e.status === 429) return tx.errors.tooMany;
+    if (e.status >= 500) return tx.errors.server;
+    return serverText(e.problem?.title ?? e.message);
   }
-  return e instanceof Error ? e.message : "Etwas ist schiefgelaufen.";
+  return e instanceof Error ? e.message : tx.errors.generic;
 }

@@ -179,6 +179,9 @@ export async function adminLogin(browser: Browser, baseURL: string) {
   const page = await ctx.newPage();
   await loginWithMagicLink(page, E2E_ADMIN);
   await acceptTermsIfAsked(page, "onboarding-profile-name");
+  // english.spec.ts stellt dasselbe Admin-Konto auf Englisch; die übrigen Tests prüfen deutsche Texte.
+  const locale = await page.request.patch("/api/v1/me", { data: { locale: "de-DE" } });
+  expect(locale.status(), "Admin-Konto auf Deutsch stellen").toBe(200);
   return { ctx, page };
 }
 
@@ -206,7 +209,7 @@ export async function fetchInviteCode(email: string, timeoutMs = 15000): Promise
     const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
     const list = (await res.json()) as { messages?: { ID: string; Subject?: string }[] };
     for (const m of list.messages ?? []) {
-      if (!/Bestätigungscode/i.test(m.Subject ?? "")) continue;
+      if (!/Bestätigungscode|confirmation code/i.test(m.Subject ?? "")) continue;
       const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json()) as {
         Text?: string;
       };

@@ -1,6 +1,6 @@
 # Eigenhand – Projektdokumentation
 
-> **Stand:** 2026-11-28
+> **Stand:** 2026-12-30
 
 Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** in die **eigene Handschrift** des Nutzers umsetzt und als **`.goodnotes`-Datei mit echten, editierbaren Strichen** ausgibt. Das Ziel ist eine leere, linierte oder karierte Seite oder ein importiertes Arbeitsblatt. Es gibt keine KI ([ADR-0004](architecture/decisions/ADR-0004-keine-ki.md)).
 
@@ -12,7 +12,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 |---|---|
 | wissen, wo das Projekt gerade steht | [STATUS](STATUS.md) |
 | wissen, wie mit Agenten weitergearbeitet wird | [Hypervisor-Runbook](process/hypervisor-runbook.md) |
-| die App auf einem Server betreiben (docker compose, Dokploy) | [Deployment](process/deploy.md) |
+| die App auf einem Server betreiben (docker compose, Dokploy) | [Deployment](process/deploy.md) (Englisch) |
 | verstehen, was gebaut wird | [Spec 00 Produkt](specs/00-produkt.md) |
 | wissen, wie es aussehen und sich anfühlen soll | [Spec 01 UX/UI](specs/01-ux-ui.md) |
 | den technischen Aufbau verstehen | [Architektur-Überblick](architecture/overview.md) |
@@ -66,6 +66,7 @@ Eine Web-App (Multi-User, iPad-first), die **getippten oder eingefügten Text** 
 | [0024](architecture/decisions/ADR-0024-einladung-ohne-anmeldung.md) | Einladung annehmen ohne Anmeldung: Formular mit Passkey | Beschlossen |
 | [0025](architecture/decisions/ADR-0025-demo-modus-landingpage.md) | Demo-Modus mit Landingpage | Beschlossen |
 | [0026](architecture/decisions/ADR-0026-mcp-server.md) | Eigenhand hat einen MCP-Server | Beschlossen |
+| [0027](architecture/decisions/ADR-0027-zweisprachigkeit.md) | Oberfläche auf Deutsch und Englisch | Beschlossen |
 
 ## Recherche
 | Nr. | Thema |

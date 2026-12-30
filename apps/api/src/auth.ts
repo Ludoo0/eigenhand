@@ -1,5 +1,5 @@
 import { passkey } from "@better-auth/passkey";
-import { ACCOUNT_LIMITS } from "@gng/api-contract";
+import { ACCOUNT_LIMITS, ProblemCode } from "@gng/api-contract";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
@@ -11,6 +11,7 @@ import type { SessionUser } from "./deps.ts";
 import type { Env } from "./env.ts";
 import { adminEmails, appOrigins, secureCookies } from "./env.ts";
 import { invitationRegisterPlugin } from "./invitation-register-plugin.ts";
+import { langOfEmail, requestLang } from "./lang.ts";
 import { loginCodePlugin } from "./login-code-plugin.ts";
 import { magicLinkMail } from "./mail/render.ts";
 import {
@@ -98,13 +99,14 @@ export function createAuth(
     plugins: [
       magicLink({
         expiresIn: 60 * 15,
-        sendMagicLink: async ({ email, url, metadata }) => {
+        sendMagicLink: async ({ email, url, metadata }, ctx) => {
           // Enumerationsschutz: Die Antwort an den Client ist immer gleich. Ohne Konto und ohne
           // gültige Einladung geht schlicht keine Mail raus.
           const invite =
             typeof metadata?.invite === "string" ? (metadata.invite as string) : undefined;
           if (!(await mayReceiveMagicLink(db, e, email, invite))) return;
-          const mail = magicLinkMail({ url });
+          const lang = (await langOfEmail(db, email)) ?? requestLang(ctx?.headers);
+          const mail = magicLinkMail({ url }, lang);
           await sendMail(email, mail.subject, mail.text, mail.html);
         },
       }),
@@ -128,12 +130,13 @@ export function createAuth(
             const email = user.email.toLowerCase();
             return { data: { ...user, email, name: user.name || email.split("@")[0] } };
           },
-          after: async (user) => {
+          after: async (user, ctx) => {
             const email = user.email.toLowerCase();
             await provisionAccountRestricted(
               db,
               { id: user.id, email: user.email, name: user.name ?? "" },
               e.OPEN_SIGNUP || adminEmails(e).includes(email),
+              requestLang(ctx?.headers),
             );
           },
         },
@@ -146,7 +149,10 @@ export function createAuth(
               .from(schema.user)
               .where(eq(schema.user.id, session.userId));
             if (u?.disabledAt)
-              throw new APIError("FORBIDDEN", { message: "Dieser Zugang ist gesperrt." });
+              throw new APIError("FORBIDDEN", {
+                code: ProblemCode.accountDisabled,
+                message: "Dieser Zugang ist gesperrt.",
+              });
             const [blocked] = await db
               .select({ id: schema.tenantAccount.id })
               .from(schema.accountMembers)
@@ -162,7 +168,10 @@ export function createAuth(
               )
               .limit(1);
             if (blocked)
-              throw new APIError("FORBIDDEN", { message: "Dieses Konto ist deaktiviert." });
+              throw new APIError("FORBIDDEN", {
+                code: ProblemCode.accountDisabled,
+                message: "Dieses Konto ist deaktiviert.",
+              });
           },
           after: async (session) => {
             // Aktivität für die Inaktivitäts-Löschung (ADR-0017 §3): setzt auch die Erinnerung zurück.

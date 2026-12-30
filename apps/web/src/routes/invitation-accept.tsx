@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { KeyRound, MailCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import {
   resendSecondsLeft,
 } from "@/features/account/invite-form";
 import { clearPendingInvite, readPendingInvite } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage, isApiError } from "@/lib/api";
 import { getAuthClient, passkeySupported } from "@/lib/auth-client";
 import { qk, useMe } from "@/lib/hooks";
@@ -33,7 +35,7 @@ type Phase = "passkey-step" | "passkey-failed";
 /** Legt einen Passkey an; better-auth meldet Fehler als `{ error }` statt zu werfen. */
 async function addPasskey(): Promise<void> {
   const r = await getAuthClient().passkey.addPasskey({});
-  if (r?.error) throw new Error(r.error.message ?? "Der Passkey konnte nicht angelegt werden.");
+  if (r?.error) throw new Error(r.error.message ?? tx.auth.passkeyCreateFailed);
 }
 
 /**
@@ -53,7 +55,7 @@ export function InvitationAcceptPage() {
     return (
       <section data-testid="page-invitation" className={SECTION}>
         <p className="text-muted" role="status">
-          Einen Moment …
+          {tx.common.oneMoment}
         </p>
       </section>
     );
@@ -68,13 +70,13 @@ export function InvitationAcceptPage() {
   if (info.data === null)
     return (
       <Shell>
-        <h1 className="text-h1">Einladung ungültig</h1>
+        <h1 className="text-h1">{tx.auth.invitationInvalidTitle}</h1>
         <p role="alert" data-testid="invitation-error" className="text-danger">
-          Diese Einladung ist ungültig oder abgelaufen. Bitte frage nach einer neuen.
+          {tx.errors.invitationInvalid}
         </p>
         <Button asChild variant="ghost" data-testid="invitation-dismiss">
           <Link to="/" onClick={clearPendingInvite}>
-            Zur Startseite
+            {tx.common.toHome}
           </Link>
         </Button>
       </Shell>
@@ -87,11 +89,11 @@ export function InvitationAcceptPage() {
     ) : (
       <Shell>
         <h1 className="text-h1" data-testid="invite-signed-in">
-          Du bist schon angemeldet
+          {tx.auth.alreadySignedIn}
         </h1>
-        <p className="text-muted">Mit dieser Einladung musst du nichts mehr tun.</p>
+        <p className="text-muted">{tx.auth.nothingToDo}</p>
         <Button asChild data-testid="invitation-continue">
-          <Link to="/">Zur Startseite</Link>
+          <Link to="/">{tx.common.toHome}</Link>
         </Button>
       </Shell>
     );
@@ -130,20 +132,20 @@ function AcceptWhenSignedIn({ token }: { token: string }) {
     return (
       <Shell>
         <h1 className="text-h1" data-testid="invitation-success">
-          Dein Zugang ist angelegt
+          {tx.auth.accessCreated}
         </h1>
-        <p className="text-muted">Du kannst jetzt eigene Profile anlegen und loslegen.</p>
+        <p className="text-muted">{tx.auth.accessCreatedText}</p>
         <Button asChild data-testid="invitation-continue">
-          <Link to="/">Weiter</Link>
+          <Link to="/">{tx.common.continue}</Link>
         </Button>
       </Shell>
     );
 
   return (
     <Shell>
-      <h1 className="text-h1">Du wurdest eingeladen</h1>
+      <h1 className="text-h1">{tx.auth.youAreInvited}</h1>
       <p className="text-muted" data-testid="invitation-kind">
-        Mit der Annahme bekommst du deinen eigenen Zugang.
+        {tx.auth.acceptHint}
       </p>
       {accept.isError && (
         <p role="alert" data-testid="invitation-error" className="text-danger">
@@ -162,7 +164,7 @@ function AcceptWhenSignedIn({ token }: { token: string }) {
           })
         }
       >
-        {accept.isPending ? "Einen Moment …" : "Einladung annehmen"}
+        {accept.isPending ? tx.common.oneMoment : tx.auth.acceptInvitation}
       </Button>
       {accept.isError && (
         <Button
@@ -173,7 +175,7 @@ function AcceptWhenSignedIn({ token }: { token: string }) {
             void navigate({ to: "/" });
           }}
         >
-          Zur Startseite
+          {tx.common.toHome}
         </Button>
       )}
     </Shell>
@@ -188,7 +190,7 @@ function PasskeyStep({ onFailed }: { onFailed: () => void }) {
     setBusy(true);
     addPasskey().then(
       () => {
-        toast.success("Passkey angelegt");
+        toast.success(tx.auth.passkeyCreated);
         void navigate({ to: "/" });
       },
       () => onFailed(),
@@ -196,14 +198,11 @@ function PasskeyStep({ onFailed }: { onFailed: () => void }) {
   };
   return (
     <Shell>
-      <h1 className="text-h1">Letzter Schritt: Passkey anlegen</h1>
-      <p data-testid="invite-passkey-step">
-        Dein Zugang ist angelegt. Mit einem Passkey meldest du dich künftig per Face ID, Touch ID
-        oder Gerätecode an.
-      </p>
+      <h1 className="text-h1">{tx.auth.lastStepPasskey}</h1>
+      <p data-testid="invite-passkey-step">{tx.auth.lastStepText}</p>
       <Button size="lg" disabled={busy} onClick={create} data-testid="invite-passkey-create">
         <KeyRound aria-hidden="true" />
-        {busy ? "Einen Moment …" : "Passkey anlegen"}
+        {busy ? tx.common.oneMoment : tx.auth.createPasskey}
       </Button>
       <Button
         size="lg"
@@ -211,7 +210,7 @@ function PasskeyStep({ onFailed }: { onFailed: () => void }) {
         data-testid="invite-passkey-later"
         onClick={() => void navigate({ to: "/" })}
       >
-        Später in den Einstellungen
+        {tx.auth.laterInSettings}
       </Button>
     </Shell>
   );
@@ -232,7 +231,7 @@ function PasskeyFailed() {
     setError(null);
     try {
       await addPasskey();
-      toast.success("Passkey angelegt");
+      toast.success(tx.auth.passkeyCreated);
       await navigate({ to: "/" });
     } catch (e) {
       setError(errorMessage(e));
@@ -243,10 +242,8 @@ function PasskeyFailed() {
 
   return (
     <Shell>
-      <h1 className="text-h1">Fast geschafft</h1>
-      <p data-testid="invite-passkey-failed">
-        Dein Zugang ist angelegt und du bist angemeldet. Der Passkey hat nicht geklappt.
-      </p>
+      <h1 className="text-h1">{tx.auth.almostDone}</h1>
+      <p data-testid="invite-passkey-failed">{tx.auth.almostDoneText}</p>
       {error && (
         <p
           ref={errRef}
@@ -265,7 +262,7 @@ function PasskeyFailed() {
         data-testid="invite-passkey-retry"
       >
         <KeyRound aria-hidden="true" />
-        {busy ? "Einen Moment …" : "Nochmal versuchen"}
+        {busy ? tx.common.oneMoment : tx.common.retry2}
       </Button>
       <Button
         size="lg"
@@ -273,7 +270,7 @@ function PasskeyFailed() {
         data-testid="invite-passkey-later"
         onClick={() => void navigate({ to: "/" })}
       >
-        Später in den Einstellungen
+        {tx.auth.laterInSettings}
       </Button>
     </Shell>
   );
@@ -368,7 +365,7 @@ function InviteForm({
     setAlreadyMember(isApiError(e) && e.problem?.code === "invitation.already_member");
     setError(
       isApiError(e) && e.problem?.code === "invitation.already_member"
-        ? "Für diese Adresse gibt es schon einen Zugang. Melde dich an."
+        ? tx.auth.addressHasAccess
         : errorMessage(e),
     );
   };
@@ -421,7 +418,8 @@ function InviteForm({
   return (
     <section data-testid="page-invitation" className={SECTION}>
       <MailCheck className="size-8 text-accent" aria-hidden="true" />
-      <h1 className="text-h1">Willkommen bei Eigenhand – lege deinen Zugang an</h1>
+      <h1 className="text-h1">{tx.auth.welcomeCreate}</h1>
+      <LanguageSwitch />
 
       <form
         data-testid="invite-form"
@@ -433,7 +431,7 @@ function InviteForm({
         }}
       >
         <div className="flex flex-col gap-2">
-          <Label htmlFor={emailId}>E-Mail-Adresse</Label>
+          <Label htmlFor={emailId}>{tx.common.email}</Label>
           <Input
             id={emailId}
             data-testid="invite-email"
@@ -446,7 +444,7 @@ function InviteForm({
             onChange={(e) => onEmailChange(e.target.value)}
           />
           {emailLocked ? (
-            <p className="text-small text-muted">Die Einladung gilt für diese Adresse.</p>
+            <p className="text-small text-muted">{tx.auth.invitedAddress}</p>
           ) : (
             <Button
               type="button"
@@ -457,12 +455,12 @@ function InviteForm({
               onClick={() => void send()}
             >
               {sendCode.isPending
-                ? "Sende …"
+                ? tx.common.sending
                 : codeSent
                   ? wait > 0
-                    ? `Code erneut senden (${wait} s)`
-                    : "Code erneut senden"
-                  : "Code senden"}
+                    ? tx.auth.resendCodeIn(wait)
+                    : tx.auth.resendCode
+                  : tx.auth.sendCode}
             </Button>
           )}
         </div>
@@ -470,10 +468,9 @@ function InviteForm({
         {!emailLocked && codeSent && (
           <div className="flex flex-col gap-2">
             <p role="status" data-testid="invite-code-sent" className="text-small">
-              Wir haben dir einen Code an {codeSentTo} geschickt (10 Minuten gültig). Er kann im
-              Spam-Ordner liegen.
+              {tx.auth.codeSentTo} {codeSentTo} {tx.auth.codeSentHint}
             </p>
-            <Label htmlFor={codeId}>Code aus der E-Mail</Label>
+            <Label htmlFor={codeId}>{tx.auth.codeFromMail}</Label>
             <Input
               id={codeId}
               data-testid="invite-code"
@@ -490,7 +487,7 @@ function InviteForm({
         )}
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor={nameId}>Name (optional)</Label>
+          <Label htmlFor={nameId}>{tx.auth.nameOptional}</Label>
           <Input
             id={nameId}
             data-testid="invite-name"
@@ -503,18 +500,18 @@ function InviteForm({
         </div>
 
         <fieldset className="flex flex-col gap-3" disabled={busy}>
-          <legend className="sr-only">Zustimmungen</legend>
+          <legend className="sr-only">{tx.auth.agreements}</legend>
           <Check
             id={`${ids}-terms`}
             testId="invite-accept-terms"
             checked={acceptTerms}
             onChange={setAcceptTerms}
           >
-            Ich habe die{" "}
+            {tx.auth.iHaveReadTerms}{" "}
             <Link to={"/privacy" as "/"} target="_blank" className="underline underline-offset-2">
-              Nutzungsregeln
+              {tx.auth.termsLink}
             </Link>{" "}
-            gelesen und stimme ihnen zu.
+            {tx.auth.agreeTerms}
           </Check>
           <Check
             id={`${ids}-privacy`}
@@ -522,14 +519,14 @@ function InviteForm({
             checked={acceptPrivacy}
             onChange={setAcceptPrivacy}
           >
-            Ich habe die{" "}
+            {tx.auth.iHaveReadPrivacy}{" "}
             <Link to={"/privacy" as "/"} target="_blank" className="underline underline-offset-2">
-              Datenschutzinfo
+              {tx.auth.privacyLink}
             </Link>{" "}
-            gelesen und bin einverstanden.
+            {tx.auth.agreePrivacy}
           </Check>
           <Check id={`${ids}-adult`} testId="invite-adult" checked={adult} onChange={setAdult}>
-            Ich bin mindestens 18 Jahre alt.
+            {tx.auth.adult}
           </Check>
         </fieldset>
 
@@ -544,7 +541,7 @@ function InviteForm({
             <p>{error}</p>
             {alreadyMember && (
               <Link to="/login" className="underline underline-offset-2">
-                Zur Anmeldung
+                {tx.auth.toSignIn}
               </Link>
             )}
           </div>
@@ -558,24 +555,18 @@ function InviteForm({
             disabled={!canSubmitInvite(state) || busy}
           >
             <KeyRound aria-hidden="true" />
-            {busy ? "Einen Moment …" : "Zugang anlegen"}
+            {busy ? tx.common.oneMoment : tx.auth.createAccount}
           </Button>
         ) : (
           <div className="flex flex-col gap-3" data-testid="invite-unsupported">
-            <p className="text-small text-muted">
-              Dieses Gerät oder diese Verbindung unterstützt keine Passkeys (sie brauchen HTTPS und
-              einen aktuellen Browser). Du kannst stattdessen per E-Mail-Link fortfahren.
-            </p>
+            <p className="text-small text-muted">{tx.auth.passkeysUnsupported}</p>
             <Button asChild size="lg" variant="secondary" data-testid="invite-fallback-email">
-              <Link to="/login">Per E-Mail-Link fortfahren</Link>
+              <Link to="/login">{tx.auth.continueWithLink}</Link>
             </Button>
           </div>
         )}
       </form>
-      <p className="text-small text-muted">
-        Du bekommst nach dem Anlegen einen Passkey: Anmelden geht dann per Fingerabdruck,
-        Gesichtserkennung oder Gerätecode.
-      </p>
+      <p className="text-small text-muted">{tx.auth.passkeyAfter}</p>
     </section>
   );
 }

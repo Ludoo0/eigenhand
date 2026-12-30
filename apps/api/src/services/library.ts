@@ -294,7 +294,7 @@ export async function computeCoverage(
           and(
             eq(sampleCells.accountId, accountId),
             inArray(sampleCells.sessionId, lib.sources),
-            eq(sampleSessions.templateKey, "saetze"),
+            inArray(sampleSessions.templateKey, ["saetze", "saetze_en"]),
           ),
         );
       const seen = new Set<string>();

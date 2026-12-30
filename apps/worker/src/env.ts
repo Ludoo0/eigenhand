@@ -19,7 +19,7 @@ const Env = z.object({
   /** Master-Key der Handschrift-Verschlüsselung (ADR-0017), Pflicht. */
   DATA_MASTER_KEY: z
     .string()
-    .refine(isValidMasterKey, "DATA_MASTER_KEY muss 32 Byte in base64 sein."),
+    .refine(isValidMasterKey, "DATA_MASTER_KEY must be 32 bytes in base64."),
   /** Mailversand für Erinnerungen an inaktive Konten. */
   ...smtpShape,
   /** Kommagetrennte Instanz-Admins (von der Inaktivitäts-Löschung ausgenommen). */

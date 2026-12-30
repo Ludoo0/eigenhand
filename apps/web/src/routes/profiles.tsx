@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { CardSkeletons, EmptyState, ErrorState, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { tx } from "@/i18n";
 import { useProfiles } from "@/lib/hooks";
 
 export function ProfilesPage() {
@@ -13,11 +14,11 @@ export function ProfilesPage() {
   return (
     <section data-testid="page-profiles" className="mx-auto w-full max-w-5xl p-6">
       <PageHeader
-        title="Profile"
+        title={tx.common.profiles}
         actions={
           <Button onClick={addProfile} data-testid="new-profile">
             <UserPlus aria-hidden="true" />
-            Neues Profil
+            {tx.profiles.newProfile}
           </Button>
         }
       />
@@ -28,9 +29,9 @@ export function ProfilesPage() {
       ) : profiles.data.length === 0 ? (
         <EmptyState
           testId="profiles-empty"
-          title="Noch kein Profil"
-          description="Ein Profil ist eine Handschrift. Lege eines an und schreibe ein paar Proben."
-          action={<Button onClick={addProfile}>Profil anlegen</Button>}
+          title={tx.profiles.noProfile}
+          description={tx.profiles.noProfileText}
+          action={<Button onClick={addProfile}>{tx.profiles.createProfile}</Button>}
         />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="profile-list">
@@ -54,8 +55,8 @@ export function ProfilesPage() {
                       {p.displayName}
                     </Link>
                     <p className="text-small text-muted">
-                      {p.gradeLevel ? `Klasse ${p.gradeLevel} · ` : ""}
-                      {p.activeLibraryId ? "Handschrift bereit" : "Noch keine Proben"}
+                      {p.gradeLevel ? tx.profiles.gradeDot(p.gradeLevel) : ""}
+                      {p.activeLibraryId ? tx.profiles.ready : tx.profiles.noSamples}
                     </p>
                   </div>
                 </CardContent>

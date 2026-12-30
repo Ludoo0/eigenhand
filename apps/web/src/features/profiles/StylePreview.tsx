@@ -3,9 +3,10 @@ import { useMemo } from "react";
 import { getDemoLibrary, renderPreview } from "@/features/editor/engine";
 import { InkPage } from "@/features/editor/InkPage";
 import { useGlyphLibrary } from "@/features/editor/library";
+import { tx } from "@/i18n";
 import { useProfile } from "@/lib/hooks";
 
-export const STYLE_SAMPLE = "Franz jagt im Taxi quer durch Bayern.";
+export const STYLE_SAMPLE = tx.profiles.previewSentence;
 const BLANK: PaperSpec = { kind: "blank" };
 const PREVIEW_SIZE = { widthMm: 148, heightMm: 60 };
 const PX_WIDTH = 480;
@@ -40,7 +41,7 @@ export function StylePreview({ profileId }: { profileId: string }) {
   const page = result?.ink.pages[0];
   return (
     <div data-testid="style-preview" className="flex flex-col gap-2">
-      <h3 className="text-small font-medium">Vorschau</h3>
+      <h3 className="text-small font-medium">{tx.common.preview}</h3>
       {page ? (
         <div className="overflow-x-auto rounded-md border border-border">
           <InkPage
@@ -56,13 +57,12 @@ export function StylePreview({ profileId }: { profileId: string }) {
       )}
       {!lib.isPending && !lib.data && (
         <p className="text-small text-muted" data-testid="style-preview-demo">
-          Das ist eine Demo-Schrift. Sobald du Proben geschrieben hast, siehst du hier deine
-          Handschrift.
+          {tx.profiles.demoHint}
         </p>
       )}
       {result && result.missing.length > 0 && (
         <p className="text-small text-muted">
-          Für diesen Satz fehlen noch Zeichen: {result.missing.join(" ")}
+          {tx.profiles.missingForSentence} {result.missing.join(" ")}
         </p>
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { Stroke } from "@gng/ink-core";
+import { tx } from "@/i18n";
 
 export interface FieldSize {
   widthMm: number;
@@ -56,6 +57,6 @@ export function checkQuality(strokes: readonly Stroke[], field: FieldSize): Qual
 }
 
 export const QUALITY_MESSAGES: Record<QualityNote, string> = {
-  too_little_ink: "Das ist zu wenig – schreibe das Zeichen bitte etwas größer.",
-  out_of_bounds: "Schreibe bitte etwas kleiner, damit es ins Feld passt.",
+  too_little_ink: tx.recorder.tooLittleInk,
+  out_of_bounds: tx.recorder.outOfBounds,
 };

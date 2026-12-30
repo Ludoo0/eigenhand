@@ -1,6 +1,6 @@
 # Mitmachen bei Eigenhand
 
-Danke, dass du beitragen willst! Eigenhand ist ein kleines, privat betriebenes Projekt (siehe [Projektstatus](README.md#projektstatus)). Beiträge werden gern angenommen, aber nach Zeit und Interesse geprüft. Bei größeren Änderungen eröffne bitte zuerst ein Issue, damit wir die Richtung abstimmen können, bevor du viel Arbeit hineinsteckst.
+Danke, dass du beitragen willst! Eigenhand ist ein kleines, privat betriebenes Projekt (siehe [Projektstatus](README.de.md#projektstatus)). Beiträge werden gern angenommen, aber nach Zeit und Interesse geprüft. Bei größeren Änderungen eröffne bitte zuerst ein Issue, damit wir die Richtung abstimmen können, bevor du viel Arbeit hineinsteckst.
 
 *English is fine for issues and pull requests. The code base, docs and UI are mostly German; identifiers, paths and commit messages are English.*
 
@@ -28,7 +28,7 @@ bun run infra:up        # Postgres, RustFS (S3), Mailpit per Docker
 bun run db:migrate
 bun run dev
 ```
-Mehr Befehle stehen in der [README](README.md#entwicklung), die Architektur in [docs/architecture/overview.md](docs/architecture/overview.md).
+Mehr Befehle stehen in der [README](README.de.md#entwicklung), die Architektur in [docs/architecture/overview.md](docs/architecture/overview.md).
 
 **Tests und Datenbank:** Die DB-Tests schreiben in die Datenbank aus `DATABASE_URL`. Lass sie nie gegen eine Datenbank mit echten Daten laufen. Nimm eine Wegwerf-DB:
 ```sh
