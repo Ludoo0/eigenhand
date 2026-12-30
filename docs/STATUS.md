@@ -3,12 +3,13 @@
 > **Stand:** 2026-12-30 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
-- **Umgesetzt auf `feature/english-ui`, noch nicht gemergt (2026-12-30): Englische Oberfläche ([ADR-0027](architecture/decisions/ADR-0027-zweisprachigkeit.md)).** Deutsch bleibt vollwertige zweite Sprache.
+- **Umgesetzt und in Betrieb (2026-12-30, Release v0.4.0): Englische Oberfläche ([ADR-0027](architecture/decisions/ADR-0027-zweisprachigkeit.md)).** Deutsch bleibt vollwertige zweite Sprache.
   - Englisch und deutsch: die ganze App samt Admin, `/connect` und Datenschutzseite, Mails, Datenexport, MCP-Texte. Vor der Anmeldung gilt die eigene Auswahl, sonst der Browser, danach `accounts.locale`. Bestehende Konten bleiben deutsch, keine Migration.
   - Englisch: `README.md` (deutsch in `README.de.md`), `process/deploy.md`, `SECURITY.md`, `.env.production.example`, Meldungen von Compose, Startprüfung und Backup-Skripten. Die alte MinIO-Umstellung steht jetzt in [umstieg-minio-rustfs.md](process/umstieg-minio-rustfs.md).
   - Getestet: `check`-Teile grün (874 + 441 Tests, Wegwerf-DB). Komplette E2E-Suite auf Deutsch grün (Chromium und WebKit). `e2e:english` grün: Einladung bis Export in iPad-/Desktop- und Handybreite, jede Ansicht nach deutschen Resten abgesucht. Produktions-Stack nach der englischen Anleitung lokal aufgesetzt: Erstanmeldung, Sandbox, Backup, `restore:test`, Monitor.
-  - **Ungetestet:** echtes iPad, Darstellung in echten Mailprogrammen, Let's Encrypt, Dokploy, echter SMTP-Anbieter.
-  - **Braucht den Inhaber vor dem Merge:** den englischen Datenschutztext prüfen (die deutsche Fassung bleibt maßgeblich, Version weiter „2“).
+  - In Produktion geprüft: Dienste gesund, Anmelde- und Datenschutzseite auf Deutsch und Englisch, MCP-Endpunkt, Logs ohne Fehler.
+  - **Ungetestet:** echtes iPad, Darstellung in echten Mailprogrammen, in Produktion alles hinter der Anmeldung und der Mailversand auf Englisch.
+  - **Braucht den Inhaber:** den englischen Datenschutztext prüfen (die deutsche Fassung bleibt maßgeblich, Version weiter „2“).
   - Bewusst noch deutsch: Startseite mit Demo und vorgerendertes `/privacy` bei `DEMO_MODE=showcase` (Etappe 2), `CONTRIBUTING.md`, `infra/README.md`, `.env.example`, `s3-copy`.
 - **Umgesetzt und in Betrieb (2026-12-28, Release v0.3.0): MCP-Server ([ADR-0026](architecture/decisions/ADR-0026-mcp-server.md)).** KI-Assistenten wie Claude Code melden sich per OAuth an (`/connect`), lesen Dokumente und legen Texte an oder ändern sie. Code in `apps/api/src/mcp/` und `apps/api/src/oauth/`, Karte „KI-Assistenten (MCP)“ in den Einstellungen, Migration `0010` (additiv).
   - Datenschutzinfo jetzt Version 2: Nach dem Deploy bestätigen alle Personen sie einmal neu.
@@ -167,7 +168,7 @@
 Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandidaten nur nach eigener Entscheidung mit ADR: weitere Stifttypen, Vorlagen und Stapel-Export, Mitgliedschaft in mehreren Konten.
 
 ## Verlauf
-- **2026-12-30:** Englische Oberfläche und englische Anleitungen umgesetzt (ADR-0027, Etappe 1), auf `feature/english-ui`, wartet auf Freigabe.
+- **2026-12-30:** Englische Oberfläche und englische Anleitungen umgesetzt (ADR-0027, Etappe 1, PR #25) und deployt. **Release v0.4.0** (signierter Tag).
 - **2026-12-28:** MCP-Server mit OAuth umgesetzt (ADR-0026, PR #19), vom Inhaber deployt. **Release v0.3.0** (signierter Tag).
 - **2026-11-29:**
   - **Release v0.2.0** (signierter Tag auf `e0979c5`, GitHub-Release mit Hinweis auf die RustFS-Migration). Inhaber hat die Produktion nach `deploy.md` vollständig migriert; Befund dabei: `s3-copy` meldete leere Zugangsdaten/fehlenden Einmal-Container nur unklar. Nachgebessert: `s3-copy` prüft Erreichbarkeit und nennt die scheiternde Seite mit Hinweis, `deploy.md` hat einen geprüften Schritt 0 (Zugangsdaten laden) und Prüfungen/Fehlerhilfe in Schritt 3 und 5.
