@@ -126,7 +126,7 @@ The specs, architecture decisions (ADRs), research on the file format and code c
 Contributions are welcome, in English or German. Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** first (German). The most important rule: never commit or attach real handwriting samples, worksheets or `.goodnotes` files of real people. Please report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Project status
-Background and design decisions are described on the [project page](https://ludoo.dev/en/projects/eigenhand).
+Background and design decisions are described on the [project page](https://ludoo.dev/en/projects/eigenhand). How the `.goodnotes` export works is explained in the article [Writing editable Goodnotes strokes from code](https://ludoo.dev/en/blog/editable-goodnotes-strokes).
 
 Eigenhand is a private project for family and friends that is shared openly. There is no public service and no promise of support. Issues and pull requests are handled as time and interest allow. It is tested with Goodnotes 7.1.36 on an iPad; syncing through iCloud or the Goodnotes cloud is untested.
 
