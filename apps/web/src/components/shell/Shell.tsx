@@ -6,9 +6,9 @@ import { ErrorState, Skeleton } from "@/components/states";
 import { Toaster } from "@/components/ui/sonner";
 import { AccountHost } from "@/features/account/AccountHost";
 import { afterSignIn, savePendingConnect } from "@/features/account/pending-connect";
-import { langOf, switchLang, tx } from "@/i18n";
+import { type Lang, langOf, switchLang, tx } from "@/i18n";
 import { useMe } from "@/lib/hooks";
-import { LANDING_TITLE, titleForPath, useDocumentTitle } from "@/lib/page-title";
+import { LANDING_TITLES, titleForPath, useDocumentTitle } from "@/lib/page-title";
 import { usePublicConfig } from "@/lib/public-config";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -37,6 +37,10 @@ export const isPublicPath = (pathname: string): boolean =>
 
 // Landingpage (ADR-0025): nur im Showcase-Modus und erst bei Bedarf laden (Engine steckt im Chunk).
 const LandingRoute = lazy(() => import("@/features/landing/LandingRoute"));
+
+/** Sprache der Startseite nach Adresse (ADR-0027): `/` deutsch, `/en` englisch; sonst keine Startseite. */
+export const landingLangOf = (pathname: string): Lang | null =>
+  pathname === "/" ? "de" : /^\/en\/?$/.test(pathname) ? "en" : null;
 
 /** Fokussierte Vollflächen-Ansichten ohne Rail. */
 export function isFocusedPath(pathname: string): boolean {
@@ -87,13 +91,16 @@ export function Shell(): React.JSX.Element {
     if (accountLocale) switchLang(langOf(accountLocale));
   }, [accountLocale]);
   const signedIn = Boolean(me.data);
-  // Showcase: Besucher ohne Anmeldung sehen unter "/" die Landingpage statt der Weiterleitung zum Login.
+  // Showcase: Besucher ohne Anmeldung sehen unter "/" und "/en" die Landingpage statt der Weiterleitung zum Login.
   // Der Modus kommt aus /api/v1/public/config (Rückfall: VITE_DEMO_MODE). Vor der Antwort wird nicht zum Login geleitet.
   const { config, settled: configSettled } = usePublicConfig();
-  const landingPending = pathname === "/" && me.data === null && !configSettled;
-  const showLanding = config.demoMode === "showcase" && pathname === "/" && me.data === null;
+  const landingLang = landingLangOf(pathname);
+  const landingPending = landingLang !== null && me.data === null && !configSettled;
+  const showLanding = config.demoMode === "showcase" && landingLang !== null && me.data === null;
   const isPublic = isPublicPath(pathname) || showLanding;
-  useDocumentTitle(showLanding ? LANDING_TITLE : titleForPath(pathname));
+  useDocumentTitle(
+    showLanding && landingLang ? LANDING_TITLES[landingLang] : titleForPath(pathname),
+  );
 
   // Anmeldung erzwingen bzw. eingeloggte Nutzer von /login wegleiten.
   useEffect(() => {
@@ -107,10 +114,10 @@ export function Shell(): React.JSX.Element {
     if (me.data && pathname === "/login") void navigate(afterSignIn());
   }, [me.isPending, landingPending, me.data, isPublic, pathname, navigate]);
 
-  if (showLanding)
+  if (showLanding && landingLang)
     return (
       <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-        <LandingRoute />
+        <LandingRoute lang={landingLang} />
       </Suspense>
     );
 

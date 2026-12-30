@@ -3,9 +3,12 @@ import { BrandMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import { Cond } from "./Cond";
 import { DemoPlaceholder, type SampleSheets } from "./DemoPlaceholder";
+import { type LandingTexts, type Lang, landingTexts } from "./texts";
 import { onceVisible } from "./visibility";
 
 export interface LandingPageProps {
+  /** Sprache der Seite: `/` deutsch, `/en` englisch */
+  lang: Lang;
   /** Öffentliche Basis-URL ohne Schrägstrich am Ende */
   origin: string;
   /** `mailto:`/`https:`; fehlt er, entfallen Kontakt-Knopf und -Link */
@@ -28,50 +31,34 @@ const h2Class = "font-brand text-[28px] font-bold leading-tight tracking-tight s
 const linkClass =
   "inline-flex min-h-11 items-center rounded-sm text-text underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
-const STEPS = [
-  {
-    title: "Schrift aufnehmen",
-    text: "Einmal ein Probenblatt mit dem Apple Pencil schreiben. Daraus entsteht deine persönliche Zeichenbibliothek – aus echten Strichen, ohne KI.",
-  },
-  {
-    title: "Text tippen oder einfügen",
-    text: "Auf blankem, liniertem oder kariertem Papier – oder direkt in ein fotografiertes Arbeitsblatt. Brüche und Formeln gehen auch.",
-  },
-  {
-    title: "In Goodnotes öffnen",
-    text: "Export als .goodnotes-Datei mit echten Kugelschreiber-Strichen, die du weiter bearbeiten kannst. Als Rückfall gibt es immer eine PDF.",
-  },
-] as const;
+const steps = (t: LandingTexts) => [
+  { title: t.step1, text: t.step1Text },
+  { title: t.step2, text: t.step2Text },
+  { title: t.step3, text: t.step3Text },
+];
 
-const PRINCIPLES = [
-  {
-    title: "Keine KI",
-    text: "Keine Cloud-KI, kein Training mit deiner Schrift. Gesetzt wird aus deinen echten Strichen.",
-  },
-  {
-    title: "Verschlüsselt",
-    text: "Proben und Dateien liegen verschlüsselt, mit einem eigenen Schlüssel pro Zugang.",
-  },
-  {
-    title: "Jederzeit löschbar",
-    text: "Alle Daten exportieren oder den Zugang löschen – mit einem Klick in den Einstellungen.",
-  },
-  {
-    title: "Kleiner Kreis",
-    text: "Privat betrieben für Familie und Freunde. Zugang nur per Einladung.",
-  },
-] as const;
+const principles = (t: LandingTexts) => [
+  { title: t.noAi, text: t.noAiText },
+  { title: t.encrypted, text: t.encryptedText },
+  { title: t.deletable, text: t.deletableText },
+  { title: t.circle, text: t.circleText },
+];
 
 /** Die Demo als Insel: in der SPA lädt `DemoWidget` (eigener Chunk) bei Sichtbarkeit; vorgerendert bleibt der Platzhalter. */
 function DemoMount({
+  lang,
   maxChars,
   sheets,
 }: {
+  lang: Lang;
   maxChars: number;
   sheets: SampleSheets;
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  const [Widget, setWidget] = useState<React.ComponentType<{ maxChars: number }> | null>(null);
+  const [Widget, setWidget] = useState<React.ComponentType<{
+    lang: Lang;
+    maxChars: number;
+  }> | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -80,13 +67,18 @@ function DemoMount({
     });
   }, []);
   return (
-    <div id="demo-root" ref={ref} data-demo-max-chars={maxChars}>
-      {Widget ? <Widget maxChars={maxChars} /> : <DemoPlaceholder sheets={sheets} />}
+    <div id="demo-root" ref={ref} data-lang={lang} data-demo-max-chars={maxChars}>
+      {Widget ? (
+        <Widget lang={lang} maxChars={maxChars} />
+      ) : (
+        <DemoPlaceholder t={landingTexts(lang)} sheets={sheets} />
+      )}
     </div>
   );
 }
 
 export function LandingPage({
+  lang,
   origin,
   contactUrl,
   contactLabel,
@@ -95,10 +87,11 @@ export function LandingPage({
   sheets,
   template,
 }: LandingPageProps): React.JSX.Element {
+  const t = landingTexts(lang);
   const hasContact = Boolean(contactUrl);
   const hasImprint = Boolean(imprintUrl);
   const contactHref = template ? "__LANDING_CONTACT_URL__" : contactUrl;
-  const contactText = template ? "__LANDING_CONTACT_LABEL__" : contactLabel;
+  const contactText = contactLabel;
   const imprintHref = template ? "__LANDING_IMPRINT_URL__" : imprintUrl;
   const navLink =
     "inline-flex min-h-11 items-center rounded-sm text-body text-muted outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-ring";
@@ -113,7 +106,7 @@ export function LandingPage({
         href="#inhalt"
         className="sr-only rounded-md bg-surface px-4 py-3 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50"
       >
-        Zum Inhalt springen
+        {t.skip}
       </a>
       <header className="border-b border-border bg-bg">
         <div
@@ -124,28 +117,37 @@ export function LandingPage({
         >
           <a
             href="#top"
-            aria-label="Eigenhand – zum Seitenanfang"
+            aria-label={t.toTop}
             className="inline-flex min-h-11 items-center gap-2.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <BrandMark className="size-8" />
             <span className="font-brand text-xl font-bold tracking-tight">Eigenhand</span>
           </a>
-          <nav aria-label="Hauptnavigation" className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <a href="#so-gehts" className={navLink}>
-              So funktioniert&apos;s
+          <nav aria-label={t.mainNav} className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <a href={`#${t.idHow}`} className={navLink}>
+              {t.how}
             </a>
             <a href="#demo" className={navLink}>
-              Demo
+              {t.demo}
             </a>
-            <a href="#grundsaetze" className={navLink}>
-              Datenschutz
+            <a href={`#${t.idPrinciples}`} className={navLink}>
+              {t.privacy}
+            </a>
+            <a
+              href={t.otherPath}
+              hrefLang={t.otherLang}
+              lang={t.otherLang}
+              data-testid="landing-other-lang"
+              className={navLink}
+            >
+              {t.otherLabel}
             </a>
             <a
               href="/login"
               data-testid="landing-login"
               className="inline-flex min-h-11 items-center rounded-md border-[1.5px] border-border px-4 font-semibold outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Anmelden
+              {t.signIn}
             </a>
           </nav>
         </div>
@@ -160,24 +162,22 @@ export function LandingPage({
           <div className="flex flex-wrap items-center gap-x-12 gap-y-12">
             <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-5">
               <span className="self-start rounded-full bg-brand-ink/10 px-3 py-1.5 text-small font-semibold uppercase tracking-wider text-brand-ink">
-                Für Familie und Freunde · auf Einladung
+                {t.badge}
               </span>
               <h1
                 id="landing-h1"
                 className="font-brand text-[40px] font-extrabold leading-[1.05] tracking-[-0.025em] sm:text-[56px]"
               >
-                Getippter Text.
+                {t.h1a}
                 <br />
-                In deiner Handschrift.
+                {t.h1b}
               </h1>
               <p className="max-w-[520px] text-lg leading-relaxed text-muted sm:text-[19px]">
-                Eigenhand setzt Text in deine eigene Schrift um – als Goodnotes-Datei mit echten,
-                editierbaren Strichen. Für Notizen, Arbeitsblätter und Mathe auf dem iPad mit Apple
-                Pencil.
+                {t.intro}
               </p>
               <div className="flex flex-wrap gap-3 pt-1.5">
                 <a href="#demo" data-testid="landing-cta-demo" className={primaryBtn}>
-                  Demo ausprobieren
+                  {t.tryDemo}
                 </a>
                 <Cond name="CONTACT" show={hasContact} template={template}>
                   <a href={contactHref} data-testid="landing-cta-contact" className={secondaryBtn}>
@@ -187,7 +187,7 @@ export function LandingPage({
               </div>
               <Cond name="NOCONTACT" show={!hasContact} template={template}>
                 <p data-testid="landing-no-contact" className="text-small text-muted">
-                  Ein Zugang ist nur mit Einladung möglich.
+                  {t.inviteOnly}
                 </p>
               </Cond>
             </div>
@@ -200,7 +200,7 @@ export function LandingPage({
                   {sheets.hero}
                 </div>
                 <figcaption className="absolute -bottom-3.5 right-3.5 rounded-md bg-[#1c1917] px-2.5 py-1.5 text-xs font-medium text-[#fafaf9]">
-                  Beispiel · Striche bleiben in Goodnotes bearbeitbar
+                  {t.heroCaption}
                 </figcaption>
               </div>
             </figure>
@@ -208,16 +208,16 @@ export function LandingPage({
         </section>
 
         <section
-          id="so-gehts"
-          aria-labelledby="so-gehts-h2"
+          id={t.idHow}
+          aria-labelledby="landing-how"
           className="border-y border-border bg-surface"
         >
           <div className={cn(container, "flex flex-col gap-9 py-14 sm:py-[72px]")}>
-            <h2 id="so-gehts-h2" className={h2Class}>
-              So funktioniert&apos;s
+            <h2 id="landing-how" className={h2Class}>
+              {t.how}
             </h2>
             <ol className="m-0 grid list-none gap-6 p-0 sm:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
-              {STEPS.map((s, i) => (
+              {steps(t).map((s, i) => (
                 <li
                   key={s.title}
                   className="flex flex-col gap-3 rounded-lg border border-border bg-bg p-7"
@@ -243,27 +243,24 @@ export function LandingPage({
         >
           <div className="flex max-w-[680px] flex-col gap-2.5">
             <h2 id="demo-h2" className={h2Class}>
-              Probier es aus
+              {t.demoTitle}
             </h2>
-            <p className="text-[17px] leading-relaxed text-muted">
-              Tippe einen Text und sieh zu, wie er handschriftlich gesetzt wird. Die Demo nutzt eine
-              synthetische Beispielschrift, nicht die Handschrift einer Person.
-            </p>
+            <p className="text-[17px] leading-relaxed text-muted">{t.demoIntro}</p>
           </div>
-          <DemoMount maxChars={demoMaxChars} sheets={sheets} />
+          <DemoMount lang={lang} maxChars={demoMaxChars} sheets={sheets} />
         </section>
 
         <section
-          id="grundsaetze"
-          aria-labelledby="grundsaetze-h2"
+          id={t.idPrinciples}
+          aria-labelledby="landing-principles"
           className="bg-[#1c1917] text-[#f5f5f4]"
         >
           <div className={cn(container, "flex flex-col gap-8 py-14 sm:py-[72px]")}>
-            <h2 id="grundsaetze-h2" className={h2Class}>
-              Deine Handschrift gehört dir
+            <h2 id="landing-principles" className={h2Class}>
+              {t.principles}
             </h2>
             <div className="grid gap-7 sm:grid-cols-[repeat(auto-fit,minmax(230px,1fr))]">
-              {PRINCIPLES.map((p) => (
+              {principles(t).map((p) => (
                 <div key={p.title} className="flex flex-col gap-2">
                   <h3 className="text-lg font-semibold text-white">{p.title}</h3>
                   <p className="text-[15px] leading-relaxed text-[#d6d3d1]">{p.text}</p>
@@ -281,19 +278,22 @@ export function LandingPage({
             "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-8 text-small text-muted",
           )}
         >
-          <span>Eigenhand · getippter Text in eigener Handschrift</span>
-          <nav aria-label="Rechtliches" className="flex flex-wrap gap-x-5 gap-y-1">
+          <div className="flex flex-col gap-1">
+            <span>{t.tagline}</span>
+            <span data-testid="landing-unofficial">{t.unofficial}</span>
+          </div>
+          <nav aria-label={t.legalNav} className="flex flex-wrap gap-x-5 gap-y-1">
             <Cond name="CONTACT" show={hasContact} template={template}>
               <a href={contactHref} className={linkClass}>
                 {contactText}
               </a>
             </Cond>
-            <a href="/privacy" data-testid="landing-privacy" className={linkClass}>
-              Datenschutz
+            <a href={t.privacyPath} data-testid="landing-privacy" className={linkClass}>
+              {t.privacy}
             </a>
             <Cond name="IMPRINT" show={hasImprint} template={template}>
               <a href={imprintHref} data-testid="landing-imprint" className={linkClass}>
-                Impressum
+                {t.imprint}
               </a>
             </Cond>
           </nav>

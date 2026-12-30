@@ -27,13 +27,15 @@ export default defineConfig({
       "input/tex/gensymb/GensymbConfiguration.js",
     ].map((m) => `@gng/handwriting-engine > mathjax-full/js/${m}`),
   },
-  // Zweiter HTML-Einstieg: vorgerenderte Landingpage (dist/landing.html), siehe ADR-0025.
+  // Weitere HTML-Einstiege: vorgerenderte Start- und Datenschutzseite, deutsch und englisch (ADR-0025, ADR-0027).
   build: {
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         landing: fileURLToPath(new URL("./landing.html", import.meta.url)),
+        "landing-en": fileURLToPath(new URL("./landing-en.html", import.meta.url)),
         privacy: fileURLToPath(new URL("./privacy.html", import.meta.url)),
+        "privacy-en": fileURLToPath(new URL("./privacy-en.html", import.meta.url)),
       },
     },
   },

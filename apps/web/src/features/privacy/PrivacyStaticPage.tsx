@@ -1,5 +1,6 @@
 import { BrandMark } from "@/components/brand/Logo";
 import { Cond } from "@/features/landing/Cond";
+import { type Lang, landingTexts } from "@/features/landing/texts";
 import { PrivacyContent } from "./PrivacyContent";
 
 const linkClass =
@@ -14,12 +15,15 @@ const container = "mx-auto w-full max-w-[1120px] px-6";
  * Impressum-Link als `__LANDING_IMPRINT_URL__` in einem `IMPRINT`-Block.
  */
 export function PrivacyStaticPage({
+  lang,
   imprintUrl,
   template,
 }: {
+  lang: Lang;
   imprintUrl?: string;
   template?: boolean;
 }): React.JSX.Element {
+  const t = landingTexts(lang);
   const imprintHref = template ? "__LANDING_IMPRINT_URL__" : imprintUrl;
   return (
     <div data-testid="privacy-static" className="min-h-dvh bg-bg text-text">
@@ -28,42 +32,51 @@ export function PrivacyStaticPage({
           className={`${container} flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3`}
         >
           <a
-            href="/"
-            aria-label="Eigenhand – zur Startseite"
+            href={t.path}
+            aria-label={t.toHome}
             className="inline-flex min-h-11 items-center gap-2.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <BrandMark className="size-8" />
             <span className="font-brand text-xl font-bold tracking-tight">Eigenhand</span>
           </a>
-          <nav aria-label="Hauptnavigation" className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <a href="/" className={navLink}>
-              Startseite
+          <nav aria-label={t.mainNav} className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <a href={t.path} className={navLink}>
+              {t.home}
+            </a>
+            <a
+              href={t.otherPrivacyPath}
+              hrefLang={t.otherLang}
+              lang={t.otherLang}
+              data-testid="privacy-other-lang"
+              className={navLink}
+            >
+              {t.otherLabel}
             </a>
             <a
               href="/login"
               data-testid="privacy-login"
               className="inline-flex min-h-11 items-center rounded-md border-[1.5px] border-border px-4 font-semibold outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Anmelden
+              {t.signIn}
             </a>
           </nav>
         </div>
       </header>
       <main id="inhalt" className="mx-auto w-full max-w-2xl p-6 py-10">
-        <PrivacyContent />
+        <PrivacyContent lang={lang} />
       </main>
       <footer className="border-t border-border">
         <div
           className={`${container} flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-8 text-small text-muted`}
         >
-          <span>Eigenhand · getippter Text in eigener Handschrift</span>
-          <nav aria-label="Rechtliches" className="flex flex-wrap gap-x-5 gap-y-1">
-            <a href="/privacy" aria-current="page" className={linkClass}>
-              Datenschutz
+          <span>{t.tagline}</span>
+          <nav aria-label={t.legalNav} className="flex flex-wrap gap-x-5 gap-y-1">
+            <a href={t.privacyPath} aria-current="page" className={linkClass}>
+              {t.privacy}
             </a>
             <Cond name="IMPRINT" show={Boolean(imprintUrl)} template={template}>
               <a href={imprintHref} data-testid="privacy-imprint" className={linkClass}>
-                Impressum
+                {t.imprint}
               </a>
             </Cond>
           </nav>

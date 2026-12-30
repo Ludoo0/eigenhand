@@ -37,6 +37,11 @@ function initialLang(): Lang {
 
 export const lang: Lang = initialLang();
 
+/**
+ * Startseite für Besucher in der Sprache der Oberfläche (ADR-0027). Angemeldete landen von beiden Adressen in der App.
+ */
+export const homePath: "/" | "/en" = lang === "de" ? "/" : "/en";
+
 /** Locale für Datums- und Zahlenformate; bei Englisch die Variante des Browsers (en-US, en-GB …). */
 export const intlLocale: string =
   lang === "de"

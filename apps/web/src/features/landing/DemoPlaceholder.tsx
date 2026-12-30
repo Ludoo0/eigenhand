@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { LandingTexts } from "./texts";
 
 /** Vorgerenderte Beispielseiten (SVG aus der Engine, fester Seed). */
 export interface SampleSheets {
@@ -10,17 +11,20 @@ export interface SampleSheets {
  * Statischer Platzhalter der Demo: gleiche Proportionen wie `DemoWidget`, Beispielvorschau, Hinweis auf JavaScript.
  * Wird vorgerendert und bleibt ohne JavaScript stehen.
  */
-export function DemoPlaceholder({ sheets }: { sheets: SampleSheets }): React.JSX.Element {
+export function DemoPlaceholder({
+  t,
+  sheets,
+}: {
+  t: LandingTexts;
+  sheets: SampleSheets;
+}): React.JSX.Element {
   return (
     <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-6">
-        <p className="text-base leading-relaxed">
-          Die Demo setzt deinen Text mit einer synthetischen Beispielschrift auf eine A5-Seite und
-          lässt sich als PDF herunterladen. Dein Text verlässt deinen Browser nicht.
-        </p>
+        <p className="text-base leading-relaxed">{t.placeholder}</p>
         <noscript data-testid="demo-noscript">
           <p className="rounded-md bg-warning/15 px-3 py-2 text-small font-medium text-text">
-            Die Demo braucht JavaScript. Rechts siehst du eine Beispielseite.
+            {t.needsJs}
           </p>
         </noscript>
       </div>
@@ -32,9 +36,7 @@ export function DemoPlaceholder({ sheets }: { sheets: SampleSheets }): React.JSX
         >
           {sheets.demo}
         </div>
-        <p className="text-small text-muted">
-          Vorschau DIN A5 · synthetische Beispielschrift, nicht die Handschrift einer Person.
-        </p>
+        <p className="text-small text-muted">{t.previewNote}</p>
       </div>
     </div>
   );

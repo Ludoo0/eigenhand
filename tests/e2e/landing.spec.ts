@@ -93,6 +93,34 @@ test.describe("Landingpage und Demo", () => {
     expect(bytes.length).toBeGreaterThan(1000);
   });
 
+  test("/en: englische Startseite, Demo und Wechsel der Sprache", async ({ page }) => {
+    await asVisitor(page);
+    await page.goto("/en");
+    await expect(page.getByTestId("landing")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page).toHaveTitle(/typed text in your handwriting/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("In your handwriting.");
+    await expect(page.getByTestId("landing-unofficial")).toContainText("not affiliated");
+    await page.getByTestId("landing-cta-demo").click();
+    await expect(page.getByTestId("demo-text")).toHaveValue(/^Dear Grandma,/, { timeout: 30_000 });
+    await expect(page.getByTestId("demo-count")).toContainText("characters");
+    await page.getByTestId("landing-other-lang").click();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    // volles Neuladen: WebKit braucht am ungebündelten Dev-Server länger als 5 s
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("In deiner Handschrift.", {
+      timeout: 30_000,
+    });
+  });
+
+  test("Angemeldete landen von /en in der App", async ({ page }) => {
+    await asMember(page);
+    await page.goto("/en");
+    await expect(page.getByTestId("app-shell")).toBeVisible();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await expect(page.getByTestId("landing")).toHaveCount(0);
+  });
+
   test("Kontakt und Impressum nur mit Variable", async ({ page }, testInfo) => {
     await asVisitor(page);
     await page.goto("/");

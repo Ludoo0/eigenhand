@@ -115,22 +115,22 @@ The `backup` service runs every day at `BACKUP_TIME` (time zone `TZ`) and once i
 - **Monitoring:** `curl https://<domain>/healthz` (liveness). `/readyz` and `/metrics` are blocked from outside. Full check (API, database, S3, fallback rate, age of the backup): `dc run --rm backup monitor` (uses `METRICS_TOKEN`; exits with 1 on a warning or alert, also when `METRICS_TOKEN` is not set, so you can call it from cron or an uptime monitor).
 
 ## Start page and demo (ADR-0025)
-Optional, and **the start page is only available in German so far**: `DEMO_MODE=showcase` shows visitors who are not signed in a public landing page with a live demo at `/` (runs in the browser, stores nothing). Signed-in users (session cookie present) still get the app. How it works: the web build creates `landing.html` and `privacy.html`; when the image is built, `infra/scripts/landing-template.ts` turns them into the Caddy templates `landing.tpl.html` and `privacy.tpl.html`, which the **gateway** fills at runtime (values are HTML-escaped). The same gateway chooses the route and serves `robots.txt` and `sitemap.xml`.
+Optional: `DEMO_MODE=showcase` shows visitors who are not signed in a public landing page with a live demo, in German at `/` and in English at `/en` (runs in the browser, stores nothing). There is no automatic redirect by browser language, so share the address you want people to see. Signed-in users (session cookie present) still get the app. How it works: the web build creates `landing.html` and `privacy.html` plus the English `landing-en.html` and `privacy-en.html`; when the image is built, `infra/scripts/landing-template.ts` turns them into Caddy templates (`*.tpl.html`), which the **gateway** fills at runtime (values are HTML-escaped). The same gateway chooses the route and serves `robots.txt` and `sitemap.xml`.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `DEMO_MODE` | `off` | `off`: private instance, `noindex` everywhere, `robots.txt` = `Disallow: /`. `showcase`: landing page, `robots.txt` allows `/` and `/privacy`, `sitemap.xml` lists both. **Any other value: the gateway does not start** (`docker logs <project>-gateway-1`: “File to import not found: demo_<value>”). |
+| `DEMO_MODE` | `off` | `off`: private instance, `noindex` everywhere, `robots.txt` = `Disallow: /`. `showcase`: landing page, `robots.txt` allows `/`, `/en`, `/privacy` and `/en/privacy`, `sitemap.xml` lists all four. **Any other value: the gateway does not start** (`docker logs <project>-gateway-1`: “File to import not found: demo_<value>”). |
 | `DEMO_MAX_CHARS` | `600` | maximum length of the demo text, 100 to 2000; invalid = 600 |
 | `LANDING_CONTACT_URL` | empty | `mailto:…` or `https://…` (anything else counts as not set). Empty: no contact button and no contact in the footer |
-| `LANDING_CONTACT_LABEL` | “Zugang anfragen” | label of the button (“request access”) |
+| `LANDING_CONTACT_LABEL` | “Zugang anfragen” | label of the button on the German page. The English page always says “Request access” |
 | `LEGAL_IMPRINT_URL` | empty | link to your legal notice (“Impressum”) in the footer; empty: no link |
 
 The absolute URLs (canonical, Open Graph, JSON-LD, sitemap) come from `EIGENHAND_DOMAIN`. In Dokploy set the variables in the “Environment” tab and deploy again (the gateway reads them on startup).
-With `showcase`, `/privacy` is served as a pre-rendered page to visitors without a session cookie (own title, `canonical` `<domain>/privacy`, readable without JavaScript, indexable); with a cookie the gateway serves the app. Nothing changes with `off`.
+With `showcase`, `/privacy` (German) and `/en/privacy` (English) are served as pre-rendered pages to visitors without a session cookie (own title and `canonical`, readable without JavaScript, indexable); with a cookie the gateway serves the app. Nothing changes with `off`.
 
 **Public configuration:** `GET /api/v1/public/config` (no sign-in, `Cache-Control: public, max-age=300`) returns `{ demoMode, imprintUrl, contactUrl, contactLabel }`; the app reads the link to the legal notice from it at runtime. `docker-compose.prod.yml` passes all four variables to the API **and** the gateway.
 
-Headers: landing page `Cache-Control: public, max-age=300` and `Vary: Cookie`, hashed assets one year. All other responses (app, API, assets) carry `X-Robots-Tag: noindex`; the landing page, `/privacy`, `robots.txt` and `sitemap.xml` do not (with `off`: `noindex` everywhere). `/landing.html`, `/landing.tpl.html`, `/privacy.html` and `/privacy.tpl.html` answer 404.
+Headers: landing page `Cache-Control: public, max-age=300` and `Vary: Cookie`, hashed assets one year. All other responses (app, API, assets) carry `X-Robots-Tag: noindex`; the landing and privacy pages, `robots.txt` and `sitemap.xml` do not (with `off`: `noindex` everywhere). The raw files and templates (`/landing.html`, `/landing-en.tpl.html` and so on) answer 404.
 
 **Check after the deployment** (insert your domain):
 ```
@@ -141,7 +141,7 @@ curl -s  https://<domain>/api/v1/public/config   # {"demoMode":"showcase","impri
 curl -s  https://<domain>/robots.txt ; curl -s https://<domain>/sitemap.xml
 curl -sI https://<domain>/login       # X-Robots-Tag: noindex
 STACK_URL=https://<domain> STACK_EXPECT_ORIGIN=https://<domain> bun run e2e:landing-stack   # optional, see below
-LH_URL=https://<domain>/,https://<domain>/privacy bun run lighthouse:landing                   # mobile, all categories >= 95
+LH_URL=https://<domain>/,https://<domain>/en,https://<domain>/privacy bun run lighthouse:landing                   # mobile, all categories >= 95
 ```
 Testing the stack locally: a compose project with throwaway secrets and an override file that puts `gateway` on a host port (`ports: ["18080:80"]`), plus `DEMO_MODE=showcase` and `EIGENHAND_DOMAIN=localhost`; then `STACK_URL=http://localhost:18080 STACK_EXPECT_ORIGIN=https://localhost bun run e2e:landing-stack`. Expectations (contact, legal notice, mode) are set with `STACK_EXPECT_*`/`STACK_DEMO_MODE` (see the top of `tests/e2e/landing-stack.spec.ts`). Afterwards remove only this test project with `down -v`.
 

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/og-dark.png">
-    <img src="assets/brand/og-light.png" alt="Eigenhand – typed text in your own handwriting, exported as editable strokes for Goodnotes" width="840">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/og-en-dark.png">
+    <img src="assets/brand/og-en.png" alt="Eigenhand – typed text in your own handwriting, exported as editable strokes for Goodnotes" width="840">
   </picture>
 </p>
 

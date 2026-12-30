@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { ImprintLink } from "@/components/ImprintLink";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { PrivacyContent } from "@/features/privacy/PrivacyContent";
-import { tx } from "@/i18n";
+import { homePath, tx } from "@/i18n";
 
 /** Datenschutzinfo und Nutzungsregeln (REQ-RMP-044, ADR-0009). Öffentlich erreichbar; Text in `PrivacyContent`. */
 export function PrivacyPage() {
@@ -20,7 +20,7 @@ export function PrivacyPage() {
       <LanguageSwitch className="mb-6" />
       <PrivacyContent />
       <p className="mt-8 flex flex-wrap items-center gap-x-5 text-small text-muted">
-        <Link to="/" className="underline underline-offset-2">
+        <Link to={homePath} className="underline underline-offset-2">
           {tx.common.toHome}
         </Link>
         <ImprintLink testId="privacy-imprint" />

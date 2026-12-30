@@ -48,26 +48,32 @@
       <span>eigenhand</span>
     </div>
     <div class="copy">
-      <h1>Getippter Text in deiner eigenen Handschrift.</h1>
-      <p>Exportiert als echte, editierbare Striche für Goodnotes – auf leere Seiten oder direkt aufs Arbeitsblatt.</p>
+      <h1 data-en="Typed text in your own handwriting.">Getippter Text in deiner eigenen Handschrift.</h1>
+      <p data-en="Exported as real, editable strokes for Goodnotes, on blank pages or straight onto your worksheet.">Exportiert als echte, editierbare Striche für Goodnotes – auf leere Seiten oder direkt aufs Arbeitsblatt.</p>
     </div>
-    <div class="meta"><b>github.com/Ludoo0/eigenhand</b><span aria-hidden="true">·</span><span>selbst gehostet</span><span aria-hidden="true">·</span><span>MIT</span></div>
+    <div class="meta"><b>github.com/Ludoo0/eigenhand</b><span aria-hidden="true">·</span><span data-en="self-hosted">selbst gehostet</span><span aria-hidden="true">·</span><span>MIT</span></div>
   </div>
   <div class="card">
-    <span class="label">Getippt</span>
-    <div class="typed">Aufgabe 3: x = 12, weil 3 · 4 = 12.</div>
+    <span class="label" data-en="Typed">Getippt</span>
+    <div class="typed" data-en="Task 3: x = 12, because 3 · 4 = 12.">Aufgabe 3: x = 12, weil 3 · 4 = 12.</div>
     <div class="arrow"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V19 M6 13 L12 19 L18 13" stroke="var(--arrow)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div>
-    <span class="label">In deiner Handschrift</span>
+    <span class="label" data-en="In your handwriting">In deiner Handschrift</span>
     <div class="lines">
-      <div class="row"><span>Aufgabe 3: x = 12,</span></div>
-      <div class="row"><span>weil 3 · 4 = 12.</span></div>
+      <div class="row"><span data-en="Task 3: x = 12,">Aufgabe 3: x = 12,</span></div>
+      <div class="row"><span data-en="because 3 · 4 = 12.">weil 3 · 4 = 12.</span></div>
       <div class="row" style="border-bottom-color: var(--rule)"></div>
     </div>
   </div>
 </div>
 <script>
-  var t = new URLSearchParams(location.search).get("theme");
+  var q = new URLSearchParams(location.search);
+  var t = q.get("theme");
   if (t === "dark") document.documentElement.dataset.theme = "dark";
+  // Englische Fassung (?lang=en): ersetzt die mit data-en markierten Texte.
+  if (q.get("lang") === "en") {
+    document.documentElement.lang = "en";
+    document.querySelectorAll("[data-en]").forEach(function (el) { el.textContent = el.dataset.en; });
+  }
 </script>
 </body>
 </html>

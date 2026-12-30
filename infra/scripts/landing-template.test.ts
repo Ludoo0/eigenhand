@@ -33,6 +33,12 @@ describe("toTemplate", () => {
     expect(() => toTemplate("<!--LANDING:IF:X-->")).toThrow(/unbekannter Platzhalter/);
   });
 
+  test("Fehler nennen die englische Datei", () => {
+    expect(() => toTemplate("<p>__LANDING_FOO__</p>", "landing", "landing-en.html")).toThrow(
+      /landing-en\.html: unbekannter Platzhalter/,
+    );
+  });
+
   test("bricht ab, wenn die Landingpage den Delimiter enthält", () => {
     expect(() => toTemplate("<p>@@{ x }@@</p>")).toThrow(/Delimiter/);
   });

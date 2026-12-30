@@ -3,6 +3,7 @@
 > **Stand:** 2026-12-30 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
+- **Umgesetzt auf `feature/english-landing`, noch nicht gemergt (2026-12-30): Englische Startseite unter `/en` und Datenschutzseite unter `/en/privacy`** ([ADR-0027, Ergänzung](architecture/decisions/ADR-0027-zweisprachigkeit.md)). Nur sichtbar bei `DEMO_MODE=showcase`. Getestet: Unit-Tests, Dev-Server und Produktions-Stack lokal (mit und ohne Kontakt/Impressum, `off`) auf Chromium und WebKit. Beim Deploy Web- und Gateway-Image gemeinsam neu bauen. Ungetestet: echtes iPad.
 - **Umgesetzt und in Betrieb (2026-12-30, Release v0.4.0): Englische Oberfläche ([ADR-0027](architecture/decisions/ADR-0027-zweisprachigkeit.md)).** Deutsch bleibt vollwertige zweite Sprache.
   - Englisch und deutsch: die ganze App samt Admin, `/connect` und Datenschutzseite, Mails, Datenexport, MCP-Texte. Vor der Anmeldung gilt die eigene Auswahl, sonst der Browser, danach `accounts.locale`. Bestehende Konten bleiben deutsch, keine Migration.
   - Englisch: `README.md` (deutsch in `README.de.md`), `process/deploy.md`, `SECURITY.md`, `.env.production.example`, Meldungen von Compose, Startprüfung und Backup-Skripten. Die alte MinIO-Umstellung steht jetzt in [umstieg-minio-rustfs.md](process/umstieg-minio-rustfs.md).
@@ -10,7 +11,7 @@
   - In Produktion geprüft: Dienste gesund, Anmelde- und Datenschutzseite auf Deutsch und Englisch, MCP-Endpunkt, Logs ohne Fehler.
   - **Ungetestet:** echtes iPad, Darstellung in echten Mailprogrammen, in Produktion alles hinter der Anmeldung und der Mailversand auf Englisch.
   - **Braucht den Inhaber:** den englischen Datenschutztext prüfen (die deutsche Fassung bleibt maßgeblich, Version weiter „2“).
-  - Bewusst noch deutsch: Startseite mit Demo und vorgerendertes `/privacy` bei `DEMO_MODE=showcase` (Etappe 2), `CONTRIBUTING.md`, `infra/README.md`, `.env.example`, `s3-copy`.
+  - Bewusst noch deutsch: `CONTRIBUTING.md`, `infra/README.md`, `.env.example`, `s3-copy`.
 - **Umgesetzt und in Betrieb (2026-12-28, Release v0.3.0): MCP-Server ([ADR-0026](architecture/decisions/ADR-0026-mcp-server.md)).** KI-Assistenten wie Claude Code melden sich per OAuth an (`/connect`), lesen Dokumente und legen Texte an oder ändern sie. Code in `apps/api/src/mcp/` und `apps/api/src/oauth/`, Karte „KI-Assistenten (MCP)“ in den Einstellungen, Migration `0010` (additiv).
   - Datenschutzinfo jetzt Version 2: Nach dem Deploy bestätigen alle Personen sie einmal neu.
   - Beim Deploy auch das Gateway-Image neu bauen: `Caddyfile.prod` ist eingebacken und leitet jetzt `/mcp` und `/.well-known/oauth-*` weiter.
@@ -138,7 +139,7 @@
 | Tests (2026-11-28) | `bun run check` 1189 grün; E2E inkl. Arbeitsblatt-Flows grün auf Chromium und WebKit/iPad; CI auf GitHub grün |
 
 ## Offene Punkte
-- **Englisch (ADR-0027):** Etappe 2: Startseite unter `/en`. Optional: `CONTRIBUTING.md` und `infra/README.md`. Buchstaben wie `é` und `ñ` lassen sich nicht aufnehmen, US Letter gibt es nicht.
+- **Englisch (ADR-0027):** Optional: `CONTRIBUTING.md` und `infra/README.md`. Buchstaben wie `é` und `ñ` lassen sich nicht aufnehmen, US Letter gibt es nicht.
 - **Handybreite:** Die Profilseite ist bei 390 px in beiden Sprachen etwa 160 px zu breit.
 - **Dokumentliste:** Beim Anlegen setzt die Datenbank die Uhrzeit, beim Ändern die API. Gehen die Uhren auseinander, kann die Reihenfolge fast gleichzeitiger Änderungen kippen (einmal im Test `mcp.test.ts` gesehen).
 - **Braucht den Inhaber:**
