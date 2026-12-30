@@ -282,6 +282,9 @@ export function LandingPage({
             <span>{t.tagline}</span>
             <span data-testid="landing-unofficial">{t.unofficial}</span>
           </div>
+          <a href={t.aboutProjectUrl} data-testid="landing-about-project" className={linkClass}>
+            {t.aboutProject}
+          </a>
           <nav aria-label={t.legalNav} className="flex flex-wrap gap-x-5 gap-y-1">
             <Cond name="CONTACT" show={hasContact} template={template}>
               <a href={contactHref} className={linkClass}>

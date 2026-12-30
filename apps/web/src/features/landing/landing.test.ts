@@ -73,7 +73,9 @@ describe.each(PAGES)("Vorrendern (Body) $lang", ({ lang, t, body }) => {
 
   test("deterministisch, ohne externe Ressourcen", () => {
     expect(renderLandingBody(lang)).toBe(body);
-    expect(body).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
+    // Einzige erlaubte fremde Adresse: der Link zur Projektseite (lädt nichts nach)
+    const withoutProjectLink = body.replace(`href="${t.aboutProjectUrl}"`, "");
+    expect(withoutProjectLink).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
     expect(body).not.toContain("fonts.googleapis");
   });
 
@@ -143,6 +145,15 @@ describe("LandingPage (ohne Vorlagenmodus)", () => {
     expect(h).toContain('data-testid="landing-cta-contact"');
     expect(h).toContain("Zugang anfragen");
     expect(h).toContain('href="https://x.example/impressum"');
+  });
+});
+
+describe("Link zur Projektseite", () => {
+  test.each([
+    ["de", "https://ludoo.dev/projects/eigenhand"],
+    ["en", "https://ludoo.dev/en/projects/eigenhand"],
+  ])("%s", (lang, url) => {
+    expect(PAGES.find((p) => p.lang === lang)?.body).toContain(`href="${url}"`);
   });
 });
 
