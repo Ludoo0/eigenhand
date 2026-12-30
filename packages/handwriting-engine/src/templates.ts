@@ -133,6 +133,21 @@ export const MATH_CHARS: readonly string[] = [
   "/",
 ];
 
+/** Zeichen, die weder im Basis- noch im Mathe-Set stehen, in englischen Texten aber üblich sind (ADR-0027). */
+const EXTRA_CHARS = ["$", "£", "&", "@", "#"];
+
+/** 8 englische Kontrollsätze (ADR-0027), gleicher Zweck und gleiche Maße wie `SENTENCES`. */
+const SENTENCES_EN = [
+  "The quick brown fox jumps over the lazy dog.",
+  "Pack my box with five dozen jugs of juice.",
+  "How quickly daft jumping zebras vex!",
+  "We are writing a test about fractions today.",
+  "My homework has to be finished by Friday.",
+  "In science we learn how plants grow.",
+  "My book is on the table next to the lamp.",
+  "At the weekend we ride our bikes to the lake!",
+];
+
 /** 8 Kontrollsätze (Pangramme und Schulsätze), je eine Zeile. */
 const SENTENCES = [
   "Franz jagt im Taxi quer durch Bayern.",
@@ -234,6 +249,25 @@ export const TEMPLATE_SETS: readonly TemplateSet[] = [
     ),
   },
   {
+    key: "saetze_en",
+    version: 1,
+    title: "Englische Kontrollsätze",
+    description:
+      "Englische Sätze für Wortabstand, Neigung, Zeilen-Drift und Schreibtempo (optional)",
+    // Ersetzt für englische Nutzer das Set `saetze`; optional, damit die Quote bestehender Profile gleich bleibt.
+    required: false,
+    phase: 1,
+    fields: SENTENCES_EN.map((s, i) =>
+      field("saetze_en", "sentence", s, 1, {
+        key: `saetze_en.${String(i + 1).padStart(2, "0")}`,
+        glyphKind: null,
+        size: SENTENCE_FIELD,
+        guides: SENTENCE_GUIDES,
+        guide: "lineatur",
+      }),
+    ),
+  },
+  {
     key: "mathe",
     version: 2,
     title: "Mathe",
@@ -262,6 +296,15 @@ export const TEMPLATE_SETS: readonly TemplateSet[] = [
     required: false,
     phase: 2,
     fields: GREEK.map((c) => glyphField("griechisch", c, 2, "math_symbol")),
+  },
+  {
+    key: "zeichen",
+    version: 1,
+    title: "Weitere Zeichen",
+    description: "Dollar, Pfund, Und-Zeichen, At-Zeichen und Raute (optional)",
+    required: false,
+    phase: 2,
+    fields: EXTRA_CHARS.map((c) => glyphField("zeichen", c, 4, "char")),
   },
 ];
 

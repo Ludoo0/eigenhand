@@ -1,27 +1,27 @@
 import { useEffect } from "react";
+import { tx } from "@/i18n";
 
 const BRAND = "Eigenhand";
 const t = (name: string) => `${name} – ${BRAND}`;
 
 /** Titel der Landingpage in der SPA; gleich wie `<title>` in `landing.html`. */
-export const LANDING_TITLE =
-  "Eigenhand – getippter Text in deiner Handschrift, als Goodnotes-Datei";
+export const LANDING_TITLE = tx.titles.landing;
 
 const RULES: [RegExp, string][] = [
-  [/^\/login\/?$/, t("Anmelden")],
-  [/^\/auth\/callback\/?$/, t("Anmeldung")],
-  [/^\/privacy\/?$/, t("Datenschutz")],
-  [/^\/consent\/?$/, t("Einwilligung")],
-  [/^\/connect\/?$/, t("Zugriff erlauben")],
-  [/^\/onboarding\/?$/, t("Willkommen")],
-  [/^\/invitations\/[^/]+\/?$/, t("Einladung")],
-  [/^\/profiles\/?$/, t("Profile")],
-  [/^\/profiles\/[^/]+\/record\/?$/, t("Handschrift aufnehmen")],
-  [/^\/profiles\/[^/]+\/?$/, t("Profil")],
-  [/^\/documents\/[^/]+\/worksheet\/?$/, t("Arbeitsblatt")],
-  [/^\/documents\/[^/]+\/?$/, t("Dokument")],
-  [/^\/settings\/?$/, t("Einstellungen")],
-  [/^\/admin\/?$/, t("Verwaltung")],
+  [/^\/login\/?$/, t(tx.common.signIn)],
+  [/^\/auth\/callback\/?$/, t(tx.titles.signingIn)],
+  [/^\/privacy\/?$/, t(tx.titles.privacy)],
+  [/^\/consent\/?$/, t(tx.titles.consent)],
+  [/^\/connect\/?$/, t(tx.titles.allowAccess)],
+  [/^\/onboarding\/?$/, t(tx.titles.welcome)],
+  [/^\/invitations\/[^/]+\/?$/, t(tx.titles.invitation)],
+  [/^\/profiles\/?$/, t(tx.common.profiles)],
+  [/^\/profiles\/[^/]+\/record\/?$/, t(tx.titles.record)],
+  [/^\/profiles\/[^/]+\/?$/, t(tx.common.profile)],
+  [/^\/documents\/[^/]+\/worksheet\/?$/, t(tx.common.worksheet)],
+  [/^\/documents\/[^/]+\/?$/, t(tx.common.document)],
+  [/^\/settings\/?$/, t(tx.common.settings)],
+  [/^\/admin\/?$/, t(tx.common.admin)],
 ];
 
 /** `document.title` für einen Pfad der SPA; die Startseite der App und Unbekanntes heißen nur „Eigenhand“. */

@@ -6,7 +6,8 @@ import type { Glyph, GlyphLibrary, GlyphVariant, Stroke } from "@gng/ink-core";
 
 // ---------------------------------------------------------------- Vorlagen (Spec 02 §2)
 
-export type TemplateSetKey = "basis" | "verbindungen" | "mathe" | "griechisch" | "saetze";
+export type TemplateSetKey =
+  "basis" | "verbindungen" | "mathe" | "griechisch" | "saetze" | "saetze_en" | "zeichen";
 export type PromptKind = "glyph" | "bigram" | "word" | "sentence";
 export type GuideKind = "lineatur" | "box" | "karo";
 

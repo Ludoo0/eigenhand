@@ -62,11 +62,11 @@ function checkMasterKey() {
     return add(
       "WARN",
       "master-key",
-      "DATA_MASTER_KEY fehlt in der .env (API/Worker starten nicht)",
+      "DATA_MASTER_KEY is missing in .env (API and worker will not start)",
     );
   if (Buffer.from(k, "base64").length !== 32)
-    return add("WARN", "master-key", "DATA_MASTER_KEY ist kein 32-Byte-base64-Wert");
-  add("OK", "master-key", "DATA_MASTER_KEY gesetzt");
+    return add("WARN", "master-key", "DATA_MASTER_KEY is not a 32-byte base64 value");
+  add("OK", "master-key", "DATA_MASTER_KEY is set");
 }
 
 interface Snap {
@@ -88,25 +88,24 @@ async function checkHealth() {
           add(
             "WARN",
             "klartext",
-            `${n} Zeile(n) Handschrift noch unverschlüsselt: bun run crypto:migrate`,
+            `${n} row(s) of handwriting not encrypted yet: bun run crypto:migrate`,
           );
       }
     } catch (e) {
-      add("ALERT", path, `nicht erreichbar (${apiUrl}): ${e instanceof Error ? e.message : e}`);
+      add("ALERT", path, `not reachable (${apiUrl}): ${e instanceof Error ? e.message : e}`);
     }
   }
 }
 
 async function checkMetrics() {
-  if (!token)
-    return add("WARN", "/metrics", "METRICS_TOKEN nicht gesetzt: Metriken-Check übersprungen");
+  if (!token) return add("WARN", "/metrics", "METRICS_TOKEN is not set: metrics check skipped");
   let text: string;
   try {
     const r = await get("/metrics", { authorization: `Bearer ${token}` });
     if (!r.ok) return add("ALERT", "/metrics", `HTTP ${r.status}`);
     text = await r.text();
   } catch (e) {
-    return add("ALERT", "/metrics", `nicht erreichbar: ${e instanceof Error ? e.message : e}`);
+    return add("ALERT", "/metrics", `not reachable: ${e instanceof Error ? e.message : e}`);
   }
   for (const [name, label] of [
     ["gng_database_up", "Datenbank"],
@@ -114,12 +113,12 @@ async function checkMetrics() {
   ] as const) {
     const v = metric(text, name);
     if (v === 1) add("OK", name, `${label} erreichbar`);
-    else add("ALERT", name, `${label} nicht erreichbar (${v ?? "Metrik fehlt"})`);
+    else add("ALERT", name, `${label} not reachable (${v ?? "metric missing"})`);
   }
   const goodnotes = metric(text, "gng_exports_goodnotes_total");
   const fallback = metric(text, "gng_exports_pdf_fallback_total");
   if (goodnotes === undefined || fallback === undefined) {
-    return add("WARN", "fallback", "Fallback-Metriken fehlen in /metrics");
+    return add("WARN", "fallback", "fallback metrics are missing in /metrics");
   }
   // Fenster über gespeicherte Zählerstände (die Metriken sind Summen seit Beginn)
   const statePath = join(dirname(logPath), "monitor-state.json");
@@ -139,13 +138,13 @@ async function checkMetrics() {
   const total = windowed ? dGood : goodnotes;
   const fb = windowed ? dFall : fallback;
   const scope = windowed
-    ? `letzte ${Math.round((now - base.at) / 60_000)} min`
-    : "seit Start (kein Verlauf)";
+    ? `last ${Math.round((now - base.at) / 60_000)} min`
+    : "since start (no history)";
   if (total < MIN_SAMPLE) {
-    add("OK", "fallback", `${total} .goodnotes-Exporte (${scope}), zu wenig für eine Rate`);
+    add("OK", "fallback", `${total} .goodnotes exports (${scope}), too few for a rate`);
   } else {
     const rate = fb / total;
-    const msg = `Fallback-Rate ${(rate * 100).toFixed(1)} % (${fb}/${total}, ${scope}), Schwelle ${(threshold * 100).toFixed(0)} %`;
+    const msg = `fallback rate ${(rate * 100).toFixed(1)}% (${fb}/${total}, ${scope}), threshold ${(threshold * 100).toFixed(0)}%`;
     add(rate > threshold ? "ALERT" : "OK", "fallback", msg);
   }
 }
@@ -164,7 +163,7 @@ async function checkDocker() {
       '{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}',
     ]);
     const lines = r.stdout.trim().split("\n").filter(Boolean);
-    if (lines.length === 0) return add("WARN", "docker", "keine gng-Container gefunden");
+    if (lines.length === 0) return add("WARN", "docker", "no gng containers found");
     for (const l of lines) {
       const [svc, state, status] = l.split("|");
       if (svc === "migrate" || svc === "s3-init" || svc === "minio-init") continue; // Einmal-Jobs
@@ -174,7 +173,7 @@ async function checkDocker() {
       else add("OK", `docker:${svc}`, status ?? state ?? "");
     }
   } catch (e) {
-    add("WARN", "docker", `Docker nicht abfragbar: ${e instanceof Error ? e.message : e}`);
+    add("WARN", "docker", `cannot query Docker: ${e instanceof Error ? e.message : e}`);
   }
 }
 
@@ -183,16 +182,16 @@ async function checkBackup() {
   try {
     const s = JSON.parse(await readFile(p, "utf8")) as { ok: boolean; at: string; detail: string };
     const ageH = (Date.now() - new Date(s.at).getTime()) / 3_600_000;
-    if (!s.ok) add("ALERT", "backup", `letztes Backup fehlgeschlagen: ${s.detail}`);
+    if (!s.ok) add("ALERT", "backup", `the last backup failed: ${s.detail}`);
     else if (ageH > backupMaxH)
       add(
         "ALERT",
         "backup",
-        `letztes erfolgreiches Backup ist ${ageH.toFixed(1)} h alt (max. ${backupMaxH} h)`,
+        `the last successful backup is ${ageH.toFixed(1)} h old (max. ${backupMaxH} h)`,
       );
-    else add("OK", "backup", `${ageH.toFixed(1)} h alt: ${s.detail}`);
+    else add("OK", "backup", `${ageH.toFixed(1)} h old: ${s.detail}`);
   } catch {
-    add("ALERT", "backup", `kein Backup-Status gefunden (${p}); bun run backup ausführen`);
+    add("ALERT", "backup", `no backup status found (${p}); run a backup first`);
   }
 }
 
@@ -209,7 +208,7 @@ await appendFile(logPath, `${lines.join("\n")}\n`);
 for (const l of lines) console.log(l);
 const bad = findings.filter((f) => f.level !== "OK");
 if (bad.length > 0) {
-  console.error(`\n${bad.length} Warnung(en)/Alarm(e), siehe ${logPath}`);
+  console.error(`\n${bad.length} warning(s)/alert(s), see ${logPath}`);
   process.exit(1);
 }
 console.log("\nAlles in Ordnung");

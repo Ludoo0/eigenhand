@@ -8,20 +8,21 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLibraryBuilding } from "@/features/profiles/building";
 import { HandednessCard } from "@/features/profiles/HandednessField";
-import { type CoverageTile, coverageTiles, percent, recordChars } from "@/features/profiles/paper";
+import {
+  type CoverageTile,
+  coverageForLang,
+  coverageTiles,
+  isSetOffered,
+  percent,
+  recordChars,
+  setText,
+} from "@/features/profiles/paper";
 import { RecordSetsCard } from "@/features/profiles/RecordSetsCard";
 import { StylePreview } from "@/features/profiles/StylePreview";
+import { fmtPercent, tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useDeleteProfile, usePatchProfile, useProfile } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
-
-const SET_LABELS: Record<string, string> = {
-  basis: "Basis",
-  verbindungen: "Verbindungen",
-  mathe: "Mathe",
-  griechisch: "Griechisch & Extra",
-  saetze: "Sätze",
-};
 
 interface SliderDef {
   key: keyof RenderParams;
@@ -35,36 +36,36 @@ interface SliderDef {
 const SLIDERS: SliderDef[] = [
   {
     key: "neatness",
-    label: "Ordentlichkeit",
+    label: tx.common.neatness,
     min: 0,
     max: 1,
     step: 0.05,
-    format: (v) => `${percent(v)} %`,
+    format: (v) => fmtPercent(percent(v)),
   },
   {
     key: "sizeScale",
-    label: "Größe",
+    label: tx.profiles.size,
     min: 0.5,
     max: 2,
     step: 0.05,
-    format: (v) => `${Math.round(v * 100)} %`,
+    format: (v) => fmtPercent(Math.round(v * 100)),
   },
-  { key: "slantDeg", label: "Neigung", min: -45, max: 45, step: 1, format: (v) => `${v}°` },
+  { key: "slantDeg", label: tx.common.slant, min: -45, max: 45, step: 1, format: (v) => `${v}°` },
   {
     key: "spacingScale",
-    label: "Wortabstand",
+    label: tx.common.wordSpacing,
     min: 0.5,
     max: 2,
     step: 0.05,
-    format: (v) => `${Math.round(v * 100)} %`,
+    format: (v) => fmtPercent(Math.round(v * 100)),
   },
   {
     key: "fatigue",
-    label: "Zeilen-Drift (Ermüdung)",
+    label: tx.profiles.fatigue,
     min: 0,
     max: 1,
     step: 0.05,
-    format: (v) => `${percent(v)} %`,
+    format: (v) => fmtPercent(percent(v)),
   },
 ];
 
@@ -133,7 +134,7 @@ export function ProfileDetailPage() {
   const remove = useDeleteProfile();
 
   const back = (
-    <Button variant="ghost" size="icon" asChild aria-label="Zurück zu den Profilen">
+    <Button variant="ghost" size="icon" asChild aria-label={tx.profiles.backToProfiles}>
       <Link to="/profiles">
         <ArrowLeft aria-hidden="true" />
       </Link>
@@ -155,8 +156,9 @@ export function ProfileDetailPage() {
     );
 
   const p = profile.data;
-  const tiles = coverageTiles(p.coverage);
-  const ratio = percent(p.coverage.ratio);
+  const coverage = coverageForLang(p.coverage);
+  const tiles = coverageTiles(coverage);
+  const ratio = percent(coverage.ratio);
   const chars = recordChars(tiles, "basis");
 
   return (
@@ -174,24 +176,27 @@ export function ProfileDetailPage() {
             <h1 className="text-h1" data-testid="profile-name">
               {p.displayName}
             </h1>
-            {p.gradeLevel && <p className="text-small text-muted">Klasse {p.gradeLevel}</p>}
+            {p.gradeLevel && (
+              <p className="text-small text-muted">
+                {tx.profiles.grade} {p.gradeLevel}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex gap-2">
           <Button asChild data-testid="profile-record">
             <Link to="/profiles/$id/record" params={{ id }} search={chars ? { chars } : {}}>
               <PenLine aria-hidden="true" />
-              {p.activeLibraryId ? "Proben ergänzen" : "Proben aufnehmen"}
+              {p.activeLibraryId ? tx.profiles.addSamples : tx.profiles.recordSamples}
             </Link>
           </Button>
           <Button
             variant="outline"
             size="icon"
-            aria-label="Profil löschen"
+            aria-label={tx.profiles.deleteProfile}
             data-testid="profile-delete"
             onClick={() => {
-              if (!window.confirm(`Profil „${p.displayName}“ samt Proben und Dokumenten löschen?`))
-                return;
+              if (!window.confirm(tx.profiles.deleteConfirm(p.displayName))) return;
               remove.mutate(id, {
                 onSuccess: () => void navigate({ to: "/profiles" }),
                 onError: (e) => toast.error(errorMessage(e)),
@@ -209,21 +214,21 @@ export function ProfileDetailPage() {
           data-testid="library-building-banner"
           className="mb-6 rounded-md border border-border bg-accent/10 px-3 py-2 text-small"
         >
-          Handschrift wird aufbereitet … Das dauert einen Moment.
+          {tx.profiles.building}
         </p>
       )}
 
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <Card data-testid="coverage-card">
           <CardHeader>
-            <CardTitle className="text-h2">Abdeckung</CardTitle>
+            <CardTitle className="text-h2">{tx.profiles.coverage}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div>
               <div className="mb-1 flex justify-between text-small">
-                <span>Erfasste Zeichen</span>
+                <span>{tx.profiles.capturedChars}</span>
                 <span data-testid="coverage-percent" className="tabular-nums">
-                  {ratio} %
+                  {fmtPercent(ratio)}
                 </span>
               </div>
               <div
@@ -231,7 +236,7 @@ export function ProfileDetailPage() {
                 aria-valuenow={ratio}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-label="Abdeckung der Handschrift"
+                aria-label={tx.profiles.coverageLabel}
                 className="h-2 overflow-hidden rounded-full bg-surface-2"
               >
                 <div
@@ -241,29 +246,34 @@ export function ProfileDetailPage() {
               </div>
             </div>
             <ul className="flex flex-col gap-2" data-testid="coverage-sets">
-              {Object.entries(p.coverage.bySet).map(([setId, c]) => (
-                <li key={setId} data-testid={`coverage-set-${setId}`}>
-                  <div className="mb-1 flex justify-between text-small">
-                    <span>{SET_LABELS[setId] ?? setId}</span>
-                    <span className="tabular-nums text-muted">
-                      {c.captured} / {c.required} · {percent(c.ratio)} %
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                    <div className="h-full bg-accent" style={{ width: `${percent(c.ratio)}%` }} />
-                  </div>
-                </li>
-              ))}
+              {Object.entries(coverage.bySet)
+                .filter(([setId]) => isSetOffered(setId, coverage.bySet))
+                .map(([setId, c]) => (
+                  <li key={setId} data-testid={`coverage-set-${setId}`}>
+                    <div className="mb-1 flex justify-between text-small">
+                      <span>{setText(setId).title}</span>
+                      <span className="tabular-nums text-muted">
+                        {c.captured} / {c.required} · {fmtPercent(percent(c.ratio))}
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                      <div className="h-full bg-accent" style={{ width: `${percent(c.ratio)}%` }} />
+                    </div>
+                  </li>
+                ))}
             </ul>
+            {tx.profiles.optionalGerman && (
+              <p className="text-small text-muted">{tx.profiles.optionalGerman}</p>
+            )}
             {tiles.length === 0 && p.activeLibraryId ? (
               <p className="text-success" data-testid="coverage-complete">
-                Alle Zeichen sind vollständig erfasst.
+                {tx.profiles.coverageComplete}
               </p>
             ) : tiles.length === 0 ? (
               <EmptyState
                 testId="coverage-empty"
-                title="Noch keine Proben"
-                description="Schreibe die ersten Zeichen im Recorder."
+                title={tx.profiles.noSamples}
+                description={tx.profiles.noSamplesText}
               />
             ) : (
               <ul className="flex flex-wrap gap-2" data-testid="coverage-grid">
@@ -276,8 +286,8 @@ export function ProfileDetailPage() {
                       data-testid={`coverage-tile-${t.key}`}
                       title={
                         t.status === "missing"
-                          ? "Fehlt – jetzt schreiben"
-                          : `${t.variants} von ${t.wanted} Varianten`
+                          ? tx.profiles.missingWriteNow
+                          : tx.profiles.variantsOf(t.variants, t.wanted)
                       }
                       className={cn(
                         "flex size-11 items-center justify-center rounded-md border-2 bg-surface text-body font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -286,7 +296,7 @@ export function ProfileDetailPage() {
                     >
                       {t.key}
                       <span className="sr-only">
-                        {t.status === "missing" ? " fehlt" : " zu wenige Varianten"}
+                        {t.status === "missing" ? tx.profiles.missing : tx.profiles.tooFewVariants}
                       </span>
                     </Link>
                   </li>
@@ -298,7 +308,7 @@ export function ProfileDetailPage() {
 
         <Card data-testid="style-card">
           <CardHeader>
-            <CardTitle className="text-h2">Stil</CardTitle>
+            <CardTitle className="text-h2">{tx.profiles.style}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
             <StylePreview profileId={id} />

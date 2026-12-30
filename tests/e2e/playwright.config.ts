@@ -39,6 +39,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: `https://localhost:${PORT}`,
+    // Die Tests prüfen deutsche Texte; Englisch prüft english.spec.ts (REQ-NFR-005)
+    locale: "de-DE",
     ignoreHTTPSErrors: true,
     trace: "retain-on-failure",
   },

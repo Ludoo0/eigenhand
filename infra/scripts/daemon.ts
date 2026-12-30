@@ -11,7 +11,8 @@ export function nextRun(now: Date, hhmm: string): Date {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   const h = Number(m?.[1]);
   const min = Number(m?.[2]);
-  if (!m || h > 23 || min > 59) throw new Error(`BACKUP_TIME „${hhmm}“ ungültig (erwartet HH:MM)`);
+  if (!m || h > 23 || min > 59)
+    throw new Error(`BACKUP_TIME "${hhmm}" is invalid (expected HH:MM)`);
   const next = new Date(now);
   next.setHours(h, min, 0, 0);
   if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
@@ -24,7 +25,7 @@ async function runBackup(): Promise<void> {
     stderr: "inherit",
   });
   const code = await proc.exited;
-  console.log(`[daemon] Backup beendet mit Code ${code}`);
+  console.log(`[daemon] backup finished with code ${code}`);
 }
 
 async function main() {
@@ -43,12 +44,12 @@ async function main() {
     process.env.BACKUP_RUN_ON_START === "1" &&
     !(await Bun.file(join(dir, "last-backup.json")).exists())
   ) {
-    console.log("[daemon] Erstes Backup beim Start");
+    console.log("[daemon] first backup on startup");
     await runBackup();
   }
   for (;;) {
     const at = nextRun(new Date(), time);
-    console.log(`[daemon] nächstes Backup: ${at.toString()}`);
+    console.log(`[daemon] next backup: ${at.toString()}`);
     while (Date.now() < at.getTime())
       await Bun.sleep(Math.min(30_000, at.getTime() - Date.now() + 5));
     await runBackup();

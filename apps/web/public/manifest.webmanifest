@@ -1,8 +1,8 @@
 {
   "name": "Eigenhand",
   "short_name": "Eigenhand",
-  "description": "Getippter Text in deiner eigenen Handschrift, exportiert als Goodnotes-Datei.",
-  "lang": "de",
+  "description": "Typed text in your own handwriting, exported as a Goodnotes file.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

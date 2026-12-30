@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLibraryBuilding } from "@/features/profiles/building";
+import { tx } from "@/i18n";
 import { api, errorMessage, isRevisionConflict } from "@/lib/api";
 import { patchDocument, qk, useProfile } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -74,9 +75,9 @@ function SaveStatus({
   offline: boolean;
   onRetry: () => void;
 }) {
-  let text = "Gespeichert";
-  if (status === "dirty" || status === "saving") text = "Speichert …";
-  if (status === "conflict") text = "Konflikt";
+  let text = tx.common.saved;
+  if (status === "dirty" || status === "saving") text = tx.common.saving;
+  if (status === "conflict") text = tx.common.conflict;
   return (
     <div
       data-testid="editor-save-status"
@@ -86,9 +87,11 @@ function SaveStatus({
       {status === "error" ? (
         <>
           <CloudOff className="size-4 text-danger" aria-hidden="true" />
-          <span>{offline ? "Offline" : "Fehler"} – nicht gespeichert</span>
+          <span>
+            {offline ? tx.common.offline : tx.common.error} {tx.common.notSaved}
+          </span>
           <Button size="sm" variant="outline" onClick={onRetry}>
-            Erneut versuchen
+            {tx.common.retry}
           </Button>
         </>
       ) : (
@@ -241,7 +244,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
           setRenderMs(out.renderMs);
           setRenderError(null);
         } catch (e) {
-          setRenderError(e instanceof Error ? e.message : "Fehler");
+          setRenderError(e instanceof Error ? e.message : tx.common.error);
         } finally {
           setRendering(false);
         }
@@ -323,7 +326,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
       data-testid="library-building-banner"
       className="flex items-center gap-2 border-b border-border bg-accent/10 px-3 py-2 text-small"
     >
-      Handschrift wird aufbereitet …
+      {tx.editor.building}
     </div>
   );
   const bannerDemo = isDemo && !building && (
@@ -331,14 +334,14 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
       data-testid="demo-library-banner"
       className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-warning/10 px-3 py-2 text-small"
     >
-      <span>Demo-Handschrift – schreibe Proben im Recorder</span>
+      <span>{tx.common.demoHandwriting}</span>
       <Link
         to="/profiles/$id/record"
         params={{ id: doc.profileId }}
         search={{ back: `/documents/${doc.id}` }}
         className="inline-flex min-h-11 items-center text-accent underline-offset-4 hover:underline"
       >
-        Proben schreiben
+        {tx.common.writeSamples}
       </Link>
     </div>
   );
@@ -410,16 +413,16 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
     <div data-testid="editor" className="flex h-dvh flex-col bg-bg text-text">
       <header className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2 pl-[max(0.75rem,env(safe-area-inset-left))]">
         <Button asChild variant="ghost" size="icon">
-          <Link to="/" aria-label="Zurück zu deinen Dokumenten">
+          <Link to="/" aria-label={tx.common.backToDocuments}>
             <ArrowLeft />
           </Link>
         </Button>
         <Input
           data-testid="editor-title"
-          aria-label="Titel"
+          aria-label={tx.common.title}
           value={title}
           maxLength={120}
-          placeholder="Titel"
+          placeholder={tx.common.title}
           onChange={(e) => onTitle(e.target.value)}
           className="max-w-md flex-1"
         />
@@ -447,7 +450,7 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
             data-testid="editor-divider"
             role="separator"
             aria-orientation="vertical"
-            aria-label="Breite von Text und Vorschau ändern"
+            aria-label={tx.editor.resize}
             aria-valuenow={Math.round(split * 100)}
             aria-valuemin={25}
             aria-valuemax={70}
@@ -468,10 +471,10 @@ export function Editor({ doc, onReload }: { doc: Document; onReload: () => Promi
         >
           <TabsList className="m-2 self-center">
             <TabsTrigger value="text" data-testid="editor-tab-text">
-              Text
+              {tx.editor.text}
             </TabsTrigger>
             <TabsTrigger value="preview" data-testid="editor-tab-preview">
-              Vorschau
+              {tx.common.preview}
             </TabsTrigger>
           </TabsList>
           <div className={cn("min-h-0 flex-1 flex-col", tab === "text" ? "flex" : "hidden")}>

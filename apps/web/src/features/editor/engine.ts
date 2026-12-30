@@ -19,6 +19,7 @@ import {
   type Document as MarkupAst,
   parse,
 } from "@gng/markup";
+import { serverText, tx } from "@/i18n";
 import { extractConversions, type MarkdownConversion } from "./markdown-hint.ts";
 
 export interface RenderInput {
@@ -139,7 +140,7 @@ export async function ensureMathSupport(source: string): Promise<boolean> {
     return true; // gerade geladen: Aufrufer sollte neu rendern
   } catch (e) {
     // Der Text-Rückfall der Engine greift; Ursache in der Konsole festhalten (z. B. Chunk nicht erreichbar).
-    console.warn("Mathe-Unterstützung konnte nicht geladen werden", e);
+    console.warn(tx.editor.mathLoadFailed, e);
     return false;
   }
 }
@@ -183,8 +184,10 @@ export function renderPreview(input: RenderInput): RenderOutput {
     missing,
     texWarnings: [
       ...new Set([
-        ...ast.warnings.filter((w) => w.code === "unsupported_tex").map((w) => w.message),
-        ...warnings.filter((w) => w.code === "unsupported_tex").map((w) => w.message),
+        ...ast.warnings
+          .filter((w) => w.code === "unsupported_tex")
+          .map((w) => serverText(w.message)),
+        ...warnings.filter((w) => w.code === "unsupported_tex").map((w) => serverText(w.message)),
       ]),
     ],
     overflow: engineOverflow || detectOverflow(ast, ink),

@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { tx } from "@/i18n";
 
 interface Props {
   open: boolean;
@@ -24,18 +25,15 @@ export function ConflictDialog({ open, busy, onReload, onOverwrite }: Props) {
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Dieses Dokument wurde woanders geändert</DialogTitle>
-          <DialogDescription>
-            Du kannst die neue Version laden oder deine Version behalten. Dann wird die andere
-            Änderung überschrieben.
-          </DialogDescription>
+          <DialogTitle>{tx.editor.conflictTitle}</DialogTitle>
+          <DialogDescription>{tx.editor.conflictText}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onReload}>
-            Neu laden
+            {tx.editor.reload}
           </Button>
           <Button disabled={busy} onClick={onOverwrite}>
-            Meine Version behalten (überschreiben)
+            {tx.editor.keepMine}
           </Button>
         </DialogFooter>
       </DialogContent>

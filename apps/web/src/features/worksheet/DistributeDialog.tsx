@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { tx } from "@/i18n";
 
 const short = (t: string): string => {
   const s = t.replace(/\s+/g, " ").trim();
@@ -36,78 +37,80 @@ export function DistributeDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent data-testid="ws-distribute-dialog" className="max-h-[90dvh] overflow-auto">
         <DialogHeader>
-          <DialogTitle>Text für mehrere Felder einfügen</DialogTitle>
-          <DialogDescription>
-            Alle Antworten auf einmal einfügen, zum Beispiel aus einer anderen App. Jede Antwort
-            beginnt mit der Nummer des Feldes auf dem Blatt. Zeilen ohne Nummer gehören noch zur
-            Antwort davor.
-          </DialogDescription>
+          <DialogTitle>{tx.worksheet.pasteMany}</DialogTitle>
+          <DialogDescription>{tx.worksheet.pasteManyText}</DialogDescription>
         </DialogHeader>
         <div className="rounded-md bg-surface-2 p-3 text-small" data-testid="ws-distribute-example">
-          <p className="mb-1 font-medium">Beispiel</p>
-          <pre className="whitespace-pre-wrap font-mono text-mono">
-            {"1: Paris\n2: 48\n3: Weil die Seine dort fließt."}
-          </pre>
-          <p className="mt-1 text-muted">
-            Feld 1 bekommt „Paris“, Feld 2 bekommt „48“, Feld 3 den ganzen Satz.
-          </p>
+          <p className="mb-1 font-medium">{tx.worksheet.example}</p>
+          <pre className="whitespace-pre-wrap font-mono text-mono">{tx.worksheet.exampleText}</pre>
+          <p className="mt-1 text-muted">{tx.worksheet.exampleExplain}</p>
         </div>
         <textarea
           data-testid="ws-distribute-input"
-          aria-label="Text mit Feldnummern"
+          aria-label={tx.worksheet.textWithNumbers}
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={7}
-          placeholder={"1: Paris\n2: 48\n3: Weil …"}
+          placeholder={tx.worksheet.examplePlaceholder}
           className="w-full rounded-md border border-input bg-surface-2 p-3 font-mono text-mono outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <div data-testid="ws-distribute-preview" aria-live="polite" className="text-small">
           {text.trim() === "" ? (
-            <p className="text-muted">Sobald du etwas einfügst, siehst du hier, was wohin kommt.</p>
+            <p className="text-muted">{tx.worksheet.previewHint}</p>
           ) : (
             <>
               {entries.length === 0 ? (
-                <p className="text-danger">Keine Zeile mit Feldnummer gefunden.</p>
+                <p className="text-danger">{tx.worksheet.noNumbers}</p>
               ) : (
                 <ul className="grid gap-1">
                   {entries.map(([n, id]) => (
                     <li key={id}>
-                      <strong>Feld {n}:</strong> {short(result.texts[id] ?? "")}
+                      <strong>
+                        {tx.common.field} {n}:
+                      </strong>{" "}
+                      {short(result.texts[id] ?? "")}
                     </li>
                   ))}
                 </ul>
               )}
               {result.unmatchedNumbers.length > 0 && (
                 <p className="mt-2 text-warning" data-testid="ws-distribute-unmatched">
-                  Kein Feld für die Nummer {result.unmatchedNumbers.join(", ")}.
+                  {tx.worksheet.noFieldFor} {result.unmatchedNumbers.join(", ")}.
                 </p>
               )}
               {result.duplicateNumbers.length > 0 && (
                 <p className="mt-2 text-warning" data-testid="ws-distribute-duplicates">
-                  Doppelte Nummer {result.duplicateNumbers.join(", ")}: die Texte werden
-                  aneinandergehängt.
+                  {tx.worksheet.duplicateNumber} {result.duplicateNumbers.join(", ")}
+                  {tx.worksheet.duplicateText}
                 </p>
               )}
               {result.unassignedFieldIds.length > 0 && entries.length > 0 && (
                 <p className="mt-2 text-muted" data-testid="ws-distribute-unassigned">
                   {result.unassignedFieldIds.length}{" "}
-                  {result.unassignedFieldIds.length === 1 ? "Feld bleibt" : "Felder bleiben"} leer.
+                  {result.unassignedFieldIds.length === 1
+                    ? tx.worksheet.fieldStays
+                    : tx.worksheet.fieldsStay}{" "}
+                  {tx.worksheet.emptyDot}
                 </p>
               )}
               {result.ignoredPrefix && (
                 <p className="mt-2 text-warning">
-                  Text vor der ersten Nummer wird ignoriert: „{short(result.ignoredPrefix)}“
+                  {tx.worksheet.ignoredPrefix}
+                  {short(result.ignoredPrefix)}
+                  {tx.worksheet.ignoredPrefixEnd}
                 </p>
               )}
               {overwrites > 0 && (
-                <p className="mt-2 text-muted">{overwrites} vorhandene Texte werden ersetzt.</p>
+                <p className="mt-2 text-muted">
+                  {overwrites} {tx.worksheet.overwritten}
+                </p>
               )}
             </>
           )}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => props.onOpenChange(false)}>
-            Abbrechen
+            {tx.common.cancel}
           </Button>
           <Button
             data-testid="ws-distribute-apply"
@@ -118,7 +121,7 @@ export function DistributeDialog(props: {
               props.onOpenChange(false);
             }}
           >
-            In die Felder einfügen
+            {tx.worksheet.insertIntoFields}
           </Button>
         </div>
       </DialogContent>

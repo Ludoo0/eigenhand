@@ -82,7 +82,7 @@ export async function removeBucket(t: S3Target, bucket: string): Promise<void> {
   for (const k of await listKeys({ ...t, bucket })) await c.delete(k);
   const r = await bucketRequest(t, "DELETE", bucket);
   if (!r.ok && r.status !== 404)
-    throw new Error(`Bucket ${bucket} löschen: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
+    throw new Error(`Delete bucket ${bucket}: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
 }
 
 /** Zusatzargument für GNU tar unter Windows (Git Bash): sonst deutet es `C:\…` als Host `C`. */
@@ -97,8 +97,7 @@ function tarExtra(): Promise<string[]> {
 }
 
 function safeKey(key: string): string {
-  if (key.startsWith("/") || key.split("/").includes(".."))
-    throw new Error(`unsicherer Schlüssel: ${key}`);
+  if (key.startsWith("/") || key.split("/").includes("..")) throw new Error(`unsafe key: ${key}`);
   return key;
 }
 

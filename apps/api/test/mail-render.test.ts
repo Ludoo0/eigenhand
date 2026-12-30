@@ -4,7 +4,7 @@ import {
   deletionRequestedMail,
   emailCodeMail,
   escapeHtml,
-  formatDateDe,
+  formatDate,
   inactivityNoticeMail,
   invitationMail,
   magicLinkMail,
@@ -55,7 +55,7 @@ describe("Mail-Rendering", () => {
     expect(m.html).toContain("6. Dezember 2026");
     expect(m.text).toContain("https://eigenhand.example.org/settings");
     expect(m.html).toContain('href="https://eigenhand.example.org/settings"');
-    expect(formatDateDe(new Date("2026-03-01T12:00:00Z"))).toBe("1. März 2026");
+    expect(formatDate(new Date("2026-03-01T12:00:00Z"), "de")).toBe("1. März 2026");
   });
 
   test("Inaktivität: Datum, Link, Kontohinweis", () => {
@@ -67,6 +67,31 @@ describe("Mail-Rendering", () => {
     expect(a.html).toContain("29. Dezember 2026");
     const b = inactivityNoticeMail({ appOrigin: "https://app.test", deleteOn, hasAccount: false });
     expect(b.text).not.toContain("Handschriftproben");
+  });
+
+  test("Englisch: alle Mails ohne deutsche Reste, gleiche Links und Werte", () => {
+    const at = new Date("2026-12-05T23:30:00Z");
+    const mails = [
+      invitationMail({ link: LINK, ttlDays: 7 }, "en"),
+      emailCodeMail({ code: "482913", minutes: 10 }, "en"),
+      magicLinkMail({ url: LINK }, "en"),
+      deletionRequestedMail({ effectiveAt: at, settingsUrl: "https://app.test/settings" }, "en"),
+      inactivityNoticeMail({ appOrigin: "https://app.test", deleteOn: at, hasAccount: true }, "en"),
+      inactivityNoticeMail(
+        { appOrigin: "https://app.test", deleteOn: at, hasAccount: false },
+        "en",
+      ),
+    ];
+    for (const m of mails) {
+      expect(m.html).toContain('<html lang="en"');
+      const visible = `${m.subject} ${m.text} ${m.html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ")}`;
+      expect(visible).not.toMatch(/[äöüÄÖÜß]|\b(und|der|die|das|nicht|dein|deine|du|ist|für)\b/i);
+    }
+    expect(mails[0]?.text).toContain(LINK);
+    expect(mails[0]?.text).toContain("7 days");
+    expect(mails[1]?.text).toContain("Your confirmation code: 482913");
+    expect(mails[3]?.text).toContain("6 December 2026");
+    expect(mails[4]?.html).toContain("6 December 2026");
   });
 
   test("HTML-Escaping und URL-Prüfung", () => {

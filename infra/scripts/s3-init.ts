@@ -22,7 +22,7 @@ for (;;) {
     last = e instanceof Error ? e.message : String(e);
     // Falsche Zugangsdaten sind kein vorübergehender Fehler
     if (/HTTP 40[13]/.test(last) || Date.now() > deadline) {
-      console.error(`s3-init FEHLGESCHLAGEN: ${last}`);
+      console.error(`s3-init FAILED: ${last}`);
       process.exit(1);
     }
     await Bun.sleep(1000);

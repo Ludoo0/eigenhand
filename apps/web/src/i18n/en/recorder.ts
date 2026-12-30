@@ -1,0 +1,48 @@
+import type { Arg } from "../arg";
+import type { recorder as De } from "../de/recorder";
+
+export const recorder: typeof De = {
+  practiceOffline: "Practice without a server",
+  calibrateOnce: "Calibrate once",
+  calibrateA:
+    "To capture your handwriting at its real size, the app needs to know your screen size. Hold a bank card (long side,",
+  calibrateB: "mm) against the bar and adjust the bar until it is exactly as long as the card.",
+  barImage: "Bar to hold the bank card against",
+  barLength: "Length of the bar",
+  barLengthPoints: "Length of the bar in points",
+  tooLittleInk: "That is too little – please write the character a bit larger.",
+  outOfBounds: "Please write a bit smaller so that it fits the box.",
+  cellLabel: (a: Arg, b: Arg, c: Arg) => `Box ${a} for “${b}”${c}`,
+  writeSmaller: "write a bit smaller",
+  saveFailed: (a: Arg) => `Saving did not work. ${a}`,
+  partUnsaved: "Some of it is not saved yet. It will be saved later.",
+  notAllSaved: "Not everything is saved yet. Try again in a moment.",
+  practiceDone: "Practice finished. Nothing is sent to the server in practice mode.",
+  finished: "Well done! Your handwriting is now being processed.",
+  notSavedCount: (a: Arg) => `Not saved (${a})`,
+  allSaved: "Everything saved",
+  calibrate: "Calibrate",
+  practiceMode: "Practice mode: no server, your strokes stay on this device.",
+  calibrateHint:
+    "Calibrate your device once so that your handwriting comes out at its real size. Until then a default value is used.",
+  pleaseWrite: "Please write:",
+  variant: "Variant",
+  cells: "Writing boxes",
+  clearCell: "Clear box",
+  next: "Next",
+  allowMouse: "Allow mouse/finger",
+  autoAdvance: "Advance automatically",
+  later: "Continue later",
+  finish: "Finish session",
+  missingLater: "Some characters are still missing. You can add them later.",
+  noPressure:
+    "Pen without pressure sensor detected – pressure is simulated from your writing speed.",
+  characters: "Characters",
+  legend: "● done ○ open (",
+  cellWritten: ", written",
+  cellEmpty: ", empty",
+  charDone: "done",
+  charPartial: "partly done",
+  charOpen: "open",
+  optionalChar: "Optional: only needed for German texts.",
+};

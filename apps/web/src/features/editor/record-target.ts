@@ -1,7 +1,7 @@
 import { TEMPLATE_SETS } from "@gng/handwriting-engine";
 
 /** Reihenfolge, in der ein Zeichen einem Set zugeordnet wird, wenn es in mehreren vorkommt (z. B. Ziffern in Basis und Mathe). */
-const SET_PRIORITY = ["basis", "mathe", "griechisch"] as const;
+const SET_PRIORITY = ["basis", "mathe", "griechisch", "zeichen"] as const;
 
 function setOfChar(ch: string): string | null {
   for (const key of SET_PRIORITY) {

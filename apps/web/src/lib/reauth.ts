@@ -1,5 +1,6 @@
 import { ProblemCode } from "@gng/api-contract";
 import { create } from "zustand";
+import { tx } from "@/i18n";
 import { isApiError } from "@/lib/api";
 
 /**
@@ -36,7 +37,7 @@ export const isReauthRequired = (e: unknown): boolean =>
 
 export class ReauthCancelledError extends Error {
   constructor() {
-    super("Bestätigung abgebrochen.");
+    super(tx.errors.reauthCancelled);
     this.name = "ReauthCancelledError";
   }
 }

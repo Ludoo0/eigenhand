@@ -1,6 +1,6 @@
 # 02 – Handschriftproben (Erfassung & Glyphen-Bibliothek)
 
-> **Status:** Entwurf, Phase 1 umgesetzt, Phase-2-Sets und Profil-Metriken umgesetzt · **Stand:** 2026-11-27 (Phase 2: Set `mathe` v2 optional, Profil-Metriken) · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
+> **Status:** Entwurf, Phase 1 umgesetzt, Phase-2-Sets und Profil-Metriken umgesetzt · **Stand:** 2026-12-30 (Phase 2: Set `mathe` v2 optional, Profil-Metriken) · **Verwandt:** [Recherche 03 Erfassung](../research/03-erfassung-im-browser.md) · [Recherche 02 Synthese](../research/02-handschrift-synthese.md) · [Render-Engine](04-render-engine.md) · [Datenmodell](08-datenmodell.md) · [ADR-0005 Glyphen-Bibliothek](../architecture/decisions/ADR-0005-glyphen-bibliothek.md) · [UX Recorder](01-ux-ui.md#52-proben-recorder)
 
 ## 1. Ziel
 Pro Profil entsteht eine **Glyphen-Bibliothek**: echte, live geschriebene Striche je Zeichen in mehreren Varianten, normalisiert auf ein gemeinsames Koordinatensystem. Daraus setzt die [Render-Engine](04-render-engine.md) beliebigen Text zusammen.
@@ -28,6 +28,8 @@ interface Prompt {
 | **Mathe** | `+ − · × : ÷ = ≠ < > ≤ ≥ ≈ % € ° ( ) [ ] { } √ π ∞ ∠ ⊥ ∥ → ⇒`, Bruchstrich-Muster, Komma; ab v2 zusätzlich Ziffern 0–9 im Karo | 3 | ~~ja ab Phase 2~~ optional (Entscheidung 2026-11-27, siehe §5 Umsetzung) | 2 |
 | **Griechisch & Extra** | α β γ δ λ μ σ φ Δ Σ Ω ∫ ∑ | 2 | optional | 2 |
 | **Sätze** | 8 Kontrollsätze (Pangramme, Schulwörter), je 1 Zeile | 1 | ja | 1 |
+
+> **Ergänzung (2026-12-30, [ADR-0027](../architecture/decisions/ADR-0027-zweisprachigkeit.md)):** Dazu kommen die optionalen Sets `saetze_en` (8 englische Kontrollsätze) und `zeichen` (`$ £ & @ #`). Die Oberfläche bietet nur die Sätze der eigenen Sprache an, die der anderen erst, wenn dort schon etwas geschrieben ist. Auf Englisch sind `ä ö ü ß Ä Ö Ü „ “` optional; das betrifft nur die Anzeige, `CoverageReport` bleibt unverändert.
 
 Die Sätze dienen der Messung von Wortabstand, Zeilen-Drift, Neigung, Größe und Schreibtempo (siehe §5) und als Qualitätsprobe für die Engine.
 

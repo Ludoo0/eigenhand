@@ -1,0 +1,27 @@
+import type { layout as De } from "../de/layout";
+
+export const layout: typeof De = {
+  groupText: "Handwriting & lines",
+  groupSpacing: "Spacing",
+  groupMargins: "Margins",
+  groupStyle: "Style",
+  xHeight: "Letter size (x-height)",
+  lineSpacing: "Line spacing",
+  karoCells: "Letters span",
+  cell1: "1 square",
+  cell2: "2 squares",
+  lineStep: "Lines to write on",
+  everyLine: "Every line",
+  everySecond: "Every second line",
+  letterSpacing: "Letter spacing",
+  paragraphSpacing: "Paragraph spacing",
+  marginTop: "Top margin",
+  marginBottom: "Bottom margin",
+  marginLeft: "Left margin",
+  marginRight: "Right margin",
+  indent: "First-line indent",
+  connected: "Joined-up writing",
+  sizeFromRuling: "The line spacing of the paper sets the size.",
+  sourceProfile: "Profile",
+  sourceDefault: "Default",
+};

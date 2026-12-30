@@ -20,6 +20,7 @@ import { schema } from "../db/index.ts";
 import { appOrigins, env } from "../env.ts";
 import { conflict, notFound, ProblemError } from "../errors.ts";
 import { iso, jsonBody, params } from "../http.ts";
+import { langOfAccount, requestLang } from "../lang.ts";
 import { deletionRequestedMail, invitationMail } from "../mail/render.ts";
 import { clientIp } from "../middleware/rate-limit.ts";
 import { assertFreshAuth, requireAdmin } from "../middleware/session.ts";
@@ -224,10 +225,10 @@ adminRoutes.post("/admin/users/:id/deletion", async (c) => {
     ip: clientIp(c),
   });
   const effectiveAt = new Date(now.getTime() + ACCOUNT_LIMITS.deletionGraceDays * 86_400_000);
-  const delMail = deletionRequestedMail({
-    effectiveAt,
-    settingsUrl: `${appOrigins(env)[0]}/settings`,
-  });
+  const delMail = deletionRequestedMail(
+    { effectiveAt, settingsUrl: `${appOrigins(env)[0]}/settings` },
+    await langOfAccount(db, accountId),
+  );
   await sendMail(u.email, delMail.subject, delMail.text, delMail.html).catch((err) =>
     console.error("deletion mail failed", String(err)),
   );
@@ -383,7 +384,10 @@ adminRoutes.post("/admin/invitations", async (c) => {
   if (!row) throw new Error("insert failed");
   const link = inviteLink(token);
   if (email && body.sendMail !== false) {
-    const mail = invitationMail({ link, ttlDays: ACCOUNT_LIMITS.invitationTtlDays });
+    const mail = invitationMail(
+      { link, ttlDays: ACCOUNT_LIMITS.invitationTtlDays },
+      body.lang ?? requestLang(c.req.raw.headers),
+    );
     await sendMail(email, mail.subject, mail.text, mail.html);
   }
   await audit(db, {

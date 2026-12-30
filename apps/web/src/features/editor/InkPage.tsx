@@ -1,6 +1,7 @@
 import type { Page, PaperSpec } from "@gng/ink-core";
 import { type PaperGeometry, paperGeometry } from "@gng/paper/geometry";
 import { memo, useMemo } from "react";
+import { tx } from "@/i18n";
 import { PT_TO_MM, strokeToPath } from "./strokes";
 
 /** Papiergeometrie; bei nicht unterstützter Lineatur Fallback auf leeres Blatt. */
@@ -96,7 +97,7 @@ export const InkPage = memo(function InkPage({
     <svg
       data-testid="preview-page"
       role="img"
-      aria-label="Vorschau der Seite"
+      aria-label={tx.editor.pagePreview}
       viewBox={`0 0 ${w} ${h}`}
       width={pxWidth}
       height={(pxWidth * h) / w}

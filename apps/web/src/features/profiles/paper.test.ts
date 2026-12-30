@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { coverageTiles, defaultPaperForGrade, percent, recordChars } from "./paper";
+import {
+  coverageForLang,
+  coverageTiles,
+  defaultPaperForGrade,
+  GERMAN_ONLY_CHARS,
+  isOptionalField,
+  isSetOffered,
+  percent,
+  recordChars,
+} from "./paper";
 
 describe("defaultPaperForGrade", () => {
   test("ohne Klasse leer, Grundschule L4, sonst Erwachsene", () => {
@@ -24,6 +33,50 @@ describe("coverage", () => {
     expect(percent(0.456)).toBe(46);
     expect(percent(2)).toBe(100);
     expect(percent(-1)).toBe(0);
+  });
+});
+
+describe("Abdeckung auf Englisch (ADR-0027)", () => {
+  const all = [...GERMAN_ONLY_CHARS].map((c) => `basis.${c}`);
+  const total = 320;
+  const cov = (over: object = {}) =>
+    ({
+      ratio: 0.5,
+      usable: false,
+      missing: all,
+      sparse: [],
+      bySet: {
+        basis: { captured: total - all.length * 4, required: total, ratio: 0.9 },
+        saetze: { captured: 0, required: 6, ratio: 0 },
+        saetze_en: { captured: 6, required: 6, ratio: 1 },
+      },
+      ...over,
+    }) as Parameters<typeof coverageForLang>[0];
+  test("Umlaute und „ “ zählen nicht mit, englische Sätze ersetzen die deutschen", () => {
+    const c = coverageForLang(cov(), "en");
+    expect(c.ratio).toBe(1);
+    expect(c.missing).toEqual([]);
+    expect(c.bySet.basis?.ratio).toBe(1);
+  });
+  test("Deutsch bleibt unverändert", () => {
+    const c = cov();
+    expect(coverageForLang(c, "de")).toBe(c);
+  });
+  test("geschriebene Umlaute heben die Quote nicht über 100 %", () => {
+    const c = coverageForLang(
+      cov({ missing: [], bySet: { basis: { captured: total, required: total, ratio: 1 } } }),
+      "en",
+    );
+    expect(c.ratio).toBe(1);
+  });
+  test("optionale Felder und angebotene Sätze", () => {
+    expect(isOptionalField("basis.ä", "en")).toBe(true);
+    expect(isOptionalField("basis.a", "en")).toBe(false);
+    expect(isOptionalField("basis.ä", "de")).toBe(false);
+    const bySet = cov().bySet;
+    expect(isSetOffered("saetze", bySet, "en")).toBe(false);
+    expect(isSetOffered("saetze_en", bySet, "de")).toBe(true); // dort ist schon etwas geschrieben
+    expect(isSetOffered("saetze", bySet, "de")).toBe(true);
   });
 });
 

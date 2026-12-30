@@ -1,8 +1,15 @@
 # Projektstatus
 
-> **Stand:** 2026-12-28 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
+> **Stand:** 2026-12-30 · Diese Datei wird bei jedem nennenswerten Fortschritt aktualisiert (neueste Einträge oben im Verlauf). **Neue Sitzung? Zuerst diese Datei, dann [Hypervisor-Runbook](process/hypervisor-runbook.md).**
 
 ## Aktuell
+- **Umgesetzt auf `feature/english-ui`, noch nicht gemergt (2026-12-30): Englische Oberfläche ([ADR-0027](architecture/decisions/ADR-0027-zweisprachigkeit.md)).** Deutsch bleibt vollwertige zweite Sprache.
+  - Englisch und deutsch: die ganze App samt Admin, `/connect` und Datenschutzseite, Mails, Datenexport, MCP-Texte. Vor der Anmeldung gilt die eigene Auswahl, sonst der Browser, danach `accounts.locale`. Bestehende Konten bleiben deutsch, keine Migration.
+  - Englisch: `README.md` (deutsch in `README.de.md`), `process/deploy.md`, `SECURITY.md`, `.env.production.example`, Meldungen von Compose, Startprüfung und Backup-Skripten. Die alte MinIO-Umstellung steht jetzt in [umstieg-minio-rustfs.md](process/umstieg-minio-rustfs.md).
+  - Getestet: `check`-Teile grün (874 + 441 Tests, Wegwerf-DB). Komplette E2E-Suite auf Deutsch grün (Chromium und WebKit). `e2e:english` grün: Einladung bis Export in iPad-/Desktop- und Handybreite, jede Ansicht nach deutschen Resten abgesucht. Produktions-Stack nach der englischen Anleitung lokal aufgesetzt: Erstanmeldung, Sandbox, Backup, `restore:test`, Monitor.
+  - **Ungetestet:** echtes iPad, Darstellung in echten Mailprogrammen, Let's Encrypt, Dokploy, echter SMTP-Anbieter.
+  - **Braucht den Inhaber vor dem Merge:** den englischen Datenschutztext prüfen (die deutsche Fassung bleibt maßgeblich, Version weiter „2“).
+  - Bewusst noch deutsch: Startseite mit Demo und vorgerendertes `/privacy` bei `DEMO_MODE=showcase` (Etappe 2), `CONTRIBUTING.md`, `infra/README.md`, `.env.example`, `s3-copy`.
 - **Umgesetzt und in Betrieb (2026-12-28, Release v0.3.0): MCP-Server ([ADR-0026](architecture/decisions/ADR-0026-mcp-server.md)).** KI-Assistenten wie Claude Code melden sich per OAuth an (`/connect`), lesen Dokumente und legen Texte an oder ändern sie. Code in `apps/api/src/mcp/` und `apps/api/src/oauth/`, Karte „KI-Assistenten (MCP)“ in den Einstellungen, Migration `0010` (additiv).
   - Datenschutzinfo jetzt Version 2: Nach dem Deploy bestätigen alle Personen sie einmal neu.
   - Beim Deploy auch das Gateway-Image neu bauen: `Caddyfile.prod` ist eingebacken und leitet jetzt `/mcp` und `/.well-known/oauth-*` weiter.
@@ -130,9 +137,12 @@
 | Tests (2026-11-28) | `bun run check` 1189 grün; E2E inkl. Arbeitsblatt-Flows grün auf Chromium und WebKit/iPad; CI auf GitHub grün |
 
 ## Offene Punkte
+- **Englisch (ADR-0027):** Etappe 2: Startseite unter `/en`. Optional: `CONTRIBUTING.md` und `infra/README.md`. Buchstaben wie `é` und `ñ` lassen sich nicht aufnehmen, US Letter gibt es nicht.
+- **Handybreite:** Die Profilseite ist bei 390 px in beiden Sprachen etwa 160 px zu breit.
+- **Dokumentliste:** Beim Anlegen setzt die Datenbank die Uhrzeit, beim Ändern die API. Gehen die Uhren auseinander, kann die Reihenfolge fast gleichzeitiger Änderungen kippen (einmal im Test `mcp.test.ts` gesehen).
 - **Braucht den Inhaber:**
   - Papierfarben entscheiden (REQ-PAP-004).
-  - Im laufenden Betrieb bestätigen: Anmelde-Mail über den echten SMTP-Anbieter, Log „Sandbox-Isolation geprüft“ im `worksheet-worker`, Backup + `restore:test` im Container.
+  - Im laufenden Betrieb bestätigen: Anmelde-Mail über den echten SMTP-Anbieter, Log „sandbox isolation verified“ im `worksheet-worker`, Backup + `restore:test` im Container.
 - **Ungetestet im Betrieb:** Let's Encrypt per Caddy (Weg A), externer S3, Backup-Upload zu einem S3-Ziel, Remote-Retention.
 - **Noch nicht auf dem Gerät geprüft:**
   - Aus Phase 1: mehrere Seiten in einer Datei, Arbeitsblatt-Anhang mit vielen Seiten, eigenes Thumbnail, Sync (iCloud/Goodnotes Cloud, ADR-0010).
@@ -154,9 +164,10 @@
 ## Nächste Phasen (Roadmap `specs/11-roadmap.md`)
 **Mittelfristig vorgemerkt (REQ-RMP-056):** Konten ganz entfernen, alles läuft über den Nutzer (`user_id`), siehe [ADR-0022](architecture/decisions/ADR-0022-ein-nutzer-ein-konto.md) „Mittelfristiges Ziel“. Bis dahin neuen Code nicht weiter am Konto ausrichten.
 
-Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandidaten nur nach eigener Entscheidung mit ADR: weitere Stifttypen, Vorlagen und Stapel-Export, englische UI, Mitgliedschaft in mehreren Konten.
+Phasen 0–4 sind abgeschlossen. Phase 5 (Ausblick) ist nicht festgelegt, Kandidaten nur nach eigener Entscheidung mit ADR: weitere Stifttypen, Vorlagen und Stapel-Export, Mitgliedschaft in mehreren Konten.
 
 ## Verlauf
+- **2026-12-30:** Englische Oberfläche und englische Anleitungen umgesetzt (ADR-0027, Etappe 1), auf `feature/english-ui`, wartet auf Freigabe.
 - **2026-12-28:** MCP-Server mit OAuth umgesetzt (ADR-0026, PR #19), vom Inhaber deployt. **Release v0.3.0** (signierter Tag).
 - **2026-11-29:**
   - **Release v0.2.0** (signierter Tag auf `e0979c5`, GitHub-Release mit Hinweis auf die RustFS-Migration). Inhaber hat die Produktion nach `deploy.md` vollständig migriert; Befund dabei: `s3-copy` meldete leere Zugangsdaten/fehlenden Einmal-Container nur unklar. Nachgebessert: `s3-copy` prüft Erreichbarkeit und nennt die scheiternde Seite mit Hinweis, `deploy.md` hat einen geprüften Schritt 0 (Zugangsdaten laden) und Prüfungen/Fehlerhilfe in Schritt 3 und 5.

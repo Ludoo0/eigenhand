@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { tx } from "@/i18n";
 import { fetchJob } from "@/lib/hooks";
 
 const KEY = (profileId: string) => `gng:library-building:${profileId}`;
@@ -71,10 +72,7 @@ export function useLibraryBuilding(profileId: string): boolean {
       setMarker(null);
       void qc.invalidateQueries({ queryKey: ["profiles"] });
       void qc.invalidateQueries({ queryKey: ["glyph-library", profileId] });
-      if (status === "failed")
-        toast.error(
-          "Die Handschrift konnte nicht aufbereitet werden. Schreibe die Proben ggf. neu.",
-        );
+      if (status === "failed") toast.error(tx.profiles.buildFailed);
     }
   }, [status, job.isError, marker, profileId, qc]);
 

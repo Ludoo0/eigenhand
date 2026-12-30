@@ -3,9 +3,10 @@
  * HEIC/HEIF in JPEG umwandeln. DOM-frei testbar: Decoder und Encoder sind injizierbar.
  */
 import { UPLOAD_LIMITS } from "@gng/api-contract";
+import { fmtDecimal, tx } from "@/i18n";
 
 const MB = 1024 * 1024;
-export const fmtMb = (bytes: number): string => `${(bytes / MB).toFixed(1).replace(".", ",")} MB`;
+export const fmtMb = (bytes: number): string => `${fmtDecimal(bytes / MB)} MB`;
 
 export type FileKind = "pdf" | "image" | "heic" | "unknown";
 
@@ -54,49 +55,52 @@ export interface UploadIssue {
 /** Vorabprüfung der Auswahl gegen `UPLOAD_LIMITS` (der Server prüft erneut: 413/415/422). */
 export function validateSelection(files: readonly FileLike[]): UploadIssue[] {
   const issues: UploadIssue[] = [];
-  if (files.length === 0) return [{ code: "empty", message: "Wähle mindestens eine Datei aus." }];
+  if (files.length === 0) return [{ code: "empty", message: tx.worksheet.chooseOne }];
   const kinds = files.map((f) => classifyFile(f));
   for (const [i, f] of files.entries()) {
     if (kinds[i] === "unknown")
       issues.push({
         code: "unsupported_type",
         file: f.name,
-        message: `„${f.name}“ kann nicht verwendet werden. Erlaubt sind PDF, JPEG, PNG, WebP und HEIC.`,
+        message: tx.worksheet.cannotUse(f.name),
       });
   }
   const pdfs = files.filter((_, i) => kinds[i] === "pdf");
   const images = files.filter((_, i) => kinds[i] === "image" || kinds[i] === "heic");
-  if (pdfs.length > 1)
-    issues.push({ code: "too_many_pdfs", message: "Wähle nur ein PDF pro Arbeitsblatt." });
+  if (pdfs.length > 1) issues.push({ code: "too_many_pdfs", message: tx.worksheet.onePdf });
   if (pdfs.length > 0 && images.length > 0)
     issues.push({
       code: "pdf_mixed",
-      message: "PDF und Fotos lassen sich nicht mischen. Wähle entweder ein PDF oder Fotos.",
+      message: tx.worksheet.noMix,
     });
   for (const f of pdfs)
     if (f.size > UPLOAD_LIMITS.pdf.maxBytes)
       issues.push({
         code: "pdf_too_large",
         file: f.name,
-        message: `Das PDF ist zu groß (${fmtMb(f.size)}). Erlaubt sind ${fmtMb(UPLOAD_LIMITS.pdf.maxBytes)}.`,
+        message: tx.worksheet.pdfTooLarge(fmtMb(f.size), fmtMb(UPLOAD_LIMITS.pdf.maxBytes)),
       });
   if (images.length > UPLOAD_LIMITS.maxImagesPerUpload)
     issues.push({
       code: "too_many_files",
-      message: `Zu viele Fotos (${images.length}). Erlaubt sind höchstens ${UPLOAD_LIMITS.maxImagesPerUpload}.`,
+      message: tx.worksheet.tooManyPhotos(images.length, UPLOAD_LIMITS.maxImagesPerUpload),
     });
   for (const f of images)
     if (f.size > UPLOAD_LIMITS.image.maxBytes)
       issues.push({
         code: "image_too_large",
         file: f.name,
-        message: `„${f.name}“ ist zu groß (${fmtMb(f.size)}). Erlaubt sind ${fmtMb(UPLOAD_LIMITS.image.maxBytes)} pro Foto.`,
+        message: tx.worksheet.photoTooLarge(
+          f.name,
+          fmtMb(f.size),
+          fmtMb(UPLOAD_LIMITS.image.maxBytes),
+        ),
       });
   const total = files.reduce((n, f) => n + f.size, 0);
   if (total > UPLOAD_LIMITS.maxTotalBytes)
     issues.push({
       code: "total_too_large",
-      message: `Alle Dateien zusammen sind zu groß (${fmtMb(total)}). Erlaubt sind ${fmtMb(UPLOAD_LIMITS.maxTotalBytes)}.`,
+      message: tx.worksheet.totalTooLarge(fmtMb(total), fmtMb(UPLOAD_LIMITS.maxTotalBytes)),
     });
   return issues;
 }
@@ -140,13 +144,12 @@ export const browserImageDeps: ImageDeps = {
 export const jpegName = (name: string): string =>
   `${name.replace(/\.[^./\\]+$/, "") || "foto"}.jpg`;
 
-export const HEIC_FAILED_MESSAGE =
-  "Dieses Foto (HEIC) kann dein Browser nicht umwandeln. Stelle die Kamera auf „Maximale Kompatibilität“ (Einstellungen > Kamera > Formate) oder wähle ein JPEG.";
+export const HEIC_FAILED_MESSAGE = tx.worksheet.heicUnsupported;
 
 const checkPixels = (img: DecodedImage, name: string): void => {
   if (img.width * img.height > UPLOAD_LIMITS.image.maxPixels)
     throw new UploadPrepError(
-      `„${name}“ hat zu viele Pixel (mehr als ${UPLOAD_LIMITS.image.maxPixels / 1_000_000} Megapixel).`,
+      tx.worksheet.tooManyPixels(name, UPLOAD_LIMITS.image.maxPixels / 1_000_000),
       "too_many_pixels",
     );
 };
@@ -168,7 +171,7 @@ export async function convertHeicToJpeg(
     if (!blob) throw new UploadPrepError(HEIC_FAILED_MESSAGE, "heic_failed");
     if (blob.size > UPLOAD_LIMITS.image.maxBytes)
       throw new UploadPrepError(
-        `„${file.name}“ ist nach der Umwandlung zu groß (${fmtMb(blob.size)}).`,
+        tx.worksheet.tooLargeConverted(file.name, fmtMb(blob.size)),
         "image_too_large",
       );
     return new File([blob], jpegName(file.name), {

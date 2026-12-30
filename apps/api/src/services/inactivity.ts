@@ -7,12 +7,13 @@
  */
 import { and, eq, lt } from "drizzle-orm";
 import { type Db, schema } from "../db/index.ts";
+import { langOf } from "../lang.ts";
 import { inactivityNoticeMail } from "../mail/render.ts";
 import type { Storage } from "../storage.ts";
 import { purgeAccount } from "./account-purge.ts";
 import { audit } from "./audit.ts";
 
-const { user, accountMembers } = schema;
+const { user, accountMembers, tenantAccount } = schema;
 
 /** Erinnerung nach so vielen Tagen ohne Aktivität. Im Test überschreibbar (`opts.noticeDays`). */
 export const INACTIVITY_NOTICE_DAYS = 365;
@@ -88,9 +89,12 @@ export async function runInactivityJob(
     .select({
       accountId: accountMembers.accountId,
       userId: accountMembers.userId,
+      locale: tenantAccount.locale,
     })
-    .from(accountMembers);
+    .from(accountMembers)
+    .innerJoin(tenantAccount, eq(tenantAccount.id, accountMembers.accountId));
   const accountOf = new Map(memberships.map((m) => [m.userId, m.accountId]));
+  const localeOf = new Map(memberships.map((m) => [m.userId, m.locale]));
 
   // 1. Erinnerungen zurücksetzen oder verschicken; fällige Personen sammeln.
   const due = new Set<string>();
@@ -104,11 +108,14 @@ export async function runInactivityJob(
     }
     if (!noticeAt) {
       if (now.getTime() - u.lastActiveAt.getTime() < noticeMs) continue;
-      const mail = inactivityNoticeMail({
-        appOrigin: deps.appOrigin,
-        deleteOn: new Date(now.getTime() + graceMs),
-        hasAccount: accountOf.has(u.id),
-      });
+      const mail = inactivityNoticeMail(
+        {
+          appOrigin: deps.appOrigin,
+          deleteOn: new Date(now.getTime() + graceMs),
+          hasAccount: accountOf.has(u.id),
+        },
+        langOf(localeOf.get(u.id)),
+      );
       try {
         await deps.sendMail(u.email, mail.subject, mail.text, mail.html);
       } catch (err) {

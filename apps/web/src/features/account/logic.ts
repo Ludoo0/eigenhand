@@ -5,6 +5,7 @@ import type {
   DataExportStatus,
   McpScope,
 } from "@gng/api-contract";
+import { fmtDecimal, intlLocale, tx } from "@/i18n";
 
 /** Status eines Nutzers im Admin-Bereich (Löschantrag vor Sperre vor aktiv). */
 export type AdminStatus = "active" | "disabled" | "deletion";
@@ -16,14 +17,14 @@ export function adminUserStatus(a: {
   return a.disabledAt ? "disabled" : "active";
 }
 export const ADMIN_STATUS_LABEL: Record<AdminStatus, string> = {
-  active: "Aktiv",
-  disabled: "Gesperrt",
-  deletion: "Löschung angefordert",
+  active: tx.account.statusActive,
+  disabled: tx.account.statusDisabled,
+  deletion: tx.account.statusDeletion,
 };
 
 export const formatBytes = (n: number): string =>
   n >= 1024 ** 3
-    ? `${(n / 1024 ** 3).toFixed(1).replace(".", ",")} GB`
+    ? `${fmtDecimal(n / 1024 ** 3)} GB`
     : n >= 1024 ** 2
       ? `${Math.round(n / 1024 ** 2)} MB`
       : `${Math.round(n / 1024)} KB`;
@@ -54,15 +55,15 @@ export const deletionEmailMatches = (
 };
 
 export const CONSENT_LABEL: Record<ConsentKind, { title: string; text: string }> = {
-  terms: { title: "Nutzungsregeln", text: "Die Regeln für die Nutzung dieser App im Kreis." },
-  privacy: { title: "Datenschutzinfo", text: "Was gespeichert wird und wer Zugriff hat." },
+  terms: { title: tx.common.terms, text: tx.account.termsText },
+  privacy: { title: tx.common.privacyNotice, text: tx.account.privacyText },
   handwriting_storage: {
-    title: "Handschrift speichern",
-    text: "Die Striche deiner Proben werden auf dem Server dieses Kreises gespeichert.",
+    title: tx.account.storageTitle,
+    text: tx.account.storageText,
   },
   research_use: {
-    title: "Verbesserung der App",
-    text: "Proben dürfen anonymisiert zum Testen der Schrift-Erzeugung verwendet werden.",
+    title: tx.account.researchTitle,
+    text: tx.account.researchText,
   },
 };
 
@@ -82,18 +83,18 @@ export function consentGranted(
 }
 
 export const EXPORT_STATUS_LABEL: Record<DataExportStatus, string> = {
-  queued: "In der Warteschlange …",
-  running: "Wird zusammengestellt …",
-  ready: "Bereit zum Download",
-  failed: "Fehlgeschlagen – bitte erneut starten",
-  expired: "Abgelaufen – bitte neu starten",
+  queued: tx.account.exportQueued,
+  running: tx.account.exportRunning,
+  ready: tx.account.exportReady,
+  failed: tx.account.exportFailed,
+  expired: tx.account.exportExpired,
 };
 
 export const exportIsBusy = (s: DataExportStatus | undefined): boolean =>
   s === "queued" || s === "running";
 
-const dateFmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
-const dayFmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "long" });
+const dateFmt = new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" });
+const dayFmt = new Intl.DateTimeFormat(intlLocale, { dateStyle: "long" });
 
 export const formatDateTime = (iso: string): string => dateFmt.format(new Date(iso));
 export const formatDay = (iso: string): string => dayFmt.format(new Date(iso));
@@ -104,12 +105,12 @@ export function daysLeft(iso: string, now: Date = new Date()): number {
 }
 
 export const MCP_SCOPE_LABEL: Record<McpScope, string> = {
-  read: "Nur lesen",
-  write: "Lesen und schreiben",
+  read: tx.account.scopeRead,
+  write: tx.account.scopeWrite,
 };
 
 /** "zuletzt aktiv" ohne Server-Feld: wir zeigen den Beginn der Anmeldung. */
-export const sessionTitle = (device: string | null): string => device ?? "Unbekanntes Gerät";
+export const sessionTitle = (device: string | null): string => device ?? tx.account.unknownDevice;
 
 // Einladungslink: Token bleibt über die Anmeldung hinweg erhalten.
 const INVITE_KEY = "gng.pendingInvite";

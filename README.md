@@ -1,126 +1,132 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/og-dark.png">
-    <img src="assets/brand/og-light.png" alt="Eigenhand – getippter Text in deiner eigenen Handschrift, exportiert als editierbare Striche für Goodnotes" width="840">
+    <img src="assets/brand/og-light.png" alt="Eigenhand – typed text in your own handwriting, exported as editable strokes for Goodnotes" width="840">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://github.com/Ludoo0/eigenhand/actions/workflows/ci.yml"><img src="https://github.com/Ludoo0/eigenhand/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-MIT-2443C9" alt="Lizenz: MIT"></a>
-  <img src="https://img.shields.io/badge/selbst%20gehostet-Docker%20%C2%B7%20Dokploy-1B1D23" alt="Selbst gehostet mit Docker oder Dokploy">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2443C9" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/self--hosted-Docker%20%C2%B7%20Dokploy-1B1D23" alt="Self-hosted with Docker or Dokploy">
 </p>
 
 # Eigenhand
 
-**Getippter Text in deiner eigenen Handschrift – mit Export als echte, editierbare Striche für Goodnotes.**
+**English** · [Deutsch](README.de.md)
 
-Du schreibst einmal ein paar Handschriftproben auf dem iPad. Danach tippst oder fügst du Text ein, und Eigenhand setzt ihn in deiner Schrift auf eine leere, linierte oder karierte Seite oder direkt in die Felder eines Arbeitsblatts. Heraus kommt eine `.goodnotes`-Datei mit nativen Kugelschreiber-Strichen, die du in Goodnotes wie selbst geschrieben weiterbearbeiten kannst.
+**Typed text in your own handwriting – exported as real, editable strokes for Goodnotes.**
 
-*Eigenhand is a self-hosted web app that turns typed text into your own handwriting and exports it as a `.goodnotes` file with real, editable pen strokes. The app and its documentation are in German.*
+You write a set of handwriting samples once on your iPad. After that you type or paste text, and Eigenhand sets it in your handwriting on a blank, ruled or squared page, or right into the fields of a worksheet. The result is a `.goodnotes` file with native pen strokes that you can keep editing in Goodnotes as if you had written them yourself.
 
 > [!NOTE]
-> **Inoffiziell.** Eigenhand ist nicht mit Goodnotes Ltd. verbunden und wird von Goodnotes weder unterstützt noch geprüft. „Goodnotes“ steht hier nur beschreibend für die Kompatibilität. Das Dateiformat ist nicht offiziell dokumentiert, ein Goodnotes-Update kann den Import brechen. Als Rückfall gibt es immer ein PDF.
+> **Unofficial.** Eigenhand is not affiliated with, endorsed by or reviewed by Goodnotes Ltd. “Goodnotes” is only used here to describe compatibility. The file format is not officially documented, and a Goodnotes update can break the import. A PDF is always available as a fallback.
 
-## Was Eigenhand kann
-- **Deine Schrift, keine KI.** Proben schreibst du live im Browser, mit Apple Pencil oder einem anderen Stift, mit oder ohne Druck. Daraus entsteht eine Glyphenbibliothek aus echten Strichen. Die Engine setzt Text mit natürlicher Variation daraus zusammen. Es gibt kein Machine Learning und keine Cloud-KI ([ADR-0004](docs/architecture/decisions/ADR-0004-keine-ki.md), [ADR-0005](docs/architecture/decisions/ADR-0005-glyphen-bibliothek.md)).
-- **Seiten und Papier:** leer, liniert (Schul-Lineaturen) oder kariert, A4 und A5, Schrift und Layout pro Dokument einstellbar.
-- **Mathe:** Alltagsnotation und TeX, Brüche, Wurzeln, Exponenten und schriftliches Rechnen im Karo.
-- **Arbeitsblätter:** PDF oder Foto hochladen und mit vier Punkten entzerren. Die Schreibfelder werden erkannt, du tippst in jedes Feld und exportierst auf das Original-Blatt ([ADR-0018](docs/architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md)).
-- **Export:** ein eigener TypeScript-Writer für `.goodnotes`. Jede Datei wird vor dem Download geprüft, bei Fehlern gibt es ein PDF ([ADR-0006](docs/architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md)).
-- **MCP-Server:** Verbinde deinen eigenen KI-Assistenten, zum Beispiel Claude. Er kann deine Dokumente lesen und, wenn du es erlaubst, Texte für dich anlegen ([Anleitung](#ki-assistenten-verbinden-mcp), [ADR-0026](docs/architecture/decisions/ADR-0026-mcp-server.md)). Eigenhand selbst ruft keine KI auf.
-- **Für den engeren Kreis:** Konten nur per Einladung, Passkeys und Einmal-Codes, Rollen, Admin-Bereich ([ADR-0009](docs/architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md), [ADR-0014](docs/architecture/decisions/ADR-0014-konten-sicherheit-phase4.md)).
-- **Datenschutz:**
-  - Die Handschrift ist pro Konto verschlüsselt. Beim Löschen eines Kontos wird sein Schlüssel vernichtet (Crypto-Shredding), auch in Backups.
-  - Inaktive Konten werden gelöscht.
-  - Es gibt einen Datenexport.
-  - Hochgeladene Dateien werden in einer Sandbox ohne Netz verarbeitet ([ADR-0017](docs/architecture/decisions/ADR-0017-crypto-shredding-aufbewahrung.md)).
+## What Eigenhand can do
+- **Your handwriting, no AI.** You write the samples live in the browser, with Apple Pencil or any other stylus, with or without pressure. They become a glyph library made of real strokes, and the engine composes text from it with natural variation. There is no machine learning and no cloud AI ([ADR-0004](docs/architecture/decisions/ADR-0004-keine-ki.md), [ADR-0005](docs/architecture/decisions/ADR-0005-glyphen-bibliothek.md)).
+- **Pages and paper:** blank, ruled (including German primary school ruling) or squared, A4 and A5, with handwriting and layout settings per document. US Letter is not supported yet.
+- **Math:** everyday notation and TeX, fractions, roots, exponents and written arithmetic on squared paper.
+- **Worksheets:** upload a PDF or a photo and straighten it with four points. The writing fields are detected, you type into each field and export onto the original sheet ([ADR-0018](docs/architecture/decisions/ADR-0018-arbeitsblatt-pipeline.md)).
+- **Export:** a dedicated TypeScript writer for `.goodnotes`. Every file is checked before the download; if something is wrong you get a PDF instead ([ADR-0006](docs/architecture/decisions/ADR-0006-goodnotes-export-pdf-fallback.md)).
+- **MCP server:** connect your own AI assistant, for example Claude. It can read your documents and, if you allow it, create texts for you ([how to](#connect-an-ai-assistant-mcp), [ADR-0026](docs/architecture/decisions/ADR-0026-mcp-server.md)). Eigenhand itself never calls an AI.
+- **English and German:** interface and emails are available in both languages, switchable per account ([ADR-0027](docs/architecture/decisions/ADR-0027-zweisprachigkeit.md)).
+- **For a small circle:** accounts by invitation only, passkeys and one-time codes, an admin area ([ADR-0009](docs/architecture/decisions/ADR-0009-betrieb-engerer-kreis-open-source.md), [ADR-0014](docs/architecture/decisions/ADR-0014-konten-sicherheit-phase4.md)).
+- **Privacy:**
+  - Handwriting is encrypted per account. Deleting an account destroys its key (crypto-shredding), in backups too.
+  - Inactive accounts are deleted.
+  - You can export all your data.
+  - Uploaded files are processed in a sandbox without network access ([ADR-0017](docs/architecture/decisions/ADR-0017-crypto-shredding-aufbewahrung.md)).
 
-## So läuft es ab
-1. **Proben schreiben:** Im Recorder schreibst du die Zeichen einmal mit dem Stift. Die Vorschau zeigt sofort, welche Zeichen noch fehlen.
-2. **Text eingeben:** Tippe oder füge Text in ein Dokument ein, oder fülle die Felder eines importierten Arbeitsblatts. Die Vorschau zeigt live deine Handschrift.
-3. **Exportieren:** Lade die `.goodnotes`-Datei herunter und öffne sie in Goodnotes. Die Striche lassen sich dort auswählen, verschieben, umfärben und radieren.
+## How it works
+1. **Write samples:** in the recorder you write the characters with your stylus. You can see at any time which characters are still missing. Umlauts and German quotation marks are optional if you use the app in English.
+2. **Enter text:** type or paste text into a document, or fill in the fields of an imported worksheet. The preview shows your handwriting live.
+3. **Export:** download the `.goodnotes` file and open it in Goodnotes. You can select, move, recolor and erase the strokes there.
 
-## KI-Assistenten verbinden (MCP)
-In Claude Code, mit der Adresse deiner Instanz:
+Characters you have not recorded stay empty in the export, and the app tells you which ones. Accented letters such as `é` or `ñ` cannot be recorded yet.
+
+## Connect an AI assistant (MCP)
+In Claude Code, with the address of your instance:
 
 ```bash
-claude mcp add --transport http --scope user eigenhand https://<deine-domain>/mcp
+claude mcp add --transport http --scope user eigenhand https://<your-domain>/mcp
 claude mcp login eigenhand
 ```
 
-Der Browser öffnet sich, du meldest dich wie gewohnt an und wählst „Nur lesen“ oder „Lesen und schreiben“. Andere Assistenten brauchen nur die Adresse `https://<deine-domain>/mcp` (Streamable HTTP, OAuth).
+Your browser opens, you sign in as usual and choose read-only access or read and write access. Other assistants only need the address `https://<your-domain>/mcp` (Streamable HTTP, OAuth).
 
-Danach reicht zum Beispiel: „Leg mir in Eigenhand einen Lernzettel zur Bruchrechnung an, kariert, mit drei Beispielen.“ Claude kann:
-- deine Profile und Dokumente auflisten und Texte lesen,
-- neue Dokumente anlegen, auch mit Formeln und schriftlichem Rechnen,
-- Titel und Text bestehender Dokumente ändern (nicht auf Arbeitsblättern).
+Then you can say, for example: “Create a study sheet about fractions in Eigenhand, on squared paper, with three examples.” Claude can:
+- list your profiles and documents and read their texts,
+- create new documents, including formulas and written arithmetic,
+- change the title and text of existing documents (not on worksheets).
 
-Du bekommst einen Link, prüfst das Ergebnis in deiner Handschrift und exportierst selbst. Löschen und Exportieren bleibt in der App.
+You get a link, check the result in your handwriting and export it yourself. Deleting and exporting stay in the app.
 
-**Datenschutz:** Der Anbieter des Assistenten erhält die Titel und Texte deiner Dokumente und die Namen deiner Profile, aber keine Handschriftproben. Unter **Einstellungen → KI-Assistenten (MCP)** trennst du die Verbindung wieder.
+**Privacy:** the provider of the assistant receives the titles and texts of your documents and the names of your profiles, but no handwriting samples. You can disconnect it at any time in the settings of the app.
 
-## Selbst betreiben
-Eigenhand läuft als Docker-Stack auf einem eigenen Server:
-- per `docker compose`; Caddy holt dabei Zertifikate von Let's Encrypt
-- oder über [Dokploy](https://dokploy.com)
+## Self-hosting
+Eigenhand runs as a Docker stack on your own server:
+- with `docker compose`; Caddy gets the certificates from Let's Encrypt
+- or with [Dokploy](https://dokploy.com)
 
-Mitgeliefert sind Postgres, ein RustFS-Speicher (S3) und ein Backup-Container: tägliche, verschlüsselte Backups, optional auf ein S3-Ziel, mit Restore-Test. Die Images baust du auf dem Server, oder du ziehst sie fertig aus der GitHub Container Registry.
+It comes with Postgres, RustFS as S3 storage, and a backup container: daily encrypted backups, optionally copied to an S3 target, with a restore test. You need a domain and an SMTP server, because signing in works by email. You build the images on your server or pull them from the GitHub Container Registry.
 
 ```sh
-cp .env.production.example .env     # Domain, Secrets, SMTP eintragen
+git clone https://github.com/Ludoo0/eigenhand.git && cd eigenhand
+cp .env.production.example .env     # fill in domain, secrets, SMTP
 docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env up -d --build
 ```
 
-Schritt für Schritt, auch für Dokploy: **[docs/process/deploy.md](docs/process/deploy.md)** ([ADR-0020](docs/architecture/decisions/ADR-0020-produktion-docker-dokploy.md)).
+Step by step, including Dokploy: **[docs/process/deploy.md](docs/process/deploy.md)** ([ADR-0020](docs/architecture/decisions/ADR-0020-produktion-docker-dokploy.md)).
 
-## Entwicklung
-Voraussetzungen: [Bun](https://bun.sh) 1.4 und Docker.
+## Development
+You need [Bun](https://bun.sh) 1.4 and Docker.
 
 ```sh
 bun install
-cp .env.example .env          # u. a. DATA_MASTER_KEY setzen (32 Byte, base64)
+cp .env.example .env          # set DATA_MASTER_KEY (openssl rand -base64 32) and ADMIN_EMAILS=you@example.org
 bun run infra:up              # Postgres, RustFS (S3), Mailpit
 bun run db:migrate
 bun run dev                   # api :3000, worker, web https://localhost:5173
 ```
 
-| Befehl | Zweck |
+Sign in with the address from `ADMIN_EMAILS`. In development, emails with sign-in links end up in Mailpit (http://localhost:8025). To test on an iPad the page needs HTTPS in your local network, because pencil events require a secure context.
+
+| Command | Purpose |
 |---|---|
-| `bun run check` | Typecheck, Lint und alle Tests (muss grün sein) |
-| `bun run e2e` | Playwright gegen den Dev-Server (Chromium und WebKit/iPad) |
-| `bun run e2e:flow` | kompletter Ablauf mit API, Datenbank und Speicher |
-| `bun run format` | Biome formatiert und sortiert Imports |
-| `bun run stack:up` | lokaler Docker-Stack mit Caddy ([infra/README.md](infra/README.md)) |
-| `bun run brand:render` | Logos, Icons und Vorschaubilder neu rendern (`assets/brand/`) |
+| `bun run check` | type check, lint and all tests (must be green) |
+| `bun run e2e` | Playwright against the dev server (Chromium and WebKit/iPad) |
+| `bun run e2e:flow` | complete flow with API, database and storage |
+| `bun run e2e:english` | complete flow in English, scans every view for German leftovers |
+| `bun run format` | Biome formats the code and sorts imports |
+| `bun run stack:up` | local Docker stack with Caddy ([infra/README.md](infra/README.md), German) |
+| `bun run brand:render` | re-render logos, icons and preview images (`assets/brand/`) |
 
-Mails mit Magic Link landen in der Entwicklung in Mailpit (http://localhost:8025). Für den Test auf dem iPad braucht die Seite HTTPS im LAN, weil Pencil-Events einen Secure Context voraussetzen.
-
-### Aufbau
+### Layout
 ```
 apps/
   web/        React + Vite + Tailwind + shadcn/ui
   api/        Hono + Drizzle + better-auth
-  worker/     pg-boss-Jobs (Export, Analyse, Aufräumen)
+  worker/     pg-boss jobs (export, analysis, cleanup)
 packages/
-  ink-core/            Typen, Einheiten (mm), Seeded RNG
-  markup/              Text- und Mathe-Parser
-  handwriting-engine/  Layout aus der Glyphenbibliothek (isomorph)
-  paper/               Lineaturen, Karo, Papier-PDFs
-  goodnotes/           Reader, Writer und Validator für .goodnotes
-  pdf-export/          PDF-Fallback
-  worksheet/           Arbeitsblatt-Analyse (pdf.js, OpenCV.js, sharp)
-  api-contract/        gemeinsame zod-Schemas und Endpunkte
-infra/        Compose, Dockerfiles, Caddy, Backup-Skripte
-docs/         Specs, ADRs, Recherche, Betrieb
+  ink-core/            types, units (mm), seeded RNG
+  markup/              text and math parser
+  handwriting-engine/  layout from the glyph library (isomorphic)
+  paper/               rulings, squares, paper PDFs
+  goodnotes/           reader, writer and validator for .goodnotes
+  pdf-export/          PDF fallback
+  worksheet/           worksheet analysis (pdf.js, OpenCV.js, sharp)
+  api-contract/        shared zod schemas and endpoints
+infra/        compose, Dockerfiles, Caddy, backup scripts
+docs/         specs, ADRs, research, operations
 ```
-Den Überblick gibt [docs/architecture/overview.md](docs/architecture/overview.md). Specs mit Anforderungs-IDs, alle Architekturentscheidungen und die Recherche zum Dateiformat findest du in [`docs/`](docs/README.md), den aktuellen Stand in [docs/STATUS.md](docs/STATUS.md).
 
-## Mitmachen
-Beiträge sind willkommen. Bitte lies vorher **[CONTRIBUTING.md](CONTRIBUTING.md)**, besonders die Regeln zu privaten Daten. Sicherheitslücken meldest du bitte vertraulich, wie in [SECURITY.md](SECURITY.md) beschrieben.
+The specs, architecture decisions (ADRs), research on the file format and code comments are in German: [docs/](docs/README.md), overview in [docs/architecture/overview.md](docs/architecture/overview.md), current state in [docs/STATUS.md](docs/STATUS.md).
 
-## Projektstatus
-Eigenhand ist ein privates Projekt für Familie und Freunde, das offen geteilt wird. Es gibt keinen öffentlichen Dienst und keine Support-Zusage. Issues und Pull Requests werden nach Zeit und Interesse bearbeitet. Getestet ist es mit Goodnotes 7.1.36 auf dem iPad, der Sync über iCloud oder die Goodnotes Cloud ist ungetestet.
+## Contributing
+Contributions are welcome, in English or German. Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** first (German). The most important rule: never commit or attach real handwriting samples, worksheets or `.goodnotes` files of real people. Please report security issues privately as described in [SECURITY.md](SECURITY.md).
 
-## Lizenz
-[MIT](LICENSE). Hinweise zu Drittprojekten und Schriften stehen in [NOTICE](NOTICE).
+## Project status
+Eigenhand is a private project for family and friends that is shared openly. There is no public service and no promise of support. Issues and pull requests are handled as time and interest allow. It is tested with Goodnotes 7.1.36 on an iPad; syncing through iCloud or the Goodnotes cloud is untested.
+
+## License
+[MIT](LICENSE). Notes on third-party projects and fonts are in [NOTICE](NOTICE).

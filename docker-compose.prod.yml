@@ -22,17 +22,17 @@ x-hardened: &hardened
 # Umgebung, die api, worker und worksheet-worker teilen
 x-core-env: &core-env
   NODE_ENV: production
-  DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
+  DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing (see .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
   S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
-  S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is missing (see .env.production.example)}
   S3_BUCKET: ${S3_BUCKET:-eigenhand}
   S3_REGION: ${S3_REGION:-us-east-1}
-  DATA_MASTER_KEY: ${DATA_MASTER_KEY:?DATA_MASTER_KEY fehlt (siehe .env.production.example)}
-  APP_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt (z. B. eigenhand.example.org)}
+  DATA_MASTER_KEY: ${DATA_MASTER_KEY:?DATA_MASTER_KEY is missing (see .env.production.example)}
+  APP_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN is missing (e.g. eigenhand.example.org)}
 
 x-smtp-env: &smtp-env
-  SMTP_HOST: ${SMTP_HOST:?SMTP_HOST fehlt (externer Mailserver, siehe .env.production.example)}
+  SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is missing (external mail server, see .env.production.example)}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_FROM: ${SMTP_FROM:-Eigenhand <noreply@eigenhand.example.org>}
   SMTP_USER: ${SMTP_USER:-}
@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-eigenhand}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing (see .env.production.example)}
       POSTGRES_DB: ${POSTGRES_DB:-eigenhand}
     # sandbox: der Arbeitsblatt-Worker erreicht nur postgres und s3 (ADR-0018)
     networks: [default, sandbox]
@@ -79,7 +79,7 @@ services:
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
-      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is missing (see .env.production.example)}
       # leer = Logs nach stdout (docker logs), kein Schreiben nach /logs
       RUSTFS_OBS_LOG_DIRECTORY: ""
     # sandbox: der Arbeitsblatt-Worker erreicht nur postgres und s3 (ADR-0018). Alias `minio` für Konfigurationen,
@@ -110,7 +110,7 @@ services:
     environment:
       S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is missing (see .env.production.example)}
       S3_BUCKET: ${S3_BUCKET:-eigenhand}
       S3_REGION: ${S3_REGION:-us-east-1}
       TMPDIR: /tmp
@@ -126,7 +126,7 @@ services:
     working_dir: /app
     command: ["bun", "apps/api/scripts/migrate.ts"]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
+      DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing (see .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
     depends_on:
       postgres:
         condition: service_healthy
@@ -143,9 +143,9 @@ services:
     environment:
       <<: [*core-env, *smtp-env]
       PORT: "3000"
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET fehlt (siehe .env.production.example)}
-      API_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt}
-      PASSKEY_RP_ID: ${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is missing (see .env.production.example)}
+      API_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN is missing}
+      PASSKEY_RP_ID: ${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN is missing}
       PASSKEY_RP_NAME: ${PASSKEY_RP_NAME:-Eigenhand}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       OPEN_SIGNUP: "false"
@@ -266,7 +266,7 @@ services:
       # Startseite und Demo (ADR-0025): Der Gateway wählt Routen, robots.txt/sitemap.xml und füllt die
       # Landingpage (infra/Caddyfile.prod). DEMO_MODE außer off/showcase = der Gateway startet nicht.
       DEMO_MODE: ${DEMO_MODE:-off}
-      PUBLIC_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN fehlt}
+      PUBLIC_ORIGIN: https://${EIGENHAND_DOMAIN:?EIGENHAND_DOMAIN is missing}
       DEMO_MAX_CHARS: ${DEMO_MAX_CHARS:-600}
       LANDING_CONTACT_URL: ${LANDING_CONTACT_URL:-}
       LANDING_CONTACT_LABEL: ${LANDING_CONTACT_LABEL:-Zugang anfragen}
@@ -306,15 +306,15 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Europe/Berlin}
-      DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt (siehe .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
+      DATABASE_URL: postgres://${POSTGRES_USER:-eigenhand}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing (see .env.production.example)}@postgres:5432/${POSTGRES_DB:-eigenhand}
       S3_ENDPOINT: ${S3_ENDPOINT:-http://s3:9000}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-eigenhand}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY fehlt (siehe .env.production.example)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is missing (see .env.production.example)}
       S3_BUCKET: ${S3_BUCKET:-eigenhand}
       S3_REGION: ${S3_REGION:-us-east-1}
       # nur für die Stichprobe im Restore-Test; der Daemon braucht ihn nicht
-      DATA_MASTER_KEY: ${DATA_MASTER_KEY:?DATA_MASTER_KEY fehlt (siehe .env.production.example)}
-      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE fehlt (siehe .env.production.example)}
+      DATA_MASTER_KEY: ${DATA_MASTER_KEY:?DATA_MASTER_KEY is missing (see .env.production.example)}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is missing (see .env.production.example)}
       BACKUP_REQUIRE_PASSPHRASE: "1"
       BACKUP_TIME: ${BACKUP_TIME:-03:00}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}

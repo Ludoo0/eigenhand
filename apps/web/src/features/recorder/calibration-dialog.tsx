@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { fmtDecimal, tx } from "@/i18n";
 import { barFromMmPerPx, CARD_MM, isValidMmPerPx, mmPerPxFromBar } from "./calibration.ts";
 
 const MIN_BAR = 200;
@@ -33,18 +34,16 @@ export function CalibrationDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent data-testid="recorder-calibration-dialog" className="sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Einmalig kalibrieren</DialogTitle>
+          <DialogTitle>{tx.recorder.calibrateOnce}</DialogTitle>
           <DialogDescription>
-            Damit deine Schrift später in echter Größe ankommt, brauche ich die Bildschirmgröße.
-            Lege eine Scheckkarte (lange Seite, {CARD_MM.toString().replace(".", ",")} mm) an den
-            Balken und stelle ihn so ein, dass er genauso lang ist wie die Karte.
+            {tx.recorder.calibrateA} {fmtDecimal(CARD_MM)} {tx.recorder.calibrateB}
           </DialogDescription>
         </DialogHeader>
 
         <div className="overflow-x-auto py-2">
           <div
             role="img"
-            aria-label="Balken zum Anlegen der Scheckkarte"
+            aria-label={tx.recorder.barImage}
             className="h-6 rounded-md bg-accent"
             style={{ width: bar }}
           />
@@ -58,7 +57,7 @@ export function CalibrationDialog(props: {
             step={1}
             value={bar}
             onChange={(e) => setBar(Number(e.target.value))}
-            aria-label="Länge des Balkens"
+            aria-label={tx.recorder.barLength}
             className="h-11 w-full accent-accent focus-visible:outline-2 focus-visible:outline-ring"
           />
           <Input
@@ -68,7 +67,7 @@ export function CalibrationDialog(props: {
             max={MAX_BAR}
             value={bar}
             onChange={(e) => setBar(Number(e.target.value))}
-            aria-label="Länge des Balkens in Punkten"
+            aria-label={tx.recorder.barLengthPoints}
           />
         </div>
 
@@ -81,7 +80,7 @@ export function CalibrationDialog(props: {
               props.onOpenChange(false);
             }}
           >
-            Speichern
+            {tx.common.save}
           </Button>
         </DialogFooter>
       </DialogContent>

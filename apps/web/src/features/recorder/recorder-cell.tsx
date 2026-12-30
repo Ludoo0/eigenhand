@@ -1,5 +1,6 @@
 import type { Stroke } from "@gng/ink-core";
 import { useCallback, useEffect, useRef } from "react";
+import { tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   DoubleTapDetector,
@@ -204,13 +205,17 @@ export function RecorderCell(props: RecorderCellProps) {
         ref={canvasRef}
         data-testid={props.active ? "recorder-cell" : `recorder-cell-${index}`}
         role="img"
-        aria-label={`Feld ${index + 1} für „${cell.label}“${cell.captured ? ", geschrieben" : ", leer"}`}
+        aria-label={tx.recorder.cellLabel(
+          index + 1,
+          cell.label,
+          cell.captured ? tx.recorder.cellWritten : tx.recorder.cellEmpty,
+        )}
         className="block touch-none select-none rounded-lg [-webkit-touch-callout:none]"
         style={{ width: widthPx, height: heightPx, touchAction: "none" }}
       />
       {cell.overflow && (
         <span className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-small text-warning">
-          etwas kleiner schreiben
+          {tx.recorder.writeSmaller}
         </span>
       )}
     </div>

@@ -1,58 +1,47 @@
+import { lang, tx } from "@/i18n";
+
 const SECTIONS: { id: string; title: string; items: string[] }[] = [
   {
     id: "stored",
-    title: "Was gespeichert wird",
+    title: tx.privacy.stored,
     items: [
-      "Deine E-Mail-Adresse und dein Anzeigename für die Anmeldung.",
-      "Profile mit Name, Klassenstufe und Händigkeit.",
-      "Handschriftproben: die einzelnen Striche (Position, Zeit, ggf. Druck und Neigung), keine Fotos.",
-      "Deine Dokumente (Text, Seiten, Einstellungen) und erzeugte Exportdateien.",
-      "Hochgeladene Arbeitsblätter, damit du darauf schreiben kannst.",
-      "Anmeldedaten (Sitzungen, Passkeys). Passwörter gibt es nicht.",
+      tx.privacy.stored1,
+      tx.privacy.stored2,
+      tx.privacy.stored3,
+      tx.privacy.stored4,
+      tx.privacy.stored5,
+      tx.privacy.stored6,
     ],
   },
   {
     id: "access",
-    title: "Wer Zugriff hat",
-    items: [
-      "Deine Profile und Dokumente sieht nur du. Jede Person hat einen eigenen Zugang.",
-      "Der Betreiber der App kann technisch auf die Server-Daten zugreifen und nutzt das nur für Betrieb und Fehlersuche.",
-      "Die App gibt von sich aus nichts an Dritte weiter und nutzt keine KI-Dienste. Sie erzeugt Handschrift allein aus deinen eigenen Strichen.",
-      "Ausnahme nur auf deinen Wunsch: Verbindest du selbst einen KI-Assistenten (z. B. Claude), erhält sein Anbieter die Titel und Texte deiner Dokumente und die Namen deiner Profile, aber keine Handschriftproben. Die Verbindung kannst du unter Einstellungen jederzeit trennen.",
-    ],
+    title: tx.privacy.access,
+    items: [tx.privacy.access1, tx.privacy.access2, tx.privacy.access3, tx.privacy.access4],
   },
   {
     id: "rights",
-    title: "Export und Löschung",
-    items: [
-      "Du kannst unter Einstellungen alle deine Daten als ZIP herunterladen.",
-      "Profile, Dokumente oder das ganze Konto lassen sich löschen. Beim Konto gilt eine Wartezeit von 7 Tagen, in der du abbrechen kannst. Danach ist alles endgültig weg.",
-      "Einwilligungen kannst du jederzeit unter Einstellungen widerrufen.",
-    ],
+    title: tx.privacy.rights,
+    items: [tx.privacy.rights1, tx.privacy.rights2, tx.privacy.rights3],
   },
   {
     id: "demo",
-    title: "Demo auf der Startseite",
-    items: [
-      "Wenn die Startseite eine Demo zeigt, läuft sie vollständig in deinem Browser: Dein Text bleibt auf deinem Gerät und wird nicht an den Server gesendet.",
-      "Es wird nichts gespeichert und kein Text protokolliert. Die Demo nutzt eine synthetische Beispielschrift, nicht die Handschrift einer Person.",
-      "Besucher der Startseite bekommen keine Cookies, und es gibt kein Tracking und keine Analyse-Dienste.",
-    ],
+    title: tx.privacy.demo,
+    items: [tx.privacy.demo1, tx.privacy.demo2, tx.privacy.demo3],
   },
   {
     id: "rules",
-    title: "Nutzungsregeln",
+    title: tx.privacy.rules,
     items: [
-      "Nutze nur deine eigene Handschrift oder die von Personen, die ausdrücklich zugestimmt haben.",
-      "Keine fremden Unterschriften erzeugen und keine Handschrift anderer nachahmen, um jemanden zu täuschen.",
-      "Gib erzeugte Texte nicht als selbst geschrieben aus, wenn das eine Täuschung wäre, etwa bei Prüfungen oder Entschuldigungen ohne Wissen der Betroffenen.",
-      "Der Zugang gilt nur für den eingeladenen Kreis. Gib deinen Zugang nicht weiter.",
-      "Bei Verstößen kann der Betreiber ein Konto sperren.",
+      tx.privacy.rules1,
+      tx.privacy.rules2,
+      tx.privacy.rules3,
+      tx.privacy.rules4,
+      tx.privacy.rules5,
     ],
   },
 ];
 
-export const PRIVACY_TITLE = "Datenschutzinfo und Nutzungsregeln";
+export const PRIVACY_TITLE = tx.common.privacyAndTerms;
 
 /**
  * Text der Datenschutzinfo (REQ-RMP-044, ADR-0009), vom Inhaber am 2026-11-28 freigegeben;
@@ -63,6 +52,11 @@ export function PrivacyContent(): React.JSX.Element {
   return (
     <>
       <h1 className="mb-6 text-h1">{PRIVACY_TITLE}</h1>
+      {lang !== "de" && (
+        <p data-testid="privacy-authoritative" className="mb-6 text-small text-muted">
+          {tx.privacy.authoritative}
+        </p>
+      )}
       <div className="flex flex-col gap-6">
         {SECTIONS.map((s) => (
           <section key={s.id} aria-labelledby={`privacy-${s.id}`}>

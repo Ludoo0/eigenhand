@@ -1,6 +1,7 @@
 import { AlertTriangle, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +52,7 @@ export function ErrorState(props: { error: unknown; onRetry?: () => void }) {
       <p className="max-w-md">{errorMessage(props.error)}</p>
       {props.onRetry && (
         <Button variant="outline" onClick={props.onRetry}>
-          Erneut versuchen
+          {tx.common.retry}
         </Button>
       )}
     </div>

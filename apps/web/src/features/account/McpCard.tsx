@@ -5,15 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useEndMcpConnection, useMcpConnections } from "@/features/account/hooks";
 import { formatDateTime, MCP_SCOPE_LABEL } from "@/features/account/logic";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 
 function Snippet({ title, text }: { title: string; text: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success("Kopiert.");
+      toast.success(tx.account.copied);
     } catch {
-      toast.error("Kopieren nicht möglich. Markiere den Text von Hand.");
+      toast.error(tx.account.copyFailedText);
     }
   };
   return (
@@ -43,26 +44,22 @@ export function McpCard() {
   return (
     <Card data-testid="mcp-card">
       <CardHeader>
-        <CardTitle className="text-h2">KI-Assistenten (MCP)</CardTitle>
-        <CardDescription>
-          Ein Assistent wie Claude kann deine Dokumente lesen und, wenn du es erlaubst, Texte für
-          dich anlegen und ändern. Füge den Server im Assistenten hinzu und melde dich dort an, in
-          Claude Code mit /mcp. Löschen und Exportieren bleibt bei dir.
-        </CardDescription>
+        <CardTitle className="text-h2">{tx.account.mcpTitle}</CardTitle>
+        <CardDescription>{tx.account.mcpHint}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Snippet
           title="Claude Code"
           text={`claude mcp add --transport http --scope user eigenhand ${url}`}
         />
-        <Snippet title="Andere Assistenten (Streamable HTTP)" text={url} />
+        <Snippet title={tx.account.mcpOther} text={url} />
         {connections.isPending ? (
           <CardSkeletons count={1} />
         ) : connections.isError ? (
           <ErrorState error={connections.error} onRetry={() => void connections.refetch()} />
         ) : connections.data.length === 0 ? (
           <p className="text-small text-muted" data-testid="mcp-empty">
-            Noch kein Assistent verbunden.
+            {tx.account.mcpNone}
           </p>
         ) : (
           <ul className="flex flex-col gap-2" data-testid="mcp-list">
@@ -80,10 +77,10 @@ export function McpCard() {
                     </span>
                   </p>
                   <p className="text-small text-muted">
-                    Verbunden seit {formatDateTime(c.createdAt)} ·{" "}
+                    {tx.account.connectedSince} {formatDateTime(c.createdAt)} ·{" "}
                     {c.lastUsedAt
-                      ? `zuletzt benutzt ${formatDateTime(c.lastUsedAt)}`
-                      : "nie benutzt"}
+                      ? tx.account.lastUsed(formatDateTime(c.lastUsedAt))
+                      : tx.account.neverUsed}
                   </p>
                 </div>
                 <Button
@@ -93,12 +90,12 @@ export function McpCard() {
                   data-testid="mcp-disconnect"
                   onClick={() =>
                     end.mutate(c.id, {
-                      onSuccess: () => toast.success("Verbindung getrennt."),
+                      onSuccess: () => toast.success(tx.account.disconnected),
                       onError: (e) => toast.error(errorMessage(e)),
                     })
                   }
                 >
-                  Trennen
+                  {tx.account.disconnect}
                 </Button>
               </li>
             ))}

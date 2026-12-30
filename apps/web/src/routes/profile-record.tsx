@@ -2,8 +2,10 @@ import { useParams, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorState, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { setText } from "@/features/profiles/paper";
 import { RecorderScreen } from "@/features/recorder/recorder-screen";
 import { useRecorderSession } from "@/features/recorder/use-recorder-session";
+import { tx } from "@/i18n";
 import { useProfile, useSampleTemplates } from "@/lib/hooks";
 import type { RecordSearch } from "@/router";
 
@@ -38,19 +40,19 @@ export function ProfileRecordPage() {
       <div className="mx-auto flex h-dvh max-w-xl flex-col justify-center gap-4 p-6">
         <ErrorState error={state.error} onRetry={retry} />
         <Button variant="outline" onClick={() => setOffline(true)}>
-          Ohne Server üben
+          {tx.recorder.practiceOffline}
         </Button>
       </div>
     );
   }
 
-  const title = templates.data?.items.find((t) => t.key === setKey)?.title;
+  const template = templates.data?.items.find((t) => t.key === setKey);
   return (
     <RecorderScreen
       profileId={id}
-      profileName={profile.data?.displayName ?? "Profil"}
+      profileName={profile.data?.displayName ?? tx.common.profile}
       setKey={setKey}
-      setTitle={title ?? (setKey === "basis" ? "Basis-Set" : setKey)}
+      setTitle={setText(setKey, template).title}
       sessionId={state.sessionId}
       demo={state.demo}
       cells={state.cells}

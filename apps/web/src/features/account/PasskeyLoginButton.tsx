@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { getAuthClient, passkeySupported } from "@/lib/auth-client";
 import { qk } from "@/lib/hooks";
 
@@ -17,14 +18,14 @@ export function PasskeyLoginButton() {
     setError(null);
     try {
       const r = await getAuthClient().signIn.passkey();
-      if (r?.error) throw new Error(r.error.message ?? "Die Anmeldung hat nicht geklappt.");
+      if (r?.error) throw new Error(r.error.message ?? tx.account.signInFailed);
       // Shell leitet nach erfolgreichem Laden von Me von /login weg.
       await qc.invalidateQueries({ queryKey: qk.me });
     } catch (e) {
       setError(
         e instanceof Error && e.message
-          ? "Anmeldung mit Passkey nicht möglich. Nutze den Link per E-Mail."
-          : "Anmeldung mit Passkey nicht möglich.",
+          ? tx.account.passkeyFailedUseLink
+          : tx.account.passkeyFailed,
       );
     } finally {
       setBusy(false);
@@ -40,7 +41,7 @@ export function PasskeyLoginButton() {
         data-testid="login-passkey"
       >
         <KeyRound aria-hidden="true" />
-        {busy ? "Warte auf Gerät …" : "Mit Passkey anmelden"}
+        {busy ? tx.account.waitingForDevice : tx.account.signInWithPasskey}
       </Button>
       {error && (
         <p role="alert" data-testid="login-passkey-error" className="text-small text-danger">

@@ -3,10 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { toast } from "sonner";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { PageHeader, Skeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AccountSections } from "@/features/account/AccountSections";
+import { tx } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { qk, useMe, usePatchMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -14,8 +16,8 @@ import { type Theme, useUiStore } from "@/stores/ui";
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Monitor },
-  { value: "light", label: "Hell", icon: Sun },
-  { value: "dark", label: "Dunkel", icon: Moon },
+  { value: "light", label: tx.settings.light, icon: Sun },
+  { value: "dark", label: tx.settings.dark, icon: Moon },
 ];
 
 export function SettingsPage() {
@@ -45,11 +47,11 @@ export function SettingsPage() {
 
   return (
     <section data-testid="page-settings" className="mx-auto w-full max-w-3xl p-6">
-      <PageHeader title="Einstellungen" />
+      <PageHeader title={tx.common.settings} />
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-h2">Konto</CardTitle>
+            <CardTitle className="text-h2">{tx.settings.account}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
             {me.data ? (
@@ -59,19 +61,19 @@ export function SettingsPage() {
             )}
             <Button variant="outline" onClick={() => void signOut()} data-testid="sign-out">
               <LogOut aria-hidden="true" />
-              Abmelden
+              {tx.common.signOut}
             </Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-h2">Darstellung</CardTitle>
+            <CardTitle className="text-h2">{tx.settings.appearance}</CardTitle>
           </CardHeader>
           <CardContent>
             <div
               role="radiogroup"
-              aria-label="Darstellung"
+              aria-label={tx.settings.appearance}
               className="flex flex-wrap gap-2"
               data-testid="theme-switch"
             >
@@ -93,6 +95,15 @@ export function SettingsPage() {
                 </button>
               ))}
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-h2">{tx.common.language}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <LanguageSwitch />
           </CardContent>
         </Card>
 

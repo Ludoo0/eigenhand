@@ -1,12 +1,14 @@
+import { tx } from "@/i18n";
+
 const SIMPLE: { syntax: string; text: string }[] = [
-  { syntax: "3/4", text: "Bruch, gestapelt (mit Leerzeichen `3 / 4` bleibt es ein Schrägstrich)" },
-  { syntax: "1 3/4", text: "Gemischte Zahl" },
-  { syntax: "2^3   x^(n+1)", text: "Hochgestellt (Potenz)" },
-  { syntax: "x_1   a_(n)", text: "Tiefgestellt (Index)" },
-  { syntax: "sqrt(9)   root(3, 8)", text: "Wurzel" },
-  { syntax: "3 * 4   3 x 4", text: "Mal, wird zum Malpunkt ·" },
-  { syntax: "12 : 4", text: "Geteilt (Doppelpunkt zwischen Ziffern)" },
-  { syntax: "<=  >=  !=  ->  =>", text: "Wird zu ≤ ≥ ≠ → ⇒" },
+  { syntax: "3/4", text: tx.editor.helpFraction },
+  { syntax: "1 3/4", text: tx.editor.helpMixed },
+  { syntax: "2^3   x^(n+1)", text: tx.editor.helpPower },
+  { syntax: "x_1   a_(n)", text: tx.editor.helpIndex },
+  { syntax: "sqrt(9)   root(3, 8)", text: tx.editor.root },
+  { syntax: "3 * 4   3 x 4", text: tx.editor.helpTimes },
+  { syntax: "12 : 4", text: tx.editor.helpDivide },
+  { syntax: "<=  >=  !=  ->  =>", text: tx.editor.helpRelations },
 ];
 
 const RECHNEN = "```rechnen\n  345\n+ 128\n-----\n  473\n```";
@@ -15,7 +17,7 @@ const RECHNEN = "```rechnen\n  345\n+ 128\n-----\n  473\n```";
 export function MathHelp() {
   return (
     <div data-testid="math-help" className="mt-4 border-t border-border pt-3">
-      <p className="mb-2 text-small text-muted">So schreibst du Mathe:</p>
+      <p className="mb-2 text-small text-muted">{tx.editor.mathIntro}</p>
       <dl className="flex flex-col gap-3">
         {SIMPLE.map((h) => (
           <div key={h.syntax}>
@@ -33,10 +35,7 @@ export function MathHelp() {
               {"$\\frac{a+b}{2}$   $$ x^2 $$"}
             </code>
           </dt>
-          <dd className="mt-1 text-small text-muted">
-            Mit Dollarzeichen erzwingst du Mathe (LaTeX), zum Beispiel für Komplexes. Mit \$
-            schreibst du ein echtes Dollarzeichen.
-          </dd>
+          <dd className="mt-1 text-small text-muted">{tx.editor.helpLatex}</dd>
         </div>
         <div>
           <dt>
@@ -44,16 +43,10 @@ export function MathHelp() {
               {RECHNEN}
             </code>
           </dt>
-          <dd className="mt-1 text-small text-muted">
-            Schriftlich rechnen, eine Ziffer pro Kästchen. Du gibst die Zahlen selbst ein, die App
-            rechnet nichts aus.
-          </dd>
+          <dd className="mt-1 text-small text-muted">{tx.editor.helpArithmetic}</dd>
         </div>
       </dl>
-      <p className="mt-3 text-small text-muted">
-        Erkannte Mathe-Stellen sind im Textfeld blau hinterlegt. Ein Doppelpunkt, der als „geteilt“
-        gelesen wird, ist gelb markiert.
-      </p>
+      <p className="mt-3 text-small text-muted">{tx.editor.helpColon}</p>
     </div>
   );
 }

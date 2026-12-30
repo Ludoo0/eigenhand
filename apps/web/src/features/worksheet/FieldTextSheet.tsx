@@ -6,6 +6,7 @@ import { MIN_FIELD_X_HEIGHT_MM } from "@gng/api-contract";
 import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { fmtDecimal, tx } from "@/i18n";
 import { TextPane } from "../editor/TextPane.tsx";
 
 export interface FieldTextSheetProps {
@@ -36,7 +37,7 @@ export interface FieldTextSheetProps {
   onClose: () => void;
 }
 
-const fmt = (n: number): string => n.toFixed(1).replace(".", ",");
+const fmt = (n: number): string => fmtDecimal(n);
 
 export function FieldTextSheet(p: FieldTextSheetProps) {
   const over = p.overflowChars > 0;
@@ -65,7 +66,7 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
     <section
       ref={root}
       data-testid="ws-text-sheet"
-      aria-label={`Text für Feld ${p.number}`}
+      aria-label={tx.worksheet.textForField(p.number)}
       onKeyDown={onKeyDown}
       className="flex max-h-[60%] min-h-0 shrink-0 flex-col border-t border-border bg-surface shadow-lg"
     >
@@ -78,10 +79,13 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
           onClick={() => p.onPrev?.()}
         >
           <ChevronLeft aria-hidden="true" />
-          Vorheriges
+          {tx.worksheet.previous}
         </Button>
         <h2 className="text-h2" data-testid="ws-text-title">
-          Feld {p.number} <span className="text-small font-normal text-muted">von {p.total}</span>
+          {tx.common.field} {p.number}{" "}
+          <span className="text-small font-normal text-muted">
+            {tx.common.of} {p.total}
+          </span>
           <span className="ml-2 text-small font-normal text-muted">({p.kindLabel})</span>
         </h2>
         <Button
@@ -91,7 +95,7 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
           disabled={!p.onNext}
           onClick={() => p.onNext?.()}
         >
-          Nächstes
+          {tx.worksheet.nextField}
           <ChevronRight aria-hidden="true" />
         </Button>
         {p.xHeightMm !== undefined && (
@@ -99,14 +103,14 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
             className="rounded-md bg-surface-2 px-2 py-0.5 text-small"
             data-testid="ws-xheight-badge"
           >
-            Schrift {fmt(p.xHeightMm)} mm
+            {tx.worksheet.letterSize} {fmt(p.xHeightMm)} mm
             <button
               type="button"
               className="ml-2 min-h-11 text-accent underline-offset-4 hover:underline"
               onClick={p.onResetXHeight}
               data-testid="ws-xheight-reset"
             >
-              zurücksetzen
+              {tx.worksheet.reset}
             </button>
           </span>
         )}
@@ -117,7 +121,7 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
           {p.progress}
         </span>
         <Button size="sm" data-testid="ws-text-close" onClick={p.onClose}>
-          Fertig
+          {tx.common.done}
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto" data-testid="ws-text-pane">
@@ -134,8 +138,7 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
               >
                 <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
                 <span className="font-medium text-danger">
-                  Der Text ist zu lang für dieses Feld (rot markiert, {p.overflowChars} Zeichen zu
-                  viel).
+                  {tx.worksheet.tooLongFieldA} {p.overflowChars} {tx.worksheet.tooLongFieldB}
                 </span>
                 {p.shrinkTo !== null ? (
                   <Button
@@ -144,16 +147,17 @@ export function FieldTextSheet(p: FieldTextSheetProps) {
                     data-testid="ws-shrink"
                     onClick={() => p.onShrink(p.shrinkTo as number)}
                   >
-                    Kleiner schreiben ({fmt(p.shrinkTo)} mm)
+                    {tx.worksheet.shrink}
+                    {fmt(p.shrinkTo)} mm)
                   </Button>
                 ) : (
                   <span className="text-muted">
-                    Auch in der kleinsten Schrift ({fmt(MIN_FIELD_X_HEIGHT_MM)} mm) passt der Text
-                    nicht. Kürze ihn oder mach das Feld größer.
+                    {tx.worksheet.smallestA}
+                    {fmt(MIN_FIELD_X_HEIGHT_MM)} {tx.worksheet.smallestB}
                   </span>
                 )}
                 <Button size="sm" variant="outline" data-testid="ws-enlarge" onClick={p.onEnlarge}>
-                  Feld größer machen
+                  {tx.worksheet.enlarge}
                 </Button>
               </div>
             ) : null

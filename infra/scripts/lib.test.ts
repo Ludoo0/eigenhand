@@ -32,7 +32,7 @@ test("run: Fehlermeldung enthält weder Argument- noch env-Passwort", async () =
   } catch (e) {
     msg = (e as Error).message;
   }
-  expect(msg).toContain("endete mit 1");
+  expect(msg).toContain("exited with 1");
   expect(msg).not.toContain(PW);
   expect(msg).toContain("***");
 });

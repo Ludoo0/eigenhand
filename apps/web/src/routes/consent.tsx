@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentConsents, useSetConsent } from "@/features/account/hooks";
 import { CONSENT_LABEL, missingRequiredConsents } from "@/features/account/logic";
 import { afterSignIn } from "@/features/account/pending-connect";
+import { tx } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 
@@ -22,7 +23,7 @@ export function ConsentPage() {
     try {
       for (const c of missing)
         await set.mutateAsync({ kind: c.kind, version: c.version, granted: true });
-      toast.success("Danke!");
+      toast.success(tx.auth.thanks);
       await navigate(afterSignIn());
     } catch (e) {
       toast.error(errorMessage(e));
@@ -33,7 +34,7 @@ export function ConsentPage() {
     <section data-testid="page-consent" className="mx-auto flex w-full max-w-lg flex-col gap-5 p-6">
       <h1 className="flex items-center gap-2 text-h1">
         <ShieldCheck className="size-6 text-accent" aria-hidden="true" />
-        Bevor es weitergeht
+        {tx.auth.beforeYouContinue}
       </h1>
       {consents.isPending ? (
         <CardSkeletons count={1} />
@@ -41,14 +42,14 @@ export function ConsentPage() {
         <ErrorState error={consents.error} onRetry={() => void consents.refetch()} />
       ) : missing.length === 0 ? (
         <div className="flex flex-col gap-3" data-testid="consent-done">
-          <p>Alles erledigt. Du kannst die App benutzen.</p>
+          <p>{tx.auth.consentDone}</p>
           <Button asChild className="self-start">
-            <Link to="/">Weiter</Link>
+            <Link to="/">{tx.common.continue}</Link>
           </Button>
         </div>
       ) : (
         <>
-          <p>Bitte bestätige die folgenden Punkte, damit du die App nutzen kannst.</p>
+          <p>{tx.auth.consentIntro}</p>
           <ul className="flex flex-col gap-2" data-testid="consent-missing">
             {missing.map((c) => (
               <li key={c.kind} className="rounded-md border border-border p-3">
@@ -59,7 +60,7 @@ export function ConsentPage() {
           </ul>
           <p className="text-small">
             <Link to={"/privacy" as "/"} className="underline underline-offset-2">
-              Datenschutzinfo und Nutzungsregeln lesen
+              {tx.auth.readPrivacyAndTerms}
             </Link>
           </p>
           <Button
@@ -67,7 +68,7 @@ export function ConsentPage() {
             onClick={() => void accept()}
             data-testid="consent-accept-all"
           >
-            Gelesen und einverstanden
+            {tx.auth.readAndAgree}
           </Button>
         </>
       )}

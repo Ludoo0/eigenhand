@@ -18,6 +18,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { KIND_HINT, KIND_LABEL, KIND_ORDER } from "./field-kind.ts";
 
@@ -25,7 +26,7 @@ export { KIND_LABEL };
 
 const snippet = (t: string | undefined): string => {
   const s = (t ?? "").replace(/\s+/g, " ").trim();
-  if (!s) return "(noch leer)";
+  if (!s) return tx.worksheet.stillEmpty;
   return s.length > 28 ? `${s.slice(0, 28)}…` : s;
 };
 
@@ -47,11 +48,11 @@ export function FieldList(p: FieldListProps) {
   return (
     <aside
       data-testid="ws-field-list"
-      aria-label="Felder"
+      aria-label={tx.worksheet.fields}
       className="flex min-h-0 w-full flex-col border-border bg-surface lg:w-80 lg:border-l"
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border p-2">
-        <h2 className="mr-auto px-1 text-small font-medium">Reihenfolge der Felder</h2>
+        <h2 className="mr-auto px-1 text-small font-medium">{tx.worksheet.fieldOrder}</h2>
         <Button
           size="sm"
           variant="outline"
@@ -60,14 +61,14 @@ export function FieldList(p: FieldListProps) {
           disabled={p.reloading}
         >
           <RefreshCw className={cn(p.reloading && "animate-spin")} aria-hidden="true" />
-          Felder neu erkennen
+          {tx.worksheet.redetect}
         </Button>
       </div>
 
       <ol className="min-h-0 flex-1 overflow-auto" data-testid="ws-fields">
         {p.fields.length === 0 && (
           <li className="p-4 text-small text-muted" data-testid="ws-fields-empty">
-            Noch keine Felder. Zeichne ein Feld auf das Blatt oder lass die Felder neu erkennen.
+            {tx.worksheet.noFields}
           </li>
         )}
         {p.fields.map((f, i) => {
@@ -99,13 +100,17 @@ export function FieldList(p: FieldListProps) {
                     <span className="block truncate">
                       {KIND_LABEL[f.kind]} · {snippet(p.texts[f.id])}
                     </span>
-                    {over && <span className="block text-small text-danger">Text ist zu lang</span>}
+                    {over && (
+                      <span className="block text-small text-danger">
+                        {tx.worksheet.textTooLong}
+                      </span>
+                    )}
                   </span>
                 </button>
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Feld ${i + 1} nach oben`}
+                  aria-label={tx.worksheet.moveUp(i + 1)}
                   data-testid={`ws-up-${f.id}`}
                   disabled={i === 0}
                   onClick={() => p.onMove(f.id, -1)}
@@ -115,7 +120,7 @@ export function FieldList(p: FieldListProps) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Feld ${i + 1} nach unten`}
+                  aria-label={tx.worksheet.moveDown(i + 1)}
                   data-testid={`ws-down-${f.id}`}
                   disabled={i === p.fields.length - 1}
                   onClick={() => p.onMove(f.id, 1)}
@@ -131,13 +136,14 @@ export function FieldList(p: FieldListProps) {
       {p.rejected.length > 0 && (
         <details className="border-t border-border" data-testid="ws-rejected">
           <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-small text-muted">
-            Gelöschte Felder ({p.rejected.length})
+            {tx.worksheet.deletedFields}
+            {p.rejected.length})
           </summary>
           <ul>
             {p.rejected.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 px-3 text-small">
                 <span className="truncate">
-                  {KIND_LABEL[f.kind]} · Seite {f.pageIndex + 1}
+                  {KIND_LABEL[f.kind]} {tx.worksheet.dotPage} {f.pageIndex + 1}
                 </span>
                 <Button
                   size="sm"
@@ -146,7 +152,7 @@ export function FieldList(p: FieldListProps) {
                   onClick={() => p.onRestore(f.id)}
                 >
                   <Undo2 aria-hidden="true" />
-                  Zurückholen
+                  {tx.worksheet.restore}
                 </Button>
               </li>
             ))}
@@ -156,8 +162,9 @@ export function FieldList(p: FieldListProps) {
       {p.overflowIds.size > 0 && (
         <p className="flex items-center gap-2 border-t border-border bg-danger/10 px-3 py-2 text-small">
           <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
-          Bei {p.overflowIds.size} {p.overflowIds.size === 1 ? "Feld" : "Feldern"} ist der Text zu
-          lang. Das siehst du im Modus „Ausfüllen“.
+          {tx.worksheet.tooLongA} {p.overflowIds.size}{" "}
+          {p.overflowIds.size === 1 ? tx.worksheet.fieldDative : tx.worksheet.fieldsDative}{" "}
+          {tx.worksheet.tooLongB}
         </p>
       )}
     </aside>
@@ -177,10 +184,10 @@ export function SelectionBar(p: {
       data-testid="ws-selection-bar"
       className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-2"
     >
-      <span className="text-small font-medium">Feld {p.number} ausgewählt</span>
-      <span className="text-small text-muted">
-        Zum Verschieben ziehen, an den Ecken die Größe ändern.
+      <span className="text-small font-medium">
+        {tx.common.field} {p.number} {tx.worksheet.selected}
       </span>
+      <span className="text-small text-muted">{tx.worksheet.dragHint}</span>
       <Button
         size="sm"
         variant="outline"
@@ -189,7 +196,7 @@ export function SelectionBar(p: {
         onClick={p.onDelete}
       >
         <Trash2 className="text-danger" aria-hidden="true" />
-        Löschen
+        {tx.common.delete}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -197,14 +204,14 @@ export function SelectionBar(p: {
             size="icon"
             variant="outline"
             data-testid="ws-kind-menu"
-            aria-label={`Mehr zu Feld ${p.number}: Feldart ändern (jetzt: ${KIND_LABEL[f.kind]})`}
+            aria-label={tx.worksheet.moreFor(p.number, KIND_LABEL[f.kind])}
           >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuLabel className="px-3 py-1 text-small text-muted">
-            Wie soll hier geschrieben werden?
+            {tx.worksheet.howToWrite}
           </DropdownMenuLabel>
           {KIND_ORDER.map((k) => (
             <DropdownMenuItem

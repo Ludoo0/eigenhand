@@ -3,6 +3,7 @@ import type { Lineatur, PaperSpec } from "@gng/ink-core";
 import { Dices, Download, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   buildPageFormat,
@@ -62,10 +63,14 @@ export function Toolbar({
 }: Props) {
   const isPreset = PEN_PRESETS.some((p) => p.color.toLowerCase() === pen.color.toLowerCase());
   return (
-    <div role="toolbar" aria-label="Werkzeuge" className="flex flex-wrap items-end gap-x-3 gap-y-2">
+    <div
+      role="toolbar"
+      aria-label={tx.editor.tools}
+      className="flex flex-wrap items-end gap-x-3 gap-y-2"
+    >
       {profileName && (
         <div className="flex flex-col gap-0.5 text-small text-muted">
-          Handschrift
+          {tx.common.handwriting}
           <span
             data-testid="toolbar-profile"
             className="flex h-11 items-center text-body text-text"
@@ -75,7 +80,7 @@ export function Toolbar({
         </div>
       )}
 
-      <Field label="Papier">
+      <Field label={tx.editor.paper}>
         <select
           data-testid="toolbar-paper"
           className={selectClass}
@@ -91,7 +96,7 @@ export function Toolbar({
       </Field>
 
       {paper.kind === "ruled" && (
-        <Field label="Lineatur">
+        <Field label={tx.editor.ruling}>
           <select
             data-testid="toolbar-lineatur"
             className={selectClass}
@@ -101,14 +106,14 @@ export function Toolbar({
             {LINEATUREN.map((l) => (
               <option key={l.id} value={l.id} disabled={!l.supported}>
                 {l.label}
-                {l.supported ? "" : " (bald)"}
+                {l.supported ? "" : ` (${tx.editor.soon})`}
               </option>
             ))}
           </select>
         </Field>
       )}
 
-      <Field label="Format">
+      <Field label={tx.editor.format}>
         <select
           data-testid="toolbar-format"
           className={selectClass}
@@ -121,21 +126,21 @@ export function Toolbar({
           <option value="A5">A5</option>
         </select>
       </Field>
-      <Field label="Ausrichtung">
+      <Field label={tx.editor.orientation}>
         <select
           data-testid="toolbar-orientation"
           className={selectClass}
           value={format.orientation}
           onChange={(e) => onFormat(buildPageFormat(format.size, e.target.value as Orientation))}
         >
-          <option value="portrait">Hochformat</option>
-          <option value="landscape">Querformat</option>
+          <option value="portrait">{tx.editor.portrait}</option>
+          <option value="landscape">{tx.editor.landscape}</option>
         </select>
       </Field>
 
       <fieldset className="flex flex-col gap-0.5 text-small text-muted">
-        <legend className="sr-only">Stiftfarbe</legend>
-        <span aria-hidden="true">Farbe</span>
+        <legend className="sr-only">{tx.editor.penColor}</legend>
+        <span aria-hidden="true">{tx.editor.color}</span>
         <div data-testid="toolbar-pen-color" className="flex items-center">
           {PEN_PRESETS.map((p) => {
             const active = p.color.toLowerCase() === pen.color.toLowerCase();
@@ -160,10 +165,10 @@ export function Toolbar({
             );
           })}
           <label
-            title="Eigene Farbe"
+            title={tx.editor.customColor}
             className="relative flex size-11 cursor-pointer items-center justify-center rounded-md focus-within:ring-2 focus-within:ring-ring"
           >
-            <span className="sr-only">Eigene Farbe</span>
+            <span className="sr-only">{tx.editor.customColor}</span>
             <span
               className={cn(
                 "size-6 rounded-full border border-dashed border-muted",
@@ -182,8 +187,8 @@ export function Toolbar({
       </fieldset>
 
       <fieldset className="flex flex-col gap-0.5 text-small text-muted">
-        <legend className="sr-only">Stiftbreite</legend>
-        <span aria-hidden="true">Breite</span>
+        <legend className="sr-only">{tx.editor.penWidth}</legend>
+        <span aria-hidden="true">{tx.editor.width}</span>
         <div data-testid="toolbar-pen-width" className="flex items-center gap-1">
           {(["fine", "medium", "bold"] as PenWidth[]).map((w) => (
             <Button
@@ -192,7 +197,7 @@ export function Toolbar({
               size="icon"
               variant={pen.width === w ? "default" : "outline"}
               aria-pressed={pen.width === w}
-              aria-label={`${PEN_WIDTH_NAME[w]} schreiben`}
+              aria-label={tx.editor.widthLabel(PEN_WIDTH_NAME[w])}
               onClick={() => onPen({ ...pen, width: w })}
             >
               {PEN_WIDTH_LABEL[w]}
@@ -201,7 +206,7 @@ export function Toolbar({
         </div>
       </fieldset>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant={layoutOpen ? "default" : "outline"}
@@ -210,23 +215,23 @@ export function Toolbar({
           onClick={onToggleLayout}
         >
           <SlidersHorizontal aria-hidden="true" />
-          Schrift &amp; Layout
+          {tx.common.fontAndLayout}
           {layoutCustomized && (
             <span
               data-testid="layout-customized"
               className="size-2 rounded-full bg-accent"
-              title="Angepasst"
+              title={tx.editor.customized}
             />
           )}
         </Button>
         <Button type="button" variant="outline" data-testid="toolbar-reroll" onClick={onReroll}>
           <Dices aria-hidden="true" />
-          Neu würfeln
+          {tx.editor.reroll}
         </Button>
         <span data-testid="export-open" className="inline-flex">
           <Button type="button" data-testid="toolbar-export" onClick={onExport}>
             <Download aria-hidden="true" />
-            Export
+            {tx.editor.export}
           </Button>
         </span>
       </div>

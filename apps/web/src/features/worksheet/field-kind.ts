@@ -1,4 +1,5 @@
 import type { FieldKind, RectMm } from "@gng/api-contract";
+import { tx } from "@/i18n";
 
 /** Art für ein neu aufgezogenes Rechteck: flach und breit = Linie, klein = Kasten, sonst Freifläche. */
 export function guessKind(r: Pick<RectMm, "w" | "h">): FieldKind {
@@ -12,20 +13,20 @@ export function guessKind(r: Pick<RectMm, "w" | "h">): FieldKind {
  * steht sie mittig (Kästchen); `grid_area` = Zeilen auf dem erkannten Raster des Blatts.
  */
 export const KIND_LABEL: Record<FieldKind, string> = {
-  line: "Eine Zeile",
-  gap: "Lücke im Text",
-  box: "Kasten (mehrzeilig)",
-  free: "Freie Fläche",
-  grid_area: "Kästchenraster",
+  line: tx.worksheet.kindLine,
+  gap: tx.worksheet.kindGap,
+  box: tx.worksheet.kindBox,
+  free: tx.worksheet.kindFree,
+  grid_area: tx.worksheet.kindGrid,
 };
 
 /** Kurzerklärung je Art (Menü der Auswahl). */
 export const KIND_HINT: Record<FieldKind, string> = {
-  line: "Der Text steht in einer Zeile.",
-  gap: "Kurze Lücke mitten in einem Satz, eine Zeile.",
-  box: "Der Text darf über mehrere Zeilen laufen.",
-  free: "Wie ein Kasten, für größere freie Flächen.",
-  grid_area: "Der Text folgt den Karo- oder Linienmustern des Blatts.",
+  line: tx.worksheet.kindLineHint,
+  gap: tx.worksheet.kindGapHint,
+  box: tx.worksheet.kindBoxHint,
+  free: tx.worksheet.kindFreeHint,
+  grid_area: tx.worksheet.kindGridHint,
 };
 
 export const KIND_ORDER: readonly FieldKind[] = ["line", "gap", "box", "free", "grid_area"];

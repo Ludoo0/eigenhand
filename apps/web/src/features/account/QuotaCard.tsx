@@ -2,14 +2,15 @@ import { CardSkeletons, ErrorState } from "@/components/states";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAccount } from "@/features/account/hooks";
 import { quotaRows } from "@/features/account/quota";
+import { tx } from "@/i18n";
 
 export function QuotaCard() {
   const account = useAccount();
   return (
     <Card data-testid="quota-card">
       <CardHeader>
-        <CardTitle className="text-h2">Kontingente</CardTitle>
-        <CardDescription>So viel von deinem Konto ist belegt.</CardDescription>
+        <CardTitle className="text-h2">{tx.account.quotas}</CardTitle>
+        <CardDescription>{tx.account.quotasHint}</CardDescription>
       </CardHeader>
       <CardContent>
         {account.isPending ? (

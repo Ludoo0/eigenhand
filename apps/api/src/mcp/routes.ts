@@ -2,7 +2,7 @@
  * MCP-Endpunkt `/mcp` (Streamable HTTP, zustandslos, ADR-0026). Anmeldung nur mit OAuth-Token, nie mit dem
  * Session-Cookie; CSRF spielt deshalb keine Rolle.
  */
-import { RATE_LIMITS } from "@gng/api-contract";
+import { RATE_LIMITS, serverTextEn } from "@gng/api-contract";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -32,24 +32,24 @@ mcpRoutes.onError((err, c) => {
     return rpcError(
       c,
       err.status as 403,
-      err.title,
+      serverTextEn(err.title),
       retry ? { "Retry-After": String(retry) } : undefined,
     );
   }
   console.error(c.get("requestId"), err);
-  return rpcError(c, 500, "Interner Fehler.");
+  return rpcError(c, 500, "Internal error.");
 });
 
 mcpRoutes.use("/mcp", sendChunked);
 mcpRoutes.use(
   "/mcp",
-  bodyLimit({ maxSize: MAX_BODY, onError: (c) => rpcError(c, 413, "Anfrage zu groß.") }),
+  bodyLimit({ maxSize: MAX_BODY, onError: (c) => rpcError(c, 413, "The request is too large.") }),
 );
 
 mcpRoutes.post("/mcp", async (c) => {
   const deps = c.get("deps");
   const cfg = deps?.mcp;
-  if (!cfg) return rpcError(c, 404, "Nicht gefunden.");
+  if (!cfg) return rpcError(c, 404, "Not found.");
   // Schutz vor DNS-Rebinding: Browser senden immer `Origin`, Assistenten auf Servern oder im Terminal nicht.
   const origin = c.req.header("origin");
   if (origin && origin !== cfg.appUrl.origin) return rpcError(c, 403, "Origin not allowed");

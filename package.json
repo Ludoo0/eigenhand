@@ -44,6 +44,7 @@
     "e2e:worksheet": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts worksheet-flow",
     "e2e:invitation": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts invitation-flow",
     "e2e:mcp": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts mcp-flow",
+    "e2e:english": "E2E_FLOW=1 playwright test -c tests/e2e/playwright.config.ts english.spec",
     "e2e:ratelimit": "E2E_FLOW=1 E2E_RATE_LIMIT=1 playwright test -c tests/e2e/playwright.config.ts phase4-flow -g Rate-Limit"
   },
   "devDependencies": {

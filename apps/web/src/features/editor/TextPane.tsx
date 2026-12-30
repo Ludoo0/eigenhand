@@ -2,6 +2,7 @@ import { CircleHelp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { tx } from "@/i18n";
 import { MathHelp } from "./MathHelp.tsx";
 import { MathSnippets } from "./MathSnippets.tsx";
 import { conversionSummary, type MarkdownConversion } from "./markdown-hint.ts";
@@ -14,13 +15,13 @@ import {
 } from "./math-regions.ts";
 
 const HELP: { syntax: string; text: string }[] = [
-  { syntax: "# Überschrift", text: "Große Überschrift" },
-  { syntax: "## Überschrift", text: "Kleinere Überschrift, unterstrichen" },
-  { syntax: "- Punkt", text: "Aufzählung (auch 1. Punkt für Nummern)" },
-  { syntax: "a) Text", text: "Aufgabe mit Buchstaben" },
-  { syntax: "---", text: "Strich über die ganze Breite" },
-  { syntax: ">>", text: "Neue Seite (allein in einer Zeile)" },
-  { syntax: "__unterstrichen__  ~~durchgestrichen~~", text: "Hervorheben" },
+  { syntax: tx.editor.exampleHeading, text: tx.editor.bigHeading },
+  { syntax: tx.editor.exampleHeading2, text: tx.editor.smallHeading },
+  { syntax: tx.editor.exampleList, text: tx.editor.list },
+  { syntax: tx.editor.exampleSubtask, text: tx.editor.subtask },
+  { syntax: "---", text: tx.editor.rule },
+  { syntax: ">>", text: tx.editor.pageBreak },
+  { syntax: tx.editor.exampleEmphasis, text: tx.editor.emphasize },
 ];
 
 const MARK_CLASS: Record<MathRegionKind | "markdown" | "overflow" | "colon", string> = {
@@ -76,17 +77,17 @@ export function TextPane({ value, onChange, footer, markdown = [], overflow }: P
   };
 
   return (
-    <section aria-label="Text" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
+    <section aria-label={tx.editor.text} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
       <div className="relative flex items-center justify-between">
         <label htmlFor="editor-source" className="text-small font-medium">
-          Dein Text
+          {tx.editor.yourText}
         </label>
         <Button
           type="button"
           variant="ghost"
           size="icon"
           data-testid="editor-help"
-          aria-label="Hilfe zur Schreibweise"
+          aria-label={tx.editor.notationHelp}
           aria-expanded={help}
           aria-controls="editor-help-popover"
           onClick={() => setHelp((h) => !h)}
@@ -97,11 +98,11 @@ export function TextPane({ value, onChange, footer, markdown = [], overflow }: P
           <div
             id="editor-help-popover"
             role="dialog"
-            aria-label="Hilfe zur Schreibweise"
+            aria-label={tx.editor.notationHelp}
             className="absolute top-full right-0 z-20 mt-1 max-h-96 w-full max-w-md overflow-auto rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-md"
             onKeyDown={(e) => e.key === "Escape" && setHelp(false)}
           >
-            <p className="mb-2 text-small text-muted">So schreibst du Text:</p>
+            <p className="mb-2 text-small text-muted">{tx.editor.textIntro}</p>
             <dl className="flex flex-col gap-3">
               {HELP.map((h) => (
                 <div key={h.syntax}>
@@ -155,27 +156,29 @@ export function TextPane({ value, onChange, footer, markdown = [], overflow }: P
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          placeholder="Tippe oder füge hier deinen Text ein …"
+          placeholder={tx.editor.placeholder}
           className="relative size-full resize-none bg-transparent p-3 font-mono text-mono outline-none [scrollbar-gutter:stable]"
         />
       </div>
       <p data-testid="math-regions" aria-live="polite" className="text-small text-muted">
         {regions.length === 0
-          ? "Keine Mathe-Stellen erkannt."
-          : `${regions.length} Mathe-${regions.length === 1 ? "Stelle" : "Stellen"} erkannt (blau markiert).`}
+          ? tx.editor.noMath
+          : tx.editor.mathFound(
+              regions.length,
+              regions.length === 1 ? tx.editor.mathSpot : tx.editor.mathSpots,
+            )}
         {colonCount > 0 && (
           <span data-testid="math-colon-hint">
             {" "}
-            Ein <mark className={`rounded-sm px-0.5 ${MARK_CLASS.colon}`}>:</mark> zwischen Ziffern
-            mit Leerzeichen zwischen Ziffern gilt als „geteilt“. Ohne Leerzeichen („12:30“) bleibt
-            es ein Doppelpunkt im Text.
+            {tx.editor.colonA} <mark className={`rounded-sm px-0.5 ${MARK_CLASS.colon}`}>:</mark>{" "}
+            {tx.editor.colonB}
           </span>
         )}
       </p>
       {mdSummary && (
         <p data-testid="markdown-hint" role="status" className="text-small text-muted">
-          <mark className={`rounded-sm px-0.5 ${MARK_CLASS.markdown}`}>Hinweis</mark> {mdSummary}{" "}
-          (gelb markiert). Die Handschrift setzt nur einfachen Text.
+          <mark className={`rounded-sm px-0.5 ${MARK_CLASS.markdown}`}>{tx.editor.note}</mark>{" "}
+          {mdSummary} {tx.editor.mdHint}
         </p>
       )}
       {footer}

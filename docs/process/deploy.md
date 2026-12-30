@@ -1,220 +1,171 @@
-# Deployment (Produktion)
+# Deployment (production)
 
-> **Stand:** 2026-11-29 · Gilt für `docker-compose.prod.yml`. Lokale Entwicklung und der lokale Docker-Stack bleiben wie in [infra/README.md](../../infra/README.md). Erprobt: Stack ohne Domain (HTTP und HTTPS auf localhost), Backup, Restore, Remote-Upload. **Ungetestet:** Let's Encrypt (ACME) und Dokploy selbst, siehe Abschnitt „Teststand“.
+> **As of:** 2026-12-30 · Applies to `docker-compose.prod.yml`. For local development and the local Docker stack see [infra/README.md](../../infra/README.md) (German). Tried out: the stack without a domain (HTTP and HTTPS on localhost), backup, restore, remote upload. See “What has been tested” for what has not.
 
-## Überblick
-Ein Stack, zwei Wege. Alle Dienste laufen unter dem Compose-Projekt `eigenhand`, **ohne Host-Ports** (außer dem Gateway im Standalone-Betrieb):
+## Overview
+One stack, two ways to run it. All services belong to the compose project `eigenhand` and have **no host ports** (except the gateway in standalone mode):
 
-| Dienst | Aufgabe |
+| Service | Purpose |
 |---|---|
-| `postgres`, `s3` (+ `s3-init`) | Datenbank und S3-Speicher (RustFS, ADR-0023; optional, externer S3 möglich). `s3-init` legt den Bucket über die S3-API an |
-| `migrate` | Einmal-Job: Datenbankmigrationen (Image von `api`) |
-| `api`, `worker` | HTTP-API, Hintergrundjobs |
-| `worksheet-worker` | Sandbox für fremde Arbeitsblätter (Netz `sandbox`, `internal: true`, kein Internet, ADR-0018) |
-| `web` | Frontend (nginx) |
-| `gateway` | Caddy: einziger Einstiegspunkt, Security-Header, `/metrics` und `/readyz` nach außen 404 |
-| `backup` | Tägliches verschlüsseltes Backup, optional Upload zu S3 |
+| `postgres`, `s3` (+ `s3-init`) | database and S3 storage (RustFS, ADR-0023; optional, external S3 is possible). `s3-init` creates the bucket through the S3 API |
+| `migrate` | one-off job: database migrations (uses the `api` image) |
+| `api`, `worker` | HTTP API, background jobs |
+| `worksheet-worker` | sandbox for uploaded worksheets (network `sandbox`, `internal: true`, no internet, ADR-0018) |
+| `web` | frontend (nginx) |
+| `gateway` | Caddy: the only entry point, security headers, `/metrics` and `/readyz` answer 404 from outside |
+| `backup` | daily encrypted backup, optional upload to S3 |
 
-Kein Mailpit: Anmeldung läuft über Mail, dafür ist ein **externer SMTP-Server** Pflicht (`SMTP_HOST`).
+There is no built-in mail server. Signing in works by email, so an **external SMTP server** is required (`SMTP_HOST`).
 
-## Voraussetzungen
-- Server mit Docker Engine ≥ 25 und Docker Compose v2 (≥ 2.24 wegen `required: false` bei `depends_on`), **RAM ≥ 4 GB** (Bauen der Images mit opencv/sharp; zur Laufzeit belegt der Sandbox-Worker bis 2 GB) und ca. 10 GB Platz für Images und Daten. Wer nur GHCR-Images zieht, braucht zum Bauen nichts, aber weiterhin ≥ 2 GB.
-- DNS: A/AAAA-Eintrag der Domain (z. B. `eigenhand.example.org`) zeigt auf den Server.
-- Externer SMTP-Zugang (Host, Port, Login) mit passendem Absender (SPF/DKIM).
-- Nur Weg A: Firewall erlaubt eingehend TCP 80 und 443 sowie UDP 443 (HTTP/3). Alles andere bleibt zu (Postgres, S3 und API sind nie veröffentlicht).
+## Requirements
+- A server with Docker Engine ≥ 25 and Docker Compose v2 (≥ 2.24, because of `required: false` in `depends_on`), **at least 4 GB of RAM** (building the images with opencv/sharp; at runtime the sandbox worker uses up to 2 GB) and about 10 GB of disk space for images and data. If you only pull images from GHCR you do not need the memory for building, but still at least 2 GB.
+- DNS: an A/AAAA record of the domain (e.g. `eigenhand.example.org`) that points to the server.
+- Access to an external SMTP server (host, port, login) with a matching sender (SPF/DKIM).
+- Option A only: the firewall allows incoming TCP 80 and 443 and UDP 443 (HTTP/3). Keep everything else closed (Postgres, S3 and the API are never published).
 
-## Konfiguration (beide Wege)
-1. `.env.production.example` kopieren (Weg A nach `.env`, Weg B: Werte in die Dokploy-Umgebung eintragen).
-2. Secrets erzeugen, Befehle stehen in der Vorlage: `POSTGRES_PASSWORD`, `S3_SECRET_KEY`, `BETTER_AUTH_SECRET`, `DATA_MASTER_KEY` (`openssl rand -base64 32`), `BACKUP_PASSPHRASE`.
-3. **`DATA_MASTER_KEY` und `BACKUP_PASSPHRASE` getrennt aufbewahren** (zwei Einträge im Passwortmanager plus Offline-Kopie, nie zusammen mit Backups). Ohne `DATA_MASTER_KEY` ist die gesamte Handschrift unlesbar, ohne `BACKUP_PASSPHRASE` jedes Backup.
-4. Pflichtwerte fehlen? `docker compose` bricht mit einer klaren Meldung ab (z. B. „DATA_MASTER_KEY fehlt“). Zusätzlich prüfen API und Worker beim Start ihre Konfiguration (`NODE_ENV=production`) und beenden sich bei Dev-Werten, fehlendem https usw.
-5. Aus `EIGENHAND_DOMAIN` werden abgeleitet: `APP_ORIGIN` und `API_ORIGIN` (`https://<domain>`), `PASSKEY_RP_ID` (die Domain), Cookies `Secure`, HSTS ein Jahr. Die Domain später zu ändern macht Passkeys unbrauchbar.
+## Configuration (both options)
+1. Copy `.env.production.example` (option A: to `.env`; option B: paste the values into the Dokploy environment).
+2. Generate the secrets, the commands are in the template: `POSTGRES_PASSWORD`, `S3_SECRET_KEY`, `BETTER_AUTH_SECRET`, `DATA_MASTER_KEY` (`openssl rand -base64 32`), `BACKUP_PASSPHRASE`.
+3. Set `EIGENHAND_DOMAIN`, the `SMTP_*` values and `ADMIN_EMAILS` (your own address, otherwise nobody can sign in).
+4. **Keep `DATA_MASTER_KEY` and `BACKUP_PASSPHRASE` in separate places** (two entries in your password manager plus an offline copy, never together with the backups). Without `DATA_MASTER_KEY` all handwriting is unreadable, without `BACKUP_PASSPHRASE` every backup is.
+5. Is a required value missing? `docker compose` stops with a clear message (e.g. “DATA_MASTER_KEY is missing”). In addition, the API and the worker check their configuration on startup (`NODE_ENV=production`) and exit if they find development values, missing https and so on.
+6. These values are derived from `EIGENHAND_DOMAIN`: `APP_ORIGIN` and `API_ORIGIN` (`https://<domain>`), `PASSKEY_RP_ID` (the domain), `Secure` cookies, HSTS for one year. Changing the domain later makes existing passkeys unusable.
 
-## Weg A: docker compose auf dem eigenen Server (Let's Encrypt durch Caddy)
+## Option A: docker compose on your own server (Let's Encrypt through Caddy)
 ```
-git clone <repo> eigenhand && cd eigenhand
-cp .env.production.example .env        # ausfüllen
+git clone https://github.com/Ludoo0/eigenhand.git eigenhand && cd eigenhand
+cp .env.production.example .env        # fill in
 docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env up -d --build
 ```
-Ab jetzt geben wir die Dateien als Kurzform an: `dc` = `docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env`.
-- Caddy holt beim ersten Aufruf das Zertifikat (braucht erreichbare Ports 80/443 und korrektes DNS). Zertifikate liegen im Volume `caddy_data`.
-- `docker-compose.standalone.yml` setzt außerdem `TRUST_PROXY_HOPS=1` (nur Caddy vor der API) und lässt Caddy keinen `X-Forwarded-*`-Headern von Clients trauen.
-- **Erster Login:** In `ADMIN_EMAILS` eingetragene Adressen dürfen sich immer anmelden. Auf `https://<domain>/login` die Admin-Adresse eingeben, den Code bzw. Link aus der Mail nutzen. Danach unter `/admin` Einladungen für Familie und Freunde erzeugen (Registrierung ist geschlossen, `OPEN_SIGNUP` ist in Produktion verboten).
-- **Status/Logs:** `dc ps`, `dc logs -f api worker`, `curl -s https://<domain>/healthz`. Ein Dienst im Status `unhealthy` zeigt `dc logs <dienst>`.
-- **Update:** `git pull && dc up -d --build` (Migrationen laufen im Dienst `migrate` automatisch vor der API). Alte Images aufräumen: `docker image prune`.
-- **Stoppen:** `dc down` (Daten bleiben in den Volumes). Nie `down -v`, das löscht Datenbank, Speicher und Backups.
-- **Externer S3 statt RustFS:** `COMPOSE_PROFILES=` leer lassen, `S3_*` setzen und `docker-compose.external-s3.yml` als dritte Datei anhängen. Achtung: Der Sandbox-Worker verliert dort seine Netz-Isolation (Datei erklärt warum). Entscheidung bewusst treffen.
+From here on, `dc` is short for `docker compose -f docker-compose.prod.yml -f docker-compose.standalone.yml --env-file .env`.
+- Caddy gets the certificate on the first request (ports 80/443 must be reachable and DNS must be correct). Certificates are stored in the volume `caddy_data`.
+- `docker-compose.standalone.yml` also sets `TRUST_PROXY_HOPS=1` (only Caddy in front of the API) and makes Caddy ignore `X-Forwarded-*` headers sent by clients.
+- **First sign-in:** addresses in `ADMIN_EMAILS` may always sign in. Open `https://<domain>/login`, enter the admin address and open the link from the email. Then create invitations for family and friends under `/admin` (registration is closed, `OPEN_SIGNUP` is not allowed in production).
+- **Language:** the interface follows the browser until you sign in, and can be switched on the sign-in page and in the settings. For an invitation you choose the language of the email.
+- **Status and logs:** `dc ps`, `dc logs -f api worker`, `curl -s https://<domain>/healthz`. If a service is `unhealthy`, look at `dc logs <service>`.
+- **Update:** `git pull && dc up -d --build` (the `migrate` service applies migrations before the API starts). Clean up old images: `docker image prune`.
+- **Stop:** `dc down` (the data stays in the volumes). Never use `down -v`, it deletes the database, the storage and the backups.
+- **External S3 instead of RustFS:** leave `COMPOSE_PROFILES=` empty, set `S3_*` and add `docker-compose.external-s3.yml` as the third file. Note: the sandbox worker loses its network isolation there (the file explains why). Make that decision deliberately.
 
-## Objektspeicher (RustFS)
-Der mitgelieferte S3-Speicher ist RustFS (Image per Digest festgenagelt, aktuell 1.0.7; ADR-0023). Profil `s3` (Standard in `.env.production.example`); der alte Name `minio` gilt als Alias, bestehende Dokploy-Umgebungen mit `COMPOSE_PROFILES=minio` starten also unverändert. `S3_ENDPOINT` ist standardmäßig `http://s3:9000`; das Netzwerk-Alias `minio` am Dienst `s3` hält auch ein ausdrücklich gesetztes `S3_ENDPOINT=http://minio:9000` am Laufen.
-- Daten: Volume `s3data` (`/data`, Nutzer 10001). Zugang: `S3_ACCESS_KEY` (Standard `eigenhand`) und `S3_SECRET_KEY`. Healthcheck: `GET /health/ready` auf Port 9000.
-- **Keine Host-Ports.** Die Web-Konsole (Port 9001, Login mit `S3_ACCESS_KEY`/`S3_SECRET_KEY`) ist nur im Compose-Netz erreichbar. Zum Ansehen: Container-IP auf dem Server ermitteln (`docker inspect -f "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}" <projekt>-s3-1`), dann vom eigenen Rechner `ssh -L 9001:<container-ip>:9001 <server>` und `http://127.0.0.1:9001/rustfs/console/` öffnen (ungetestet). Die Inhalte sind verschlüsselt (ADR-0017) und dort nicht lesbar.
-- Die Sandbox (`worksheet-worker`) erreicht `s3` wie bisher `minio` über das interne Netz `sandbox`.
+## Object storage (RustFS)
+The bundled S3 storage is RustFS (image pinned by digest, currently 1.0.7; ADR-0023). Profile `s3` (default in `.env.production.example`); the old name `minio` still works as an alias. `S3_ENDPOINT` defaults to `http://s3:9000`; `http://minio:9000` keeps working through a network alias.
+- Data: volume `s3data` (`/data`, user 10001). Access: `S3_ACCESS_KEY` (default `eigenhand`) and `S3_SECRET_KEY`. Health check: `GET /health/ready` on port 9000.
+- **No host ports.** The web console (port 9001, sign in with `S3_ACCESS_KEY`/`S3_SECRET_KEY`) is only reachable inside the compose network. To open it, find the container IP on the server (`docker inspect -f "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}" <project>-s3-1`), then run `ssh -L 9001:<container-ip>:9001 <server>` on your computer and open `http://127.0.0.1:9001/rustfs/console/` (untested). The contents are encrypted (ADR-0017) and cannot be read there.
+- The sandbox (`worksheet-worker`) reaches `s3` through the internal network `sandbox`.
+- Instances that ran with MinIO before version 0.2.0 need a one-time migration: [umstieg-minio-rustfs.md](umstieg-minio-rustfs.md) (German).
 
-## Weg B: Dokploy
-Dokploy übernimmt TLS und Routing (Traefik). Das Gateway spricht nur HTTP auf Port 80.
-1. **Neuer Dienst → Compose.** Quelle: Git (Repo-URL, Branch `main`; bei privatem Repo Deploy-Key/Token), Compose-Typ **Docker Compose**, **Compose Path:** `docker-compose.prod.yml`.
-2. **Environment:** Inhalt der ausgefüllten `.env.production.example` einfügen. Dokploy legt sie als `.env` neben die Compose-Datei, die Compose-Datei liest sie per Variablen-Ersetzung (`${VAR}`), daher kein `env_file` nötig. `TRUST_PROXY_HOPS` bleibt unbelegt (Standard 2: Traefik → Caddy → API).
-3. **Advanced → Isolated Deployments: AUS lassen.** Dokploy hängt damit ein eigenes, nicht-internes Netz an *jeden* Dienst. Der `worksheet-worker` käme ins Internet und an api/web, das bricht die Sandbox (REQ-NFR-022, ADR-0018). Ohne Isolated Deployments hängt Dokploy `dokploy-network` nur an den Dienst mit Domain, also `gateway`.
-4. **Domains:** Domain nur für **Service `gateway`**, **Port 80**, HTTPS an, Zertifikat **Let's Encrypt**. Host = `EIGENHAND_DOMAIN`. Nie eine Domain an einen anderen Dienst, vor allem nicht an `worksheet-worker`. Das Gateway hat in der Compose-Datei explizit `networks: [default]`, damit es nach dem Zusatz von `dokploy-network` weiter `api` und `web` erreicht (ungetestet in Dokploy).
-5. **Deploy.** Der erste Deploy baut alle Images auf dem Server (RAM ≥ 4 GB, ca. 5 bis 10 Minuten). Danach wie Weg A: Admin-Login, Einladungen.
-- **Update:** Auto-Deploy per Webhook oder „Deploy“ im UI. Mit `pull_policy: build` wird jedes Mal gebaut (Layer-Cache), mit GHCR-Images nur gezogen.
-- Die Compose-Datei hat keine `ports:` (Traefik braucht 80/443 selbst) und keine Bind-Mounts auf Repo-Dateien (die Gateway-Konfiguration steckt im Image). Daten liegen in benannten Volumes.
-- **Nach dem ersten Deploy** immer „Sandbox prüfen“ ausführen (Dokploy-Terminal oder Server-Shell).
-- Zusätzlich prüft der `worksheet-worker` beim Start selbst (`SANDBOX_REQUIRE_ISOLATION`, Standard true): Hat er eine Verbindung nach außen, startet er nicht. Nur `docker-compose.external-s3.yml` setzt es bewusst auf `false`.
+## Option B: Dokploy
+Dokploy takes care of TLS and routing (Traefik). The gateway only speaks HTTP on port 80.
+1. **New service → Compose.** Source: Git (repository URL, branch `main`), compose type **Docker Compose**, **Compose Path:** `docker-compose.prod.yml`.
+2. **Environment:** paste the completed `.env.production.example`. Dokploy stores it as `.env` next to the compose file, which reads it through variable substitution (`${VAR}`), so no `env_file` is needed. Leave `TRUST_PROXY_HOPS` unset (default 2: Traefik → Caddy → API).
+3. **Advanced → Isolated Deployments: leave it OFF.** With this option Dokploy attaches its own non-internal network to *every* service. The `worksheet-worker` would then reach the internet and api/web, which breaks the sandbox (REQ-NFR-022, ADR-0018). Without it Dokploy attaches `dokploy-network` only to the service with a domain, which is `gateway`.
+4. **Domains:** add the domain only for **service `gateway`**, **port 80**, HTTPS on, certificate **Let's Encrypt**. Host = `EIGENHAND_DOMAIN`. Never add a domain to another service, least of all `worksheet-worker`. The gateway explicitly has `networks: [default]` in the compose file so that it still reaches `api` and `web` after `dokploy-network` is added.
+5. **Deploy.** The first deployment builds all images on the server (at least 4 GB of RAM, about 5 to 10 minutes). Then continue as in option A: admin sign-in, invitations.
+- **Update:** auto-deploy by webhook or “Deploy” in the UI. With `pull_policy: build` it builds every time (with layer cache), with GHCR images it only pulls.
+- The compose file has no `ports:` (Traefik needs 80/443 itself) and no bind mounts to files of the repository (the gateway configuration is part of the image). Data lives in named volumes.
+- **After the first deployment** always run “Check the sandbox” (Dokploy terminal or server shell).
+- The `worksheet-worker` also checks itself on startup (`SANDBOX_REQUIRE_ISOLATION`, default true): if it can connect to the outside, it does not start. Only `docker-compose.external-s3.yml` deliberately sets this to `false`.
 
-## Images bauen oder aus GHCR ziehen
-Jeder App-Dienst hat `build:` **und** `image: ${EIGENHAND_IMAGE_REGISTRY}/<dienst>:${EIGENHAND_IMAGE_TAG}`, gesteuert über `EIGENHAND_PULL_POLICY`:
+## Build images or pull them from GHCR
+Every app service has `build:` **and** `image: ${EIGENHAND_IMAGE_REGISTRY}/<service>:${EIGENHAND_IMAGE_TAG}`, controlled by `EIGENHAND_PULL_POLICY`:
 
-| Wert | Verhalten |
+| Value | Behavior |
 |---|---|
-| `build` (Standard) | Beim `up` auf dem Server aus dem Repo bauen. |
-| `missing` / `always` | Fertiges Image von `EIGENHAND_IMAGE_REGISTRY` verwenden (`missing`: nur wenn lokal nicht vorhanden, `always`: bei jedem `up` prüfen). |
+| `build` (default) | build from the repository on the server on `up` |
+| `missing` / `always` | use the finished image from `EIGENHAND_IMAGE_REGISTRY` (`missing`: only if it is not there yet, `always`: check on every `up`) |
 
-GHCR (Images entstehen im Workflow `.github/workflows/images.yml` nach grüner CI auf `main` und bei Tags `v*`; Tags `latest`, `sha-<kurz>`, `x.y.z`, `x.y`, `x`):
+GHCR (the workflow `.github/workflows/images.yml` creates the images after a green CI on `main` and for tags `v*`; image tags `latest`, `sha-<short>`, `x.y.z`, `x.y`, `x`):
 ```
-# in der .env:
+# in .env:
 EIGENHAND_PULL_POLICY=always
-EIGENHAND_IMAGE_REGISTRY=ghcr.io/<owner-kleingeschrieben>/eigenhand
-EIGENHAND_IMAGE_TAG=latest         # für Rollback/Pinning: 1.2.3 oder sha-abc1234
-# privates Paket: einmal anmelden (PAT mit read:packages)
+EIGENHAND_IMAGE_REGISTRY=ghcr.io/<owner-in-lowercase>/eigenhand
+EIGENHAND_IMAGE_TAG=latest         # for rollback/pinning: 1.2.3 or sha-abc1234
+# private package: log in once (PAT with read:packages)
 echo "$PAT" | docker login ghcr.io -u <github-user> --password-stdin
 dc pull && dc up -d
 ```
-Dokploy: unter Settings → Registry GHCR als Registry anlegen (Benutzer + PAT `read:packages`), oder die Pakete in GitHub auf „public“ stellen.
-Hinweis: `migrate` nutzt das Image von `api`, `worksheet-worker` das von `worker`; sie haben kein eigenes `build`, damit gleichnamige Images nicht parallel gebaut werden.
+Dokploy: add GHCR under Settings → Registry (user + PAT with `read:packages`) if the packages are private.
+Note: `migrate` uses the image of `api`, `worksheet-worker` the one of `worker`. They have no `build` of their own, so that images with the same name are not built in parallel.
 
-## Update und Rollback
-- **Update:** Weg A siehe oben; Weg B Deploy im UI. Vorher ein Backup auslösen: `dc run --rm backup backup`.
-- **Rollback (GHCR):** `EIGENHAND_IMAGE_TAG` auf den vorherigen Tag (`sha-…` oder Version) setzen, `dc up -d`. Migrationen sind additiv; ein Rollback über eine Migration hinweg im Zweifel mit Backup-Restore (nächster Abschnitt) absichern.
-- **Rollback (Build):** `git checkout <alter-commit>` und `dc up -d --build`.
+## Update and rollback
+- **Update:** option A see above; option B “Deploy” in the UI. Create a backup first: `dc run --rm backup backup`.
+- **Rollback (GHCR):** set `EIGENHAND_IMAGE_TAG` to the previous tag (`sha-…` or a version), then `dc up -d`. Migrations are additive; if in doubt, back a rollback across a migration with a restore (next section).
+- **Rollback (build):** `git checkout <old-commit>` and `dc up -d --build`.
 
-## MCP-Server (ADR-0026)
-Läuft ohne eigene Einstellung unter `https://<domain>/mcp`. Beim ersten Update auf eine Version mit MCP-Server:
+## MCP server (ADR-0026)
+It runs at `https://<domain>/mcp` without any configuration. When you update to a version with the MCP server for the first time:
 
-1. **Alle Images aktualisieren, auch das Gateway.** Seine Konfiguration ist eingebacken und leitet `/mcp` und `/.well-known/oauth-*` an die API weiter. Migration `0010` ist additiv.
-2. **Personen informieren:** Die Datenschutzinfo hat Version 2, alle bestätigen sie beim nächsten Aufruf einmal neu.
-3. **Von außen prüfen:**
+1. **Update all images, including the gateway.** Its configuration is baked in and forwards `/mcp` and `/.well-known/oauth-*` to the API. Migration `0010` is additive.
+2. **Tell your users:** the privacy notice is now version 2, everybody confirms it once on their next visit.
+3. **Check from outside:**
    ```
-   curl -i -X POST https://<domain>/mcp                                  # 401 mit WWW-Authenticate: Bearer resource_metadata=…
+   curl -i -X POST https://<domain>/mcp                                  # 401 with WWW-Authenticate: Bearer resource_metadata=…
    curl https://<domain>/.well-known/oauth-authorization-server          # JSON, issuer = https://<domain>/
    ```
-   Kommt stattdessen HTML, ist das Gateway noch alt. Ein vorgeschalteter Reverse Proxy muss `/mcp` und `/.well-known/oauth-*` ebenfalls durchreichen.
-4. **Assistenten verbinden:** siehe [README](../../README.md#ki-assistenten-verbinden-mcp).
+   If you get HTML instead, the gateway is still the old one. A reverse proxy in front has to pass on `/mcp` and `/.well-known/oauth-*` as well.
+4. **Connect assistants:** see the [README](../../README.md#connect-an-ai-assistant-mcp).
 
-## Backup und Restore
-Der Dienst `backup` sichert täglich um `BACKUP_TIME` (Zeitzone `TZ`) und beim ersten Start sofort: `pg_dump` plus S3-Spiegel plus Schlüsselbund (ADR-0017), alles mit `BACKUP_PASSPHRASE` verschlüsselt, ins Volume `backups` (`/backups`, Aufbewahrung `BACKUP_RETENTION_DAYS`). Jeder Lauf entfernt die Schlüssel gelöschter Konten aus allen lokalen Backups (Crypto-Shredding).
-- **Remote-Kopie (optional):** `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` (+ `BACKUP_S3_REGION`, `BACKUP_S3_PREFIX`) setzen. Nach jedem Backup wird der Ordner hochgeladen (nur bereits verschlüsselt; ohne `BACKUP_PASSPHRASE` verweigert das Skript den Upload), alte Kopien nach Aufbewahrung gelöscht und **die Remote-`keys.json.enc` ebenfalls geshreddert** (herunterladen, filtern, neu hochladen). Schlägt der Upload fehl, gilt das Backup als fehlgeschlagen (Monitor-Alarm), die lokale Kopie bleibt. **Nicht erfasst:** Kopien, die du selbst von Hand wegkopierst.
-- **Sofort sichern:** `dc run --rm backup backup`
-- **Restore-Test (nichts wird verändert, Wegwerf-DB/-Bucket):** `dc run --rm backup restore:test latest`. Erwartet „RESTORE-TEST BESTANDEN“. Monatlich ausführen.
-- **Echte Wiederherstellung** (z. B. neuer Server): Stack mit denselben `.env`-Werten (insbesondere `DATA_MASTER_KEY`, `BACKUP_PASSPHRASE`) starten, Backup-Ordner ins Volume `backups` legen (Remote: Ordner aus dem S3-Ziel herunterladen). Dann in eine **neue** Datenbank und den Bucket zurückspielen: `dc run --rm backup restore latest --db eigenhand_restored --bucket eigenhand`. Danach `POSTGRES_DB=eigenhand_restored` setzen und `dc up -d`. Restore in die laufende Quell-DB ist gesperrt.
-- **Backups kopieren:** `docker run --rm -v eigenhand_backups:/b -v "$PWD":/out alpine tar -C /b -czf /out/backups.tgz .` (Volume-Name: `<projekt>_backups`).
-- **Monitoring:** `curl https://<domain>/healthz` (Liveness). Von außen sind `/readyz` und `/metrics` gesperrt. Gesamtprüfung (API, DB, S3, Fallback-Rate, Backup-Alter): `dc run --rm backup monitor` (nutzt `METRICS_TOKEN`; Exit 1 bei Alarm, per cron/Uptime-Monitor aufrufbar).
+## Backup and restore
+The `backup` service runs every day at `BACKUP_TIME` (time zone `TZ`) and once immediately on the first start: `pg_dump` plus a mirror of the S3 bucket plus the key ring (ADR-0017), all encrypted with `BACKUP_PASSPHRASE`, into the volume `backups` (`/backups`, kept for `BACKUP_RETENTION_DAYS`). Every run removes the keys of deleted accounts from all local backups (crypto-shredding).
+- **Remote copy (optional):** set `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` (+ `BACKUP_S3_REGION`, `BACKUP_S3_PREFIX`). After each backup the folder is uploaded (already encrypted; without `BACKUP_PASSPHRASE` the script refuses to upload), old copies are deleted after the retention period, and **the remote `keys.json.enc` files are shredded too** (download, filter, upload again). If the upload fails, the backup counts as failed (monitor alert) and the local copy stays. **Not covered:** copies you make by hand.
+- **Back up now:** `dc run --rm backup backup`
+- **Restore test (changes nothing, uses a throwaway database and bucket):** `dc run --rm backup restore:test latest`. It should end with “RESTORE TEST PASSED”. Run it once a month.
+- **Real restore** (e.g. on a new server): start the stack with the same `.env` values (especially `DATA_MASTER_KEY` and `BACKUP_PASSPHRASE`) and put the backup folder into the volume `backups` (remote: download the folder from the S3 target). Then restore into a **new** database and the bucket: `dc run --rm backup restore latest --db eigenhand_restored --bucket eigenhand`. After that set `POSTGRES_DB=eigenhand_restored` and run `dc up -d`. Restoring into the running source database is blocked.
+- **Copy the backups:** `docker run --rm -v eigenhand_backups:/b -v "$PWD":/out alpine tar -C /b -czf /out/backups.tgz .` (volume name: `<project>_backups`).
+- **Monitoring:** `curl https://<domain>/healthz` (liveness). `/readyz` and `/metrics` are blocked from outside. Full check (API, database, S3, fallback rate, age of the backup): `dc run --rm backup monitor` (uses `METRICS_TOKEN`; exits with 1 on a warning or alert, also when `METRICS_TOKEN` is not set, so you can call it from cron or an uptime monitor).
 
-## Umstieg MinIO → RustFS (ADR-0023)
-Einmalige Migration der Produktion (Dokploy, Projekt mit mitgeliefertem MinIO, Profil `minio`). Dauer: bei wenigen hundert Objekten etwa 15 Minuten, davon ca. 5 Minuten Wartung. **Nur ausführen, wenn gerade niemand die App braucht.** Das alte Volume wird nirgends gelöscht, der Rückweg bleibt bis zu deinem Schritt 9 offen.
+## Start page and demo (ADR-0025)
+Optional, and **the start page is only available in German so far**: `DEMO_MODE=showcase` shows visitors who are not signed in a public landing page with a live demo at `/` (runs in the browser, stores nothing). Signed-in users (session cookie present) still get the app. How it works: the web build creates `landing.html` and `privacy.html`; when the image is built, `infra/scripts/landing-template.ts` turns them into the Caddy templates `landing.tpl.html` and `privacy.tpl.html`, which the **gateway** fills at runtime (values are HTML-escaped). The same gateway chooses the route and serves `robots.txt` and `sitemap.xml`.
 
-Platzhalter: `<projekt>` = Compose-Projektname in Dokploy (`docker ps` zeigt Container als `<projekt>-api-1`), `dc` = `docker compose -p <projekt> -f <Pfad>/docker-compose.prod.yml --env-file <Pfad>/.env` (Dokploy-Terminal oder Server-Shell; Pfad meist `/etc/dokploy/compose/<projekt>/code`, `.env` liegt dort neben der Compose-Datei). Die Zugangswerte `S3_ACCESS_KEY` (Standard `eigenhand`), `S3_SECRET_KEY`, `S3_BUCKET` (Standard `eigenhand`) stehen in der Dokploy-Umgebung und bleiben **unverändert**. Die Befehle in Schritt 3 und 5 lesen sie aus der Shell, deshalb zuerst Schritt 0. **Alle Schritte in derselben Shell ausführen** (neue Shell oder neues Dokploy-Terminal: Schritt 0 wiederholen).
-
-0. **Zugangsdaten in die Shell laden und prüfen** (im Verzeichnis mit der `.env`):
-   ```
-   cd <Pfad>
-   set -a; . ./.env; set +a
-   : "${S3_ACCESS_KEY:=eigenhand}" "${S3_BUCKET:=eigenhand}"
-   echo "key=$S3_ACCESS_KEY bucket=$S3_BUCKET secret=${S3_SECRET_KEY:+gesetzt}"
-   ```
-   Erwartet: `key=… bucket=… secret=gesetzt`. Die zweite Zeile setzt die Standardwerte, die Compose intern nutzt, wenn `S3_ACCESS_KEY`/`S3_BUCKET` nicht in der `.env` stehen. Fehlt `secret=gesetzt`, ist die `.env` nicht geladen: nicht weitermachen.
-
-1. **Backup und Test auf dem alten Stand.** `dc run --rm backup backup`, danach `dc run --rm backup restore:test latest`. Erwartet „RESTORE-TEST BESTANDEN“. Die Zeile „… N Objekte“ des Backups notieren (= Soll-Objektzahl). Das Backup-Verzeichnis (Volume `backups`) bleibt bis zum Schluss liegen.
-2. **Wartung beginnen.** In Dokploy unter Domains die Domain des Dienstes `gateway` entfernen oder `dc stop gateway`. Dann alles Schreibende stoppen und den alten Speicher entfernen (nur Container, die Volumes bleiben): `dc stop gateway api worker worksheet-worker backup` und `dc rm -sf minio minio-init`.
-3. **Alten Speicher als Einmal-Container starten** (mit dem alten Volume, im Netz des Projekts, unter dem Namen `minio-old`):
-   ```
-   docker run -d --name minio-old --network <projekt>_default \
-     -v <projekt>_miniodata:/bitnami/minio/data \
-     -e MINIO_ROOT_USER="$S3_ACCESS_KEY" -e MINIO_ROOT_PASSWORD="$S3_SECRET_KEY" \
-     bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
-   ```
-   Prüfen (nach ca. 15 Sekunden):
-   ```
-   docker ps --filter name=minio-old --format '{{.Names}} {{.Status}}'   # muss "Up …" zeigen
-   docker exec minio-old curl -fsS -o /dev/null http://localhost:9000/minio/health/live && echo OK
-   docker exec minio-old printenv MINIO_ROOT_USER                         # = key aus Schritt 0
-   ```
-   Fehlt der Container in `docker ps`, ist er abgestürzt: `docker logs --tail 30 minio-old` (typisch: leeres oder zu kurzes Passwort, weil Schritt 0 fehlte; das Bitnami-Image verlangt mindestens 8 Zeichen). Dann `docker rm -f minio-old`, Schritt 0 wiederholen, Schritt 3 erneut. Das Volume ist davon nicht betroffen. Der Container hat bewusst keine Portfreigabe.
-4. **Neue Version deployen.** In Dokploy den Stand mit ADR-0023 auswählen (Branch/Commit), in der Umgebung `COMPOSE_PROFILES=s3` setzen (`minio` funktioniert als Alias auch, `.env.production.example` nennt jetzt `s3`), „Deploy“. Der erste Deploy baut/zieht die Images und startet den neuen Dienst `s3` samt `s3-init` (legt den leeren Bucket an). **Sofort danach** wieder anhalten, damit die App nicht in den leeren Bucket schreibt: `dc stop gateway api worker worksheet-worker backup`. Prüfen: `dc ps s3 s3-init` zeigt `s3` healthy und `s3-init` beendet mit Exit 0; `dc logs s3-init` enthält „bucket ready“.
-5. **Objekte kopieren** (beide Seiten über die S3-API; Ziel = neuer `s3`, Quelle = `minio-old`):
-   ```
-   dc run --rm --no-deps \
-     -e SRC_S3_ENDPOINT=http://minio-old:9000 -e SRC_S3_ACCESS_KEY="$S3_ACCESS_KEY" \
-     -e SRC_S3_SECRET_KEY="$S3_SECRET_KEY" -e SRC_S3_BUCKET="$S3_BUCKET" \
-     backup s3-copy
-   ```
-   Erwartet am Ende „KOPIE VOLLSTÄNDIG“ und gleiche Zahl und Bytes bei Quelle und Ziel; die Objektzahl der Zeile „Vergleich“ muss der Soll-Zahl aus Schritt 1 entsprechen (nur wenn zwischen Backup und Wartung noch etwas geschrieben wurde, ist sie größer). Bei Fehlern den Befehl einfach wiederholen (idempotent: Vorhandenes wird übersprungen). Das Skript löscht nie etwas, die Quelle bleibt unverändert.
-   - Meldung „SRC_S3_… fehlt oder ist leer“: Schritt 0 fehlt in dieser Shell.
-   - Meldung „Quelle … nicht erreichbar“: `minio-old` läuft nicht oder hängt in einem anderen Netz (Prüfung aus Schritt 3; Netze: `docker inspect minio-old --format '{{json .NetworkSettings.Networks}}'`, bei Bedarf `docker network connect <projekt>_default minio-old`).
-   - Meldung „Ziel …“: Dienst `s3` prüfen (`dc ps s3`, `dc logs s3`).
-6. **Alten Einmal-Container entfernen:** `docker rm -f minio-old`. Das Volume `<projekt>_miniodata` bleibt.
-7. **Starten und prüfen.** `dc up -d` (alle Dienste), Domain in Dokploy wieder eintragen bzw. `dc start gateway`. Dann:
-   - `dc ps`: alle Dienste healthy, `migrate` und `s3-init` beendet (Exit 0).
-   - `dc run --rm backup monitor` meldet keinen Alarm (u. a. `gng_storage_up` = S3 erreichbar); `/readyz` intern: `dc exec api bun -e "fetch('http://localhost:3000/readyz').then(async r => console.log(r.status, await r.text()))"` → 200.
-   - **Stichprobe:** im Browser anmelden, ein Profil öffnen, eine bestehende Datei (Export oder Arbeitsblatt) herunterladen und öffnen; einen neuen Export erzeugen und herunterladen.
-   - `dc run --rm backup backup` und `dc run --rm backup restore:test latest`: „RESTORE-TEST BESTANDEN“, Objektzahl gleich der Soll-Zahl. Das neue Backup enthält `objects.tar.enc` (alte Backups mit `minio.tar.enc` bleiben wiederherstellbar, die neuen liest allerdings nur der neue Backup-Container).
-8. **Rückweg** (bei Problemen bis einschließlich Schritt 7, Daten im alten Volume sind unverändert): Wartung wie in Schritt 2 (`dc stop gateway api worker worksheet-worker backup`, `dc rm -sf s3 s3-init`), in Dokploy `COMPOSE_PROFILES=minio` und den **alten** Commit/Tag wählen (bei GHCR: `EIGENHAND_IMAGE_TAG` auf den alten Tag), „Deploy“. Der alte Stand liest das Volume `<projekt>_miniodata` wie zuvor. Das Zurückschalten ist erprobt. Was seit Schritt 7 neu geschrieben wurde (Objekte), fehlt im alten Speicher (bei Bedarf `s3-copy` in Gegenrichtung nach demselben Muster). Das neue Volume `<projekt>_s3data` bleibt zum Auswerten liegen.
-9. **Aufräumen, erst nach Bestätigung** (z. B. nach 14 Tagen Betrieb und einem erfolgreichen Restore-Test auf dem neuen Stand): `docker volume rm <projekt>_miniodata`. Das entscheidest du, nicht wir. Danach entfällt auch der Rückweg.
-
-Umgebung nach der Migration: `COMPOSE_PROFILES=s3`, `S3_ENDPOINT` leer lassen oder `http://s3:9000` (ein bestehendes `http://minio:9000` funktioniert über das Netzwerk-Alias weiter). Sonst ändert sich nichts.
-
-## Startseite und Demo (ADR-0025)
-Optional: `DEMO_MODE=showcase` zeigt Besuchern ohne Anmeldung unter `/` eine öffentliche Landingpage mit Live-Demo (läuft im Browser, speichert nichts). Angemeldete Nutzer (Session-Cookie vorhanden) sehen weiter die App. Umsetzung: Der Web-Build erzeugt `landing.html` und `privacy.html`; `infra/scripts/landing-template.ts` macht daraus beim Image-Bau die Caddy-Templates `landing.tpl.html` und `privacy.tpl.html` (die Rohdateien werden entfernt; fehlt eine oder bleibt ein unbekannter Platzhalter, bricht der Build ab), die das **Gateway** zur Laufzeit füllt (Werte HTML-escaped). Dasselbe Gateway wählt die Route und liefert `robots.txt` und `sitemap.xml`. Der Web-Container bleibt reines nginx.
-
-| Variable | Standard | Wirkung |
+| Variable | Default | Effect |
 |---|---|---|
-| `DEMO_MODE` | `off` | `off`: alles wie bisher, überall `noindex`, `robots.txt` = `Disallow: /`. `showcase`: Landingpage, `robots.txt` erlaubt `/` und `/privacy`, `sitemap.xml` nennt beide. **Anderer Wert: das Gateway startet nicht** (`docker logs <projekt>-gateway-1`: „File to import not found: demo_<wert>“). |
-| `DEMO_MAX_CHARS` | `600` | Höchstlänge des Demo-Textes, 100 bis 2000; ungültig = 600. |
-| `LANDING_CONTACT_URL` | leer | `mailto:…` oder `https://…` (anderes gilt als nicht gesetzt). Leer: Knopf „Zugang anfragen“ und Kontakt im Fuß entfallen, die Seite sagt „Ein Zugang ist nur mit Einladung möglich.“ |
-| `LANDING_CONTACT_LABEL` | „Zugang anfragen“ | Beschriftung des Knopfes. |
-| `LEGAL_IMPRINT_URL` | leer | Link „Impressum“ im Fuß; leer: entfällt ohne Warnung. |
+| `DEMO_MODE` | `off` | `off`: private instance, `noindex` everywhere, `robots.txt` = `Disallow: /`. `showcase`: landing page, `robots.txt` allows `/` and `/privacy`, `sitemap.xml` lists both. **Any other value: the gateway does not start** (`docker logs <project>-gateway-1`: “File to import not found: demo_<value>”). |
+| `DEMO_MAX_CHARS` | `600` | maximum length of the demo text, 100 to 2000; invalid = 600 |
+| `LANDING_CONTACT_URL` | empty | `mailto:…` or `https://…` (anything else counts as not set). Empty: no contact button and no contact in the footer |
+| `LANDING_CONTACT_LABEL` | “Zugang anfragen” | label of the button (“request access”) |
+| `LEGAL_IMPRINT_URL` | empty | link to your legal notice (“Impressum”) in the footer; empty: no link |
 
-Die absoluten URLs (canonical, Open Graph, JSON-LD, Sitemap) stammen aus `EIGENHAND_DOMAIN`. Dokploy: Variablen im Reiter „Environment“ setzen, neu deployen (das Gateway liest sie beim Start). Das Gateway braucht dafür kein neues Image, nur das Web-Image mit der Landingpage.
-`/privacy` wird bei `showcase` ohne Session-Cookie als vorgerenderte, befüllte Seite ausgeliefert (eigener Titel, `canonical` `<Domain>/privacy`, Impressum-Link nur mit `LEGAL_IMPRINT_URL`, lesbar ohne JavaScript, indexierbar); mit Cookie liefert das Gateway die App. Bei `off` ändert sich nichts.
+The absolute URLs (canonical, Open Graph, JSON-LD, sitemap) come from `EIGENHAND_DOMAIN`. In Dokploy set the variables in the “Environment” tab and deploy again (the gateway reads them on startup).
+With `showcase`, `/privacy` is served as a pre-rendered page to visitors without a session cookie (own title, `canonical` `<domain>/privacy`, readable without JavaScript, indexable); with a cookie the gateway serves the app. Nothing changes with `off`.
 
-**Öffentliche Konfiguration:** `GET /api/v1/public/config` (ohne Anmeldung, `Cache-Control: public, max-age=300`) liefert `{ demoMode, imprintUrl, contactUrl, contactLabel }`; die SPA liest daraus zur Laufzeit den Impressum-Link. Das gibt die API aus `DEMO_MODE`, `LANDING_CONTACT_URL`, `LANDING_CONTACT_LABEL` und `LEGAL_IMPRINT_URL`; `docker-compose.prod.yml` reicht alle vier an die API **und** das Gateway durch (dieselben Werte, eine Quelle in `.env`). Das Gateway lässt den Pfad unverändert durch (API-Antworten tragen `X-Robots-Tag: noindex`, das ist hier gewollt).
+**Public configuration:** `GET /api/v1/public/config` (no sign-in, `Cache-Control: public, max-age=300`) returns `{ demoMode, imprintUrl, contactUrl, contactLabel }`; the app reads the link to the legal notice from it at runtime. `docker-compose.prod.yml` passes all four variables to the API **and** the gateway.
 
-Header: Landingpage `Cache-Control: public, max-age=300` und `Vary: Cookie`, gehashte Assets weiter ein Jahr. Alle übrigen Antworten (App, API, Assets) tragen `X-Robots-Tag: noindex`; Landingpage, `/privacy`, `robots.txt` und `sitemap.xml` nicht (bei `off` überall `noindex`). Die CSP bleibt unverändert (JSON-LD ist ein Datenblock, kein Skript). `/landing.html`, `/landing.tpl.html`, `/privacy.html` und `/privacy.tpl.html` liefern 404.
+Headers: landing page `Cache-Control: public, max-age=300` and `Vary: Cookie`, hashed assets one year. All other responses (app, API, assets) carry `X-Robots-Tag: noindex`; the landing page, `/privacy`, `robots.txt` and `sitemap.xml` do not (with `off`: `noindex` everywhere). `/landing.html`, `/landing.tpl.html`, `/privacy.html` and `/privacy.tpl.html` answer 404.
 
-**Prüfung nach dem Deploy** (Domain einsetzen):
+**Check after the deployment** (insert your domain):
 ```
-curl -sI https://<domain>/            # showcase: 200, Cache-Control public, kein X-Robots-Tag; off: noindex
-curl -s  https://<domain>/ | grep -c "__LANDING_|LANDING:IF"   # muss 0 sein
-curl -s  https://<domain>/privacy | grep -c "__LANDING_|LANDING:IF"   # muss 0 sein; Titel und canonical prüfen
+curl -sI https://<domain>/            # showcase: 200, Cache-Control public, no X-Robots-Tag; off: noindex
+curl -s  https://<domain>/ | grep -c "__LANDING_|LANDING:IF"   # must be 0
+curl -s  https://<domain>/privacy | grep -c "__LANDING_|LANDING:IF"   # must be 0; check title and canonical
 curl -s  https://<domain>/api/v1/public/config   # {"demoMode":"showcase","imprintUrl":…}
 curl -s  https://<domain>/robots.txt ; curl -s https://<domain>/sitemap.xml
 curl -sI https://<domain>/login       # X-Robots-Tag: noindex
-STACK_URL=https://<domain> STACK_EXPECT_ORIGIN=https://<domain> bun run e2e:landing-stack   # optional, siehe unten
-LH_URL=https://<domain>/,https://<domain>/privacy bun run lighthouse:landing                   # mobil, alle Kategorien >= 95 (Standard: STACK_URL und STACK_URL/privacy)
+STACK_URL=https://<domain> STACK_EXPECT_ORIGIN=https://<domain> bun run e2e:landing-stack   # optional, see below
+LH_URL=https://<domain>/,https://<domain>/privacy bun run lighthouse:landing                   # mobile, all categories >= 95
 ```
-Stack-Test lokal: Compose-Projekt mit Wegwerf-Secrets und einer Override-Datei, die `gateway` auf einen Host-Port legt (`ports: ["18080:80"]`), dazu `DEMO_MODE=showcase`, `EIGENHAND_DOMAIN=localhost`; `STACK_URL=http://localhost:18080 STACK_EXPECT_ORIGIN=https://localhost bun run e2e:landing-stack`. Erwartungen (Kontakt, Impressum, Modus) über `STACK_EXPECT_*`/`STACK_DEMO_MODE` (Kopf von `tests/e2e/landing-stack.spec.ts`). Danach nur dieses Testprojekt mit `down -v` entfernen.
+Testing the stack locally: a compose project with throwaway secrets and an override file that puts `gateway` on a host port (`ports: ["18080:80"]`), plus `DEMO_MODE=showcase` and `EIGENHAND_DOMAIN=localhost`; then `STACK_URL=http://localhost:18080 STACK_EXPECT_ORIGIN=https://localhost bun run e2e:landing-stack`. Expectations (contact, legal notice, mode) are set with `STACK_EXPECT_*`/`STACK_DEMO_MODE` (see the top of `tests/e2e/landing-stack.spec.ts`). Afterwards remove only this test project with `down -v`.
 
-## Sandbox prüfen
-Nach jedem Deploy und jeder Änderung an Netzen oder Domains (Weg B: `docker compose -p <dokploy-projektname> …` oder Container-Terminal im UI):
+## Check the sandbox
+After every deployment and every change to networks or domains (option B: `docker compose -p <dokploy-project> …` or the container terminal in the UI):
 ```
-dc exec worksheet-worker bun -e "fetch('https://example.com').then(() => console.log('INTERNET!'), () => console.log('kein Internet (ok)'))"
+dc exec worksheet-worker bun -e "fetch('https://example.com').then(() => console.log('INTERNET!'), () => console.log('no internet (ok)'))"
 ```
 
-## Teststand (2026-11-28, ergänzt 2026-11-29)
-Getestet auf Docker Desktop mit Projekt `eigenhand-test`, Wegwerf-Secrets, Test-Mailpit (nur im Test, nie in Produktion):
-- alle Dienste healthy, Migration, `/healthz`, API über Gateway, Header (CSP, HSTS), `/metrics` und `/readyz` extern 404;
-- HTTPS mit Caddy-interner CA auf `localhost`, E2E `phase1-flow` und `worksheet-flow` (Chromium und WebKit/iPad) grün über `tests/e2e/playwright.stack.config.ts`;
-- Sandbox: kein Internet, kein Mailpit, kein API-Zugriff, aber postgres und s3 (zuvor minio);
-- Rate-Limit-Schlüssel: Standalone-Modus ignoriert gefälschte `X-Forwarded-For`-Header, Traefik-Modus (2 Hops) trennt Clients nach dem ersten Eintrag;
-- Backup im Container, Restore-Test inkl. Schlüsselbund und Stichprobe, Remote-Upload mit Shredding, Monitor;
-- Images aus einer lokalen Registry (`pull_policy: always`).
+## What has been tested
+On 2026-11-28 and 2026-11-29 on Docker Desktop, with throwaway secrets and a test mail server:
+- all services healthy, migrations, `/healthz`, API through the gateway, headers (CSP, HSTS), `/metrics` and `/readyz` 404 from outside;
+- HTTPS with Caddy's internal CA on `localhost`, the E2E flows `phase1-flow` and `worksheet-flow` (Chromium and WebKit/iPad) through `tests/e2e/playwright.stack.config.ts`;
+- sandbox: no internet, no mail server, no API access, but postgres and s3;
+- rate limit keys: standalone mode ignores forged `X-Forwarded-For` headers, Traefik mode (2 hops) separates clients by the first entry;
+- backup in the container, restore test including key ring and sample, remote upload with shredding, monitor;
+- images from a local registry (`pull_policy: always`);
+- RustFS 1.0.7: E2E flows, backup with 30 objects, restore test and monitor.
 
-**Teststand RustFS (2026-11-29, ADR-0023, Image 1.0.7):** Projekt `eigenhand-rustfs-test` mit Wegwerf-Secrets: alle Dienste healthy, `s3-init` Exit 0, Sandbox erreicht `s3` und über das Alias `minio`, E2E `phase1-flow` und `worksheet-flow` (Chromium und WebKit/iPad) grün, Backup mit 30 Objekten, `restore:test` und `monitor` grün. Die Umstiegsanleitung ist an einem Projekt mit altem Stand (MinIO, 31 Objekte) durchgespielt, einschließlich Rückweg (siehe Abschnitt „Umstieg“). Ungetestet bleiben die Web-Konsole hinter SSH-Tunnel und Dokploy selbst.
+On 2026-12-30, following this guide with `EIGENHAND_DOMAIN=localhost`: messages for missing values, build and start of all services, first admin sign-in in English (Chromium and WebKit/iPad), sandbox check, backup, restore test and monitor.
 
-**Ungetestet:** echtes Let's Encrypt (ACME), Dokploy (nur Compose-Kompatibilität: keine Host-Ports, `.env` neben der Compose-Datei), echter SMTP-Server mit TLS/Login, `images.yml` auf GitHub, Remote-Retention mit alten Backups, externer S3 (nur Konfiguration geprüft).
+**Not covered by these tests:** real Let's Encrypt (ACME), Dokploy (only compose compatibility was checked), a real SMTP server with TLS/login, remote retention with old backups, external S3 (only the configuration was checked), the RustFS web console behind an SSH tunnel.
 
-## Risiken
-- **RustFS ist jung** (1.0 seit 2026-09). Image per Digest festgenagelt; Updates (Dependabot-PR) erst nach `restore:test` und einem Lauf der Export-Flows übernehmen. Die Daten liegen im RustFS-eigenen Format im Volume `s3data`: Das Backup (`objects.tar`) bleibt die verlässliche Kopie, nicht das Volume. Der Speicher ist nie veröffentlicht.
-- **RAM:** Bauen braucht ≥ 4 GB; sonst GHCR-Images nutzen.
-- **Verlust von `DATA_MASTER_KEY` oder `BACKUP_PASSPHRASE`** ist nicht behebbar.
+## Risks
+- **RustFS is young** (1.0 since 2026-09). The image is pinned by digest; only take over updates after `restore:test` and a run of the export flows. The data is stored in RustFS's own format in the volume `s3data`: the backup (`objects.tar`) is the reliable copy, not the volume. The storage is never published.
+- **RAM:** building needs at least 4 GB; otherwise use the GHCR images.
+- **Losing `DATA_MASTER_KEY` or `BACKUP_PASSPHRASE`** cannot be undone.

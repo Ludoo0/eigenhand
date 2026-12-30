@@ -14,6 +14,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { newId } from "./db/ids.ts";
 import { type Db, schema } from "./db/index.ts";
+import { localeOf, requestLang } from "./lang.ts";
 import { emailCodeMail } from "./mail/render.ts";
 import {
   bindInvitationEmail,
@@ -108,7 +109,10 @@ export function invitationRegisterPlugin(opts: {
               emailCodeAttempts: 0,
             })
             .where(eq(schema.invitations.id, inv.id));
-          const mail = emailCodeMail({ code, minutes: EMAIL_CODE_MINUTES });
+          const mail = emailCodeMail(
+            { code, minutes: EMAIL_CODE_MINUTES },
+            requestLang(ctx.headers),
+          );
           await opts.sendMail(email, mail.subject, mail.text, mail.html);
           await audit(db, {
             actorUserId: null,
@@ -206,6 +210,11 @@ export function invitationRegisterPlugin(opts: {
             .where(eq(schema.accountMembers.userId, user.id))
             .limit(1);
           if (!member) throw new Error("invitation register: no account created");
+          // Sprache des Formulars ins neue Konto übernehmen (ADR-0027).
+          await db
+            .update(schema.tenantAccount)
+            .set({ locale: localeOf(requestLang(ctx.headers)) })
+            .where(eq(schema.tenantAccount.id, member.accountId));
           for (const kind of ["terms", "privacy"] as const) {
             const id = newId();
             await db.insert(schema.consents).values({

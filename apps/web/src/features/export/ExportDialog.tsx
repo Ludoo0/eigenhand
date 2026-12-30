@@ -1,5 +1,4 @@
 import { type Export, type ExportFormat, paths } from "@gng/api-contract";
-import { FALLBACK_NOTICE_DE } from "@gng/pdf-export/outline";
 import { AlertTriangle, Check, Download, Loader2, Share2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { serverText, tx } from "@/i18n";
 import { errorMessage, isApiError } from "@/lib/api";
 import { fetchExport, fetchJob, startExport } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -113,10 +113,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
           if (stale()) return;
           setExp(e);
           if (job.status === "failed" || e.status === "failed") {
-            fail(
-              exportProblemMessage(job.error?.code) ??
-                "Der Export hat nicht geklappt. Versuche es noch einmal.",
-            );
+            fail(exportProblemMessage(job.error?.code) ?? tx.exporting.failed);
           } else {
             setPhase("ready");
           }
@@ -159,8 +156,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
     try {
       await navigator.share({ files: [file] });
     } catch (e) {
-      if (!isAbortError(e))
-        toast.error("Teilen hat nicht geklappt. Lade die Datei stattdessen herunter.");
+      if (!isAbortError(e)) toast.error(tx.exporting.shareFailed);
     }
   };
 
@@ -172,18 +168,18 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
     <Dialog open={open} onOpenChange={(o) => (busy && !o ? onOpenChange(false) : onOpenChange(o))}>
       <DialogContent data-testid="export-dialog">
         <DialogHeader>
-          <DialogTitle>Exportieren</DialogTitle>
-          <DialogDescription>Wähle ein Format und gib der Datei einen Namen.</DialogDescription>
+          <DialogTitle>{tx.exporting.title}</DialogTitle>
+          <DialogDescription>{tx.exporting.intro}</DialogDescription>
         </DialogHeader>
 
         {(phase === "idle" || phase === "failed") && (
           <>
             <fieldset className="grid gap-2">
-              <legend className="mb-1 text-small font-medium">Format</legend>
+              <legend className="mb-1 text-small font-medium">{tx.exporting.format}</legend>
               {(
                 [
-                  ["goodnotes", "GoodNotes (empfohlen)", "Striche bleiben bearbeitbar"],
-                  ["pdf", "PDF", "Zum Ansehen und Drucken"],
+                  ["goodnotes", tx.exporting.goodnotes, tx.exporting.goodnotesHint],
+                  ["pdf", "PDF", tx.exporting.pdfHint],
                 ] as const
               ).map(([value, label, hint]) => (
                 <label
@@ -209,7 +205,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
               ))}
             </fieldset>
             <label className="grid gap-1 text-small font-medium">
-              Dateiname
+              {tx.exporting.filename}
               <Input
                 data-testid="export-filename"
                 value={filename}
@@ -235,7 +231,11 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
                   <span className={s.state === "todo" ? "text-muted" : undefined}>
                     {s.label}
                     <span className="sr-only">
-                      {s.state === "done" ? " (fertig)" : s.state === "active" ? " (läuft)" : ""}
+                      {s.state === "done"
+                        ? tx.exporting.stepDone
+                        : s.state === "active"
+                          ? tx.exporting.stepActive
+                          : ""}
                     </span>
                   </span>
                 </li>
@@ -245,7 +245,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
 
           {phase === "ready" && (
             <p data-testid="export-ready" className="font-medium text-success">
-              Fertig! Deine Datei ist bereit.
+              {tx.exporting.ready}
             </p>
           )}
 
@@ -267,7 +267,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
             >
               <p className="flex items-center gap-2 font-medium">
                 <AlertTriangle className="size-5 shrink-0 text-warning" aria-hidden="true" />
-                Hinweise zum Export
+                {tx.exporting.notes}
               </p>
               <ul className="mt-1 grid gap-1 text-small">
                 {exp.warnings.map((w, i) => (
@@ -278,9 +278,9 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
                   >
                     <span>
                       {w.pageIndex !== null && w.pageIndex !== undefined
-                        ? `Seite ${w.pageIndex + 1}: `
+                        ? tx.exporting.pagePrefix(w.pageIndex + 1)
                         : ""}
-                      {w.message}
+                      {serverText(w.message)}
                     </span>
                     {w.fieldId && onJumpToField && (
                       <Button
@@ -289,7 +289,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
                         data-testid="export-warning-jump"
                         onClick={() => onJumpToField(w.fieldId as string)}
                       >
-                        Zum Feld
+                        {tx.exporting.toField}
                       </Button>
                     )}
                   </li>
@@ -305,9 +305,9 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
             >
               <p className="flex items-center gap-2 font-medium">
                 <AlertTriangle className="size-5 shrink-0 text-warning" aria-hidden="true" />
-                Als PDF exportiert – Striche sind nicht bearbeitbar.
+                {tx.exporting.asPdf}
               </p>
-              <p className="mt-1 text-small">{FALLBACK_NOTICE_DE}</p>
+              <p className="mt-1 text-small">{tx.exporting.fallbackNotice}</p>
               {fb.reason && (
                 <>
                   <button
@@ -316,7 +316,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
                     aria-expanded={showReason}
                     onClick={() => setShowReason((s) => !s)}
                   >
-                    {showReason ? "Details ausblenden" : "Details anzeigen"}
+                    {showReason ? tx.exporting.hideDetails : tx.exporting.showDetails}
                   </button>
                   {showReason && <p className="font-mono text-small break-all">{fb.reason}</p>}
                 </>
@@ -331,7 +331,7 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
               {canShare && (
                 <Button data-testid="export-share" onClick={share}>
                   <Share2 aria-hidden="true" />
-                  Teilen / In GoodNotes öffnen
+                  {tx.exporting.share}
                 </Button>
               )}
               <Button
@@ -341,13 +341,13 @@ export function ExportDialog({ open, onOpenChange, docId, title, flush, onJumpTo
               >
                 <a href={paths.exports.file(exp.id)} download={fullName}>
                   <Download aria-hidden="true" />
-                  Herunterladen
+                  {tx.exporting.download}
                 </a>
               </Button>
             </>
           ) : (
             <Button data-testid="export-start" onClick={start} disabled={busy}>
-              {busy ? "Läuft …" : phase === "failed" ? "Erneut versuchen" : "Export starten"}
+              {busy ? tx.common.running : phase === "failed" ? tx.common.retry : tx.exporting.start}
             </Button>
           )}
         </div>

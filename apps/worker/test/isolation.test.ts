@@ -14,7 +14,7 @@ describe("Sandbox-Isolation", () => {
     await expect(assertIsolated(probes(true, false))).rejects.toThrow(ISOLATION_ERROR);
   });
   test("nur TCP erreichbar (DNS-loses Netz): Abbruch", async () => {
-    await expect(assertIsolated(probes(false, true))).rejects.toThrow("Netzzugang");
+    await expect(assertIsolated(probes(false, true))).rejects.toThrow("reach the internet");
   });
   test("Standardwerte", () => {
     const prod = { NODE_ENV: "production" };

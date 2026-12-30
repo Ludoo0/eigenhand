@@ -44,7 +44,7 @@ export function filterKeyring(
 
 export function parseKeyring(data: Uint8Array): Keyring {
   const ring = JSON.parse(Buffer.from(data).toString("utf8")) as Keyring;
-  if (ring.version !== 1 || !Array.isArray(ring.keys)) throw new Error("ungültiger Schlüsselbund");
+  if (ring.version !== 1 || !Array.isArray(ring.keys)) throw new Error("invalid key ring");
   return ring;
 }
 
@@ -73,7 +73,7 @@ export async function readKeyring(
   if (!manifest.files[name] && manifest.keys === undefined) return undefined;
   const raw = await readFile(join(dir, name));
   if (!manifest.encrypted) return parseKeyring(raw);
-  if (!passphrase) throw new Error("Schlüsselbund ist verschlüsselt: BACKUP_PASSPHRASE setzen");
+  if (!passphrase) throw new Error("the key ring is encrypted: set BACKUP_PASSPHRASE");
   return parseKeyring(decryptBytes(raw, passphrase));
 }
 
@@ -137,7 +137,7 @@ export async function shredBackups(
 }
 
 export function formatShred(r: ShredResult): string {
-  return `Shredding: ${r.keysRemoved} Schlüssel in ${r.touched} von ${r.scanned} Backup(s) entfernt${r.withoutKeyring ? `, ${r.withoutKeyring} ohne Schlüsselbund (vor ADR-0017)` : ""}${r.failed.length ? `, ${r.failed.length} FEHLER` : ""}`;
+  return `Shredding: ${r.keysRemoved} key(s) removed in ${r.touched} of ${r.scanned} backup(s)${r.withoutKeyring ? `, ${r.withoutKeyring} without a key ring (before ADR-0017)` : ""}${r.failed.length ? `, ${r.failed.length} FAILED` : ""}`;
 }
 
 // --- Datenbankzugriff (psql im Container) ---

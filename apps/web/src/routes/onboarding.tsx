@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { HandednessField } from "@/features/profiles/HandednessField";
 import { defaultPaperForGrade } from "@/features/profiles/paper";
+import { tx } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
 import { useCreateProfile } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,7 @@ export function OnboardingPage() {
       await navigate({ to: "/profiles/$id/record", params: { id: profile.id }, search: {} });
     } catch (e) {
       toast.error(errorMessage(e), {
-        action: { label: "Erneut versuchen", onClick: () => void finish() },
+        action: { label: tx.common.retry, onClick: () => void finish() },
       });
     }
   };
@@ -60,7 +61,7 @@ export function OnboardingPage() {
       className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-8 p-6"
     >
       <ol
-        aria-label="Fortschritt"
+        aria-label={tx.common.progress}
         className="flex justify-center gap-2"
         data-testid="onboarding-dots"
       >
@@ -75,18 +76,15 @@ export function OnboardingPage() {
 
       {step === 0 && (
         <div className="flex flex-col gap-4" data-testid="onboarding-step-1">
-          <h1 className="text-display">Aus Tippen wird Handschrift</h1>
+          <h1 className="text-display">{tx.onboarding.title}</h1>
           <p className="flex items-center gap-3 text-muted">
             <Type className="size-6 shrink-0" aria-hidden="true" />
             <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
             <PenLine className="size-6 shrink-0 text-accent" aria-hidden="true" />
           </p>
-          <p>
-            Du schreibst ein paar Proben mit dem Apple Pencil. Danach setzt die App jeden Text in
-            deiner eigenen Handschrift – als Datei, die du in GoodNotes weiter bearbeiten kannst.
-          </p>
+          <p>{tx.onboarding.intro}</p>
           <Button onClick={() => setStep(1)} data-testid="onboarding-next">
-            Los geht’s
+            {tx.onboarding.start}
           </Button>
         </div>
       )}
@@ -100,9 +98,9 @@ export function OnboardingPage() {
             if (nameOk) setStep(2);
           }}
         >
-          <h1 className="text-h1">Wessen Handschrift ist das?</h1>
+          <h1 className="text-h1">{tx.onboarding.whose}</h1>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="profile-name">Name</Label>
+            <Label htmlFor="profile-name">{tx.common.name}</Label>
             <Input
               id="profile-name"
               data-testid="onboarding-profile-name"
@@ -113,7 +111,7 @@ export function OnboardingPage() {
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="profile-grade">Klassenstufe (optional)</Label>
+            <Label htmlFor="profile-grade">{tx.onboarding.grade}</Label>
             <Input
               id="profile-grade"
               data-testid="onboarding-grade"
@@ -124,20 +122,20 @@ export function OnboardingPage() {
               value={grade}
               onChange={(e) => setGrade(e.target.value)}
             />
-            <p className="text-small text-muted">Daraus wählen wir die passende Lineatur.</p>
+            <p className="text-small text-muted">{tx.onboarding.gradeHint}</p>
           </div>
           <div className="flex flex-col gap-2">
             <span id="profile-handedness-label" className="text-small font-medium">
-              Händigkeit (optional)
+              {tx.onboarding.handedness}
             </span>
             <HandednessField value={handedness} onChange={setHandedness} />
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={() => setStep(0)}>
-              Worum geht’s?
+              {tx.onboarding.whatIsThis}
             </Button>
             <Button type="submit" disabled={!nameOk} data-testid="onboarding-continue">
-              Weiter
+              {tx.common.continue}
             </Button>
           </div>
         </form>
@@ -145,19 +143,15 @@ export function OnboardingPage() {
 
       {step === 2 && (
         <div className="flex flex-col gap-4" data-testid="onboarding-step-3">
-          <h1 className="text-h1">Deine Handschrift speichern</h1>
-          <p>
-            Damit die App für dich schreiben kann, speichern wir deine Proben (die Striche) auf dem
-            Server dieses Kreises. Du kannst sie jederzeit löschen. Sie werden nur für deine
-            Dokumente verwendet.
-          </p>
+          <h1 className="text-h1">{tx.onboarding.storeTitle}</h1>
+          <p>{tx.onboarding.storeText}</p>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" onClick={() => setStep(1)}>
-              Zurück
+              {tx.common.back}
             </Button>
             <Button disabled={busy} onClick={() => void finish()} data-testid="consent-accept">
               <Check aria-hidden="true" />
-              {busy ? "Einen Moment …" : "Einverstanden – weiter zu den Proben"}
+              {busy ? tx.common.oneMoment : tx.onboarding.agreeContinue}
             </Button>
           </div>
         </div>

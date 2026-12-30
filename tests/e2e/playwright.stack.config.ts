@@ -17,7 +17,7 @@ export default defineConfig({
   reporter: [["list"]],
   fullyParallel: false,
   workers: 1,
-  use: { baseURL: URL, ignoreHTTPSErrors: true, trace: "retain-on-failure" },
+  use: { baseURL: URL, ignoreHTTPSErrors: true, locale: "de-DE", trace: "retain-on-failure" },
   projects: [
     { name: "chromium-desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "webkit-ipad", use: { ...devices["iPad (gen 7)"] } },

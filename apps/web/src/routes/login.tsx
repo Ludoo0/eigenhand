@@ -5,6 +5,7 @@ import { KeyRound, MailCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ImprintLink } from "@/components/ImprintLink";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,7 @@ import {
   readPendingInvite,
 } from "@/features/account/logic";
 import { PasskeyLoginButton } from "@/features/account/PasskeyLoginButton";
+import { tx } from "@/i18n";
 import { api, errorMessage, isApiError } from "@/lib/api";
 import { qk } from "@/lib/hooks";
 
@@ -67,18 +69,14 @@ export function LoginPage() {
     // Die Shell leitet nach dem Laden von Me von /login weg.
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.me }),
     onError: (e) =>
-      setCodeError(
-        isApiError(e) && e.status === 429
-          ? errorMessage(e)
-          : "Der Code ist ungültig oder abgelaufen.",
-      ),
+      setCodeError(isApiError(e) && e.status === 429 ? errorMessage(e) : tx.auth.codeInvalid),
   });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = MagicLinkBody.safeParse({ email: email.trim() });
     if (!parsed.success) {
-      setLocalError("Bitte gib eine gültige E-Mail-Adresse ein.");
+      setLocalError(tx.common.emailInvalid);
       return;
     }
     setLocalError(null);
@@ -89,7 +87,7 @@ export function LoginPage() {
     e.preventDefault();
     const value = normalizeCodeInput(code);
     if (value.length < 6) {
-      setCodeError("Bitte gib den Code vollständig ein.");
+      setCodeError(tx.auth.codeIncomplete);
       return;
     }
     setCodeError(null);
@@ -106,10 +104,8 @@ export function LoginPage() {
     >
       <div className="flex flex-col items-center gap-2 text-center">
         <Logo className="mb-2 text-3xl" />
-        <h1 className="text-display">Anmelden</h1>
-        <p className="text-muted">
-          Wir schicken dir einen Link per E-Mail. Ein Passwort brauchst du nicht.
-        </p>
+        <h1 className="text-display">{tx.common.signIn}</h1>
+        <p className="text-muted">{tx.auth.signInHint}</p>
       </div>
 
       {invite && (
@@ -118,7 +114,7 @@ export function LoginPage() {
           data-testid="login-invite-hint"
           className="rounded-md bg-accent/10 px-3 py-2 text-small"
         >
-          Du wurdest eingeladen. Melde dich an, danach kannst du die Einladung annehmen.
+          {tx.auth.invitedSignIn}
         </p>
       )}
       {inviteGone && (
@@ -127,7 +123,7 @@ export function LoginPage() {
           data-testid="login-invite-invalid"
           className="rounded-md bg-warning/15 px-3 py-2 text-small"
         >
-          Diese Einladung ist ungültig, abgelaufen oder schon verbraucht.
+          {tx.auth.invitationGone}
         </p>
       )}
 
@@ -139,28 +135,24 @@ export function LoginPage() {
         >
           <MailCheck className="size-8 text-success" aria-hidden="true" />
           <p>
-            Falls für <strong>{sentTo}</strong> ein Konto oder eine Einladung besteht, ist ein Link
-            unterwegs. Öffne ihn auf diesem Gerät.
+            {tx.auth.ifFor} <strong>{sentTo}</strong> {tx.auth.linkOnWay}
           </p>
-          <p className="text-small text-muted">
-            Die Anmeldung ist nur mit Einladung möglich. Frage sonst den Betreiber nach einem
-            Einladungslink.
-          </p>
+          <p className="text-small text-muted">{tx.auth.inviteOnly}</p>
           <Button variant="ghost" onClick={() => setSentTo(null)} data-testid="login-again">
-            Andere Adresse verwenden
+            {tx.auth.useOtherAddress}
           </Button>
         </div>
       ) : (
         <form onSubmit={submit} noValidate className="flex flex-col gap-4" data-testid="login-form">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="email">E-Mail-Adresse</Label>
+            <Label htmlFor="email">{tx.common.email}</Label>
             <Input
               id="email"
               data-testid="login-email"
               type="email"
               autoComplete="email"
               inputMode="email"
-              placeholder="du@example.org"
+              placeholder={tx.auth.emailPlaceholder}
               value={email}
               readOnly={emailLocked}
               onChange={(e) => setEmail(e.target.value)}
@@ -179,7 +171,7 @@ export function LoginPage() {
             )}
           </div>
           <Button type="submit" disabled={send.isPending} data-testid="login-submit">
-            {send.isPending ? "Sende …" : "Link senden"}
+            {send.isPending ? tx.common.sending : tx.auth.sendLink}
           </Button>
         </form>
       )}
@@ -194,11 +186,8 @@ export function LoginPage() {
             className="flex flex-col gap-2 rounded-lg border border-border p-4"
             data-testid="login-code-form"
           >
-            <Label htmlFor="login-code">Einmal-Code</Label>
-            <p className="text-small text-muted">
-              Den Code bekommst du vom Betreiber, z. B. wenn du dein Gerät verloren hast. Er gilt 15
-              Minuten.
-            </p>
+            <Label htmlFor="login-code">{tx.auth.oneTimeCode}</Label>
+            <p className="text-small text-muted">{tx.auth.oneTimeCodeHint}</p>
             <Input
               id="login-code"
               data-testid="login-code-input"
@@ -217,13 +206,13 @@ export function LoginPage() {
               </p>
             )}
             <Button type="submit" disabled={redeem.isPending} data-testid="login-code-submit">
-              {redeem.isPending ? "Prüfe …" : "Mit Code anmelden"}
+              {redeem.isPending ? tx.auth.checking : tx.auth.signInWithCode}
             </Button>
           </form>
         ) : (
           <Button variant="ghost" onClick={() => setShowCode(true)} data-testid="login-code-open">
             <KeyRound aria-hidden="true" />
-            Code eingeben
+            {tx.auth.enterCode}
           </Button>
         ))}
 
@@ -233,10 +222,11 @@ export function LoginPage() {
           data-testid="login-privacy"
           className="underline underline-offset-2"
         >
-          Datenschutzinfo und Nutzungsregeln
+          {tx.common.privacyAndTerms}
         </Link>
         <ImprintLink testId="login-imprint" />
       </p>
+      <LanguageSwitch className="justify-center" />
     </section>
   );
 }

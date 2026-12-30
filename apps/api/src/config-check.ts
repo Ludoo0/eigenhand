@@ -48,53 +48,52 @@ export function checkProductionConfig(s: Source, opts: ConfigCheckOptions): Conf
 
   if (!isValidMasterKey(s.DATA_MASTER_KEY ?? ""))
     errors.push(
-      "DATA_MASTER_KEY fehlt oder ist ungültig (32 Byte base64, `openssl rand -base64 32`).",
+      "DATA_MASTER_KEY is missing or invalid (32 bytes base64, `openssl rand -base64 32`).",
     );
 
   if (!s.S3_SECRET_KEY || s.S3_SECRET_KEY === "gng-dev-secret")
-    errors.push("S3_SECRET_KEY fehlt oder ist der Dev-Standardwert.");
+    errors.push("S3_SECRET_KEY is missing or still the development default.");
 
   const appOrigins = (s.APP_ORIGIN ?? "")
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
   if (appOrigins.length === 0 || appOrigins.some((o) => !isHttps(o)))
-    errors.push("APP_ORIGIN muss gesetzt sein und nur https-Origins enthalten.");
+    errors.push("APP_ORIGIN must be set and contain only https origins.");
 
   if (opts.needsSmtp ?? true) {
     if (!s.SMTP_HOST)
-      errors.push("SMTP_HOST fehlt (ohne Mailversand keine Anmeldung/Erinnerungen).");
+      errors.push("SMTP_HOST is missing (without email there are no sign-in links or reminders).");
     if (flag(s.SMTP_IGNORE_TLS, false))
-      errors.push("SMTP_IGNORE_TLS=true ist nur für Entwicklung (Mailpit) erlaubt.");
+      errors.push("SMTP_IGNORE_TLS=true is only allowed for development (Mailpit).");
     if (!!s.SMTP_USER !== !!s.SMTP_PASSWORD)
-      errors.push("SMTP_USER und SMTP_PASSWORD müssen zusammen gesetzt sein (oder beide leer).");
+      errors.push("SMTP_USER and SMTP_PASSWORD must be set together (or both be empty).");
   }
 
   if (opts.role === "api") {
     const secret = s.BETTER_AUTH_SECRET ?? "";
     if (secret.length < 32 || secret.includes("change-me"))
       errors.push(
-        "BETTER_AUTH_SECRET fehlt, ist kürzer als 32 Zeichen oder ein Dev-Wert (`change-me`).",
+        "BETTER_AUTH_SECRET is missing, shorter than 32 characters or a development value (`change-me`).",
       );
-    if (!isHttps(s.API_ORIGIN ?? "")) errors.push("API_ORIGIN muss gesetzt und https sein.");
+    if (!isHttps(s.API_ORIGIN ?? "")) errors.push("API_ORIGIN must be set and use https.");
     const rp = (s.PASSKEY_RP_ID ?? "").toLowerCase();
-    if (!rp) errors.push("PASSKEY_RP_ID fehlt.");
+    if (!rp) errors.push("PASSKEY_RP_ID is missing.");
     else {
       for (const o of appOrigins) {
         const h = hostOf(o)?.toLowerCase();
         if (h && h !== rp && !h.endsWith(`.${rp}`))
-          errors.push(`PASSKEY_RP_ID (${rp}) passt nicht zum Host von APP_ORIGIN (${h}).`);
+          errors.push(`PASSKEY_RP_ID (${rp}) does not match the host of APP_ORIGIN (${h}).`);
       }
     }
-    if (flag(s.OPEN_SIGNUP, false))
-      errors.push("OPEN_SIGNUP=true ist in Produktion nicht erlaubt.");
+    if (flag(s.OPEN_SIGNUP, false)) errors.push("OPEN_SIGNUP=true is not allowed in production.");
     if (!flag(s.RATE_LIMIT_ENABLED, true))
-      errors.push("RATE_LIMIT_ENABLED=false ist in Produktion nicht erlaubt.");
-    if (!s.METRICS_TOKEN) warnings.push("METRICS_TOKEN ist leer: /metrics ist deaktiviert.");
+      errors.push("RATE_LIMIT_ENABLED=false is not allowed in production.");
+    if (!s.METRICS_TOKEN) warnings.push("METRICS_TOKEN is empty: /metrics is disabled.");
   }
 
   if (!(s.ADMIN_EMAILS ?? "").trim())
-    warnings.push("ADMIN_EMAILS ist leer: niemand kann sich als Admin anmelden.");
+    warnings.push("ADMIN_EMAILS is empty: nobody can sign in as an admin.");
 
   return { errors, warnings };
 }
@@ -106,6 +105,6 @@ export function assertProductionConfig(s: Source, opts: ConfigCheckOptions): voi
     console.warn(JSON.stringify({ level: "warn", msg: "config", detail: w }));
   if (errors.length > 0)
     throw new Error(
-      `Ungültige Produktions-Konfiguration (NODE_ENV=production):\n${errors.map((e) => `  - ${e}`).join("\n")}`,
+      `Invalid production configuration (NODE_ENV=production):\n${errors.map((e) => `  - ${e}`).join("\n")}`,
     );
 }
