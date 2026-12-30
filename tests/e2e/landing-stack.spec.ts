@@ -17,6 +17,25 @@ const CONTACT = process.env.STACK_EXPECT_CONTACT ?? "";
 const LABEL = process.env.STACK_EXPECT_LABEL || "Zugang anfragen";
 const IMPRINT = process.env.STACK_EXPECT_IMPRINT ?? "";
 const MAX = process.env.STACK_EXPECT_MAX ?? "600";
+/** Beide Sprachfassungen (ADR-0027): Adresse, Sprache, erwartete Texte. */
+const PAGES = [
+  {
+    path: "/",
+    lang: "de",
+    privacy: "/privacy",
+    title: /Datenschutz/i,
+    imprint: "Impressum",
+    contact: LABEL,
+  },
+  {
+    path: "/en",
+    lang: "en",
+    privacy: "/en/privacy",
+    title: /Privacy/,
+    imprint: "Legal notice",
+    contact: "Request access",
+  },
+] as const;
 const SESSION_COOKIE = "__Host-gng_session=e2e-dummy";
 
 const meta = (html: string, attr: "name" | "property", key: string): string | undefined =>
@@ -33,6 +52,8 @@ test.describe(`Gateway DEMO_MODE=${MODE}`, () => {
     if (SHOWCASE) {
       expect(text).toMatch(/^Allow: \/\$?$/m);
       expect(text).toMatch(/^Allow: \/privacy$/m);
+      expect(text).toMatch(/^Allow: \/en\$$/m);
+      expect(text).toMatch(/^Allow: \/en\/privacy$/m);
       expect(text).toMatch(/^Disallow: \/api\/$/m);
       expect(text).toMatch(/^Disallow: \/login$/m);
       expect(text).not.toMatch(/^Disallow: \/$/m);
@@ -41,10 +62,8 @@ test.describe(`Gateway DEMO_MODE=${MODE}`, () => {
       expect(sitemap.status()).toBe(200);
       const xml = await sitemap.text();
       const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1] ?? "");
-      expect(locs).toHaveLength(2);
-      expect(locs[0]).toMatch(/^https?:\/\/[^/]+\/$/);
-      expect(locs[1]).toMatch(/^https?:\/\/[^/]+\/privacy$/);
-      if (ORIGIN) expect(locs).toEqual([`${ORIGIN}/`, `${ORIGIN}/privacy`]);
+      expect(locs.map((l) => new URL(l).pathname)).toEqual(["/", "/en", "/privacy", "/en/privacy"]);
+      if (ORIGIN) for (const l of locs) expect(l.startsWith(`${ORIGIN}/`)).toBe(true);
     } else {
       expect(text).toMatch(/^Disallow: \/$/m);
       expect(text).not.toMatch(/Allow: \//);
@@ -66,14 +85,10 @@ test.describe(`Gateway DEMO_MODE=${MODE}`, () => {
       const res = await request.get(path, { maxRedirects: 0 });
       expect(res.headers()["x-robots-tag"], path).toContain("noindex");
     }
-    const home = await request.get("/");
-    const privacy = await request.get("/privacy");
-    if (SHOWCASE) {
-      expect(home.headers()["x-robots-tag"]).toBeUndefined();
-      expect(privacy.headers()["x-robots-tag"]).toBeUndefined();
-    } else {
-      expect(home.headers()["x-robots-tag"]).toContain("noindex");
-      expect(privacy.headers()["x-robots-tag"]).toContain("noindex");
+    for (const path of PAGES.flatMap((p) => [p.path, p.privacy])) {
+      const tag = (await request.get(path)).headers()["x-robots-tag"];
+      if (SHOWCASE) expect(tag, path).toBeUndefined();
+      else expect(tag, path).toContain("noindex");
     }
   });
 
@@ -83,6 +98,10 @@ test.describe(`Gateway DEMO_MODE=${MODE}`, () => {
       "/landing.tpl.html",
       "/privacy.html",
       "/privacy.tpl.html",
+      "/landing-en.html",
+      "/landing-en.tpl.html",
+      "/privacy-en.html",
+      "/privacy-en.tpl.html",
     ]) {
       expect((await request.get(path)).status(), path).toBe(404);
     }
@@ -98,88 +117,109 @@ test.describe(`Gateway DEMO_MODE=${MODE}`, () => {
     expect(h["strict-transport-security"]).toBeTruthy();
   });
 
-  test("Mit Session-Cookie liefert / die App, ohne die Landingpage", async ({ request }) => {
-    const res = await request.get("/", { headers: { cookie: SESSION_COOKIE } });
-    const html = await res.text();
-    expect(res.status()).toBe(200);
-    expect(html).toContain('id="root"');
-    expect(html).not.toContain('data-testid="landing"');
-    expect(res.headers()["x-robots-tag"]).toContain("noindex");
-  });
-
-  test("Ohne Cookie: Landingpage (showcase) bzw. App (off)", async ({ request }) => {
-    const res = await request.get("/");
-    const html = await res.text();
-    expect(res.status()).toBe(200);
-    expect(res.headers()["content-type"]).toContain("text/html");
-    if (!SHOWCASE) {
+  for (const P of PAGES) {
+    test(`Mit Session-Cookie liefert ${P.path} die App, ohne die Landingpage`, async ({
+      request,
+    }) => {
+      const res = await request.get(P.path, { headers: { cookie: SESSION_COOKIE } });
+      const html = await res.text();
+      expect(res.status()).toBe(200);
       expect(html).toContain('id="root"');
       expect(html).not.toContain('data-testid="landing"');
-      return;
-    }
-    expect(res.headers()["cache-control"]).toMatch(/public, max-age=\d+/);
-    expect(res.headers().vary).toContain("Cookie");
-    expect(html).toContain('data-testid="landing"');
-    expect(html).not.toMatch(/__LANDING_|__DEMO_|LANDING:(IF|ENDIF)|@@\{|\}@@/);
-    expect(html).not.toContain('id="root"');
-  });
+      expect(res.headers()["x-robots-tag"]).toContain("noindex");
+    });
+
+    test(`Ohne Cookie: ${P.path} Landingpage (showcase) bzw. App (off)`, async ({ request }) => {
+      const res = await request.get(P.path);
+      const html = await res.text();
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toContain("text/html");
+      if (!SHOWCASE) {
+        expect(html).toContain('id="root"');
+        expect(html).not.toContain('data-testid="landing"');
+        return;
+      }
+      expect(res.headers()["cache-control"]).toMatch(/public, max-age=\d+/);
+      expect(res.headers().vary).toContain("Cookie");
+      expect(html).toContain('data-testid="landing"');
+      expect(html).not.toMatch(/__LANDING_|__DEMO_|LANDING:(IF|ENDIF)|@@\{|\}@@/);
+      expect(html).not.toContain('id="root"');
+    });
+  }
 });
 
-test.describe("Datenschutzseite /privacy", () => {
-  test("Mit Session-Cookie liefert /privacy die App", async ({ request }) => {
-    const res = await request.get("/privacy", { headers: { cookie: SESSION_COOKIE } });
-    const html = await res.text();
-    expect(res.status()).toBe(200);
-    expect(html).toContain('id="root"');
-    expect(res.headers().vary ?? "").toContain("Cookie");
-  });
-
-  test("Ohne Cookie: vorgerendert (showcase) bzw. App (off)", async ({ request }) => {
-    const res = await request.get("/privacy");
-    const html = await res.text();
-    expect(res.status()).toBe(200);
-    if (!SHOWCASE) {
+for (const P of PAGES) {
+  test.describe(`Datenschutzseite ${P.privacy}`, () => {
+    test("Mit Session-Cookie liefert /privacy die App", async ({ request }) => {
+      const res = await request.get(P.privacy, { headers: { cookie: SESSION_COOKIE } });
+      const html = await res.text();
+      expect(res.status()).toBe(200);
       expect(html).toContain('id="root"');
-      expect(res.headers()["x-robots-tag"]).toContain("noindex");
-      return;
-    }
-    const h = res.headers();
-    expect(h["content-type"]).toContain("text/html");
-    expect(h["cache-control"]).toMatch(/public, max-age=\d+/);
-    expect(h.vary).toContain("Cookie");
-    expect(h["x-robots-tag"]).toBeUndefined();
-    expect(html).not.toMatch(/__LANDING_|__DEMO_|LANDING:(IF|ENDIF)|@@\{|\}@@/);
-    expect(html).not.toContain('id="root"');
-    expect(html).toMatch(/<html[^>]*lang="de"/);
-    const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
-    const home = (await (await request.get("/")).text()).match(/<title>([^<]+)<\/title>/)?.[1];
-    expect(title).toMatch(/Datenschutz/i);
-    expect(title).not.toBe(home);
-    expect(title.length).toBeLessThanOrEqual(70);
-    expect((meta(html, "name", "description") ?? "").length).toBeGreaterThan(50);
-    const canonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1] ?? "";
-    expect(canonical).toMatch(/^https?:\/\/[^/]+\/privacy$/);
-    if (ORIGIN) expect(canonical).toBe(`${ORIGIN}/privacy`);
-    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
-    // Impressum-Link nur mit Variable
-    if (IMPRINT) expect(html).toContain(IMPRINT.replace(/&/g, "&amp;"));
-    else expect(html).not.toMatch(/Impressum/);
-  });
-
-  test("Lesbar ohne JavaScript", async ({ browser, baseURL }) => {
-    test.skip(!SHOWCASE, "DEMO_MODE=off: App");
-    const context = await browser.newContext({
-      javaScriptEnabled: false,
-      ignoreHTTPSErrors: true,
-      baseURL,
+      expect(res.headers().vary ?? "").toContain("Cookie");
     });
-    const page = await context.newPage();
-    await page.goto("/privacy");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    expect((await page.locator("body").innerText()).length).toBeGreaterThan(500);
-    await expect(page.getByRole("link", { name: "Impressum" })).toHaveCount(IMPRINT ? 1 : 0);
-    await context.close();
+
+    test("Ohne Cookie: vorgerendert (showcase) bzw. App (off)", async ({ request }) => {
+      const res = await request.get(P.privacy);
+      const html = await res.text();
+      expect(res.status()).toBe(200);
+      if (!SHOWCASE) {
+        expect(html).toContain('id="root"');
+        expect(res.headers()["x-robots-tag"]).toContain("noindex");
+        return;
+      }
+      const h = res.headers();
+      expect(h["content-type"]).toContain("text/html");
+      expect(h["cache-control"]).toMatch(/public, max-age=\d+/);
+      expect(h.vary).toContain("Cookie");
+      expect(h["x-robots-tag"]).toBeUndefined();
+      expect(html).not.toMatch(/__LANDING_|__DEMO_|LANDING:(IF|ENDIF)|@@\{|\}@@/);
+      expect(html).not.toContain('id="root"');
+      expect(html).toContain(`<html lang="${P.lang}"`);
+      const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
+      const home = (await (await request.get(P.path)).text()).match(/<title>([^<]+)<\/title>/)?.[1];
+      expect(title).toMatch(P.title);
+      expect(title).not.toBe(home);
+      expect(title.length).toBeLessThanOrEqual(70);
+      expect((meta(html, "name", "description") ?? "").length).toBeGreaterThan(50);
+      const canonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1] ?? "";
+      expect(new URL(canonical).pathname).toBe(P.privacy);
+      if (ORIGIN) expect(canonical).toBe(`${ORIGIN}${P.privacy}`);
+      expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+      // Impressum-Link nur mit Variable
+      if (IMPRINT) expect(html).toContain(IMPRINT.replace(/&/g, "&amp;"));
+      else expect(html).not.toContain('data-testid="privacy-imprint"');
+    });
+
+    test("Lesbar ohne JavaScript", async ({ browser, baseURL }) => {
+      test.skip(!SHOWCASE, "DEMO_MODE=off: App");
+      const context = await browser.newContext({
+        javaScriptEnabled: false,
+        ignoreHTTPSErrors: true,
+        baseURL,
+      });
+      const page = await context.newPage();
+      await page.goto(P.privacy);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect((await page.locator("body").innerText()).length).toBeGreaterThan(500);
+      await expect(page.getByRole("link", { name: P.imprint })).toHaveCount(IMPRINT ? 1 : 0);
+      await context.close();
+    });
   });
+}
+
+test("Sprachwechsel zwischen den Fassungen der Start- und Datenschutzseite", async ({ page }) => {
+  test.skip(!SHOWCASE, "DEMO_MODE=off: keine Startseite");
+  const html = page.locator("html");
+  await page.goto("/");
+  await page.getByTestId("landing-other-lang").click();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(html).toHaveAttribute("lang", "en");
+  await page.getByTestId("landing-privacy").click();
+  await expect(page).toHaveURL(/\/en\/privacy$/);
+  await expect(page.getByTestId("privacy-authoritative")).toBeVisible();
+  await page.getByTestId("privacy-other-lang").click();
+  await expect(page).toHaveURL(/[^n]\/privacy$/);
+  await expect(html).toHaveAttribute("lang", "de");
 });
 
 test.describe("GET /api/v1/public/config", () => {
@@ -197,93 +237,104 @@ test.describe("GET /api/v1/public/config", () => {
   });
 });
 
-test.describe("Landingpage Inhalt (nur showcase)", () => {
-  test.skip(!SHOWCASE, "DEMO_MODE=off: keine Landingpage");
+for (const P of PAGES) {
+  test.describe(`Landingpage ${P.path} Inhalt (nur showcase)`, () => {
+    test.skip(!SHOWCASE, "DEMO_MODE=off: keine Landingpage");
 
-  test("Kopfdaten: title, description, canonical, Open Graph, JSON-LD", async ({ request }) => {
-    const html = await (await request.get("/")).text();
-    expect(html).toMatch(/<html[^>]*lang="de"/);
-    const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
-    expect(title.length).toBeGreaterThan(10);
-    expect(title.length).toBeLessThanOrEqual(70);
-    const description = meta(html, "name", "description") ?? "";
-    expect(description.length).toBeGreaterThan(50);
-    expect(description.length).toBeLessThanOrEqual(170);
-    const canonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1] ?? "";
-    expect(canonical).toMatch(/^https?:\/\/[^/]+\/$/);
-    if (ORIGIN) expect(canonical).toBe(`${ORIGIN}/`);
-    for (const key of ["og:title", "og:description", "og:image", "og:url", "og:type"]) {
-      expect(meta(html, "property", key), key).toBeTruthy();
-    }
-    expect(meta(html, "property", "og:image")).toMatch(/^https?:\/\//);
-    expect(meta(html, "property", "og:url")).toBe(canonical);
-    expect(meta(html, "name", "twitter:card")).toBeTruthy();
-    const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
-    expect(ld, "JSON-LD").toBeTruthy();
-    const data = JSON.parse(ld ?? "{}") as Record<string, unknown>;
-    expect(data["@type"]).toBe("WebApplication");
-    expect(String(data.url ?? "")).toMatch(/^https?:\/\//);
-    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
-    // jedes Bild hat einen Alternativtext (auch leer bei Dekoration)
-    for (const img of html.match(/<img\b[^>]*>/g) ?? []) expect(img).toMatch(/\balt=/);
-  });
-
-  test("Kontakt und Impressum erscheinen nur mit Variable", async ({ request }) => {
-    const html = await (await request.get("/")).text();
-    if (CONTACT) {
-      expect(html).toMatch(/data-testid="landing-cta-contact"/);
-      expect(html).toContain(`>${LABEL}<`);
-      expect(html).toContain(CONTACT.replace(/&/g, "&amp;"));
-      expect(html).not.toContain('data-testid="landing-no-contact"');
-    } else {
-      expect(html).not.toContain('data-testid="landing-cta-contact"');
-      expect(html).toContain('data-testid="landing-no-contact"');
-    }
-    if (IMPRINT) {
-      expect(html).toContain('data-testid="landing-imprint"');
-      expect(html).toContain(IMPRINT.replace(/&/g, "&amp;"));
-    } else {
-      expect(html).not.toContain('data-testid="landing-imprint"');
-    }
-  });
-
-  test("Lesbar ohne JavaScript", async ({ browser, baseURL }) => {
-    const context = await browser.newContext({
-      javaScriptEnabled: false,
-      ignoreHTTPSErrors: true,
-      baseURL,
+    test("Kopfdaten: title, description, canonical, Open Graph, JSON-LD", async ({ request }) => {
+      const html = await (await request.get(P.path)).text();
+      expect(html).toContain(`<html lang="${P.lang}"`);
+      const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
+      expect(title.length).toBeGreaterThan(10);
+      expect(title.length).toBeLessThanOrEqual(70);
+      const description = meta(html, "name", "description") ?? "";
+      expect(description.length).toBeGreaterThan(50);
+      expect(description.length).toBeLessThanOrEqual(170);
+      const canonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1] ?? "";
+      expect(new URL(canonical).pathname).toBe(P.path);
+      if (ORIGIN) expect(canonical).toBe(`${ORIGIN}${P.path}`);
+      for (const key of ["og:title", "og:description", "og:image", "og:url", "og:type"]) {
+        expect(meta(html, "property", key), key).toBeTruthy();
+      }
+      expect(meta(html, "property", "og:image")).toMatch(/^https?:\/\//);
+      expect(meta(html, "property", "og:url")).toBe(canonical);
+      expect(meta(html, "name", "twitter:card")).toBeTruthy();
+      for (const [l, path] of [
+        ["de", "/"],
+        ["en", "/en"],
+        ["x-default", "/en"],
+      ])
+        expect(html).toMatch(new RegExp(`hreflang="${l}" href="https?://[^/"]+${path}"`));
+      // Das Vorschaubild gibt es wirklich
+      const image = await request.get(new URL(meta(html, "property", "og:image") ?? "").pathname);
+      expect(image.headers()["content-type"]).toContain("image/png");
+      const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+      expect(ld, "JSON-LD").toBeTruthy();
+      const data = JSON.parse(ld ?? "{}") as Record<string, unknown>;
+      expect(data["@type"]).toBe("WebApplication");
+      expect(String(data.url ?? "")).toMatch(/^https?:\/\//);
+      expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+      // jedes Bild hat einen Alternativtext (auch leer bei Dekoration)
+      for (const img of html.match(/<img\b[^>]*>/g) ?? []) expect(img).toMatch(/\balt=/);
     });
-    const page = await context.newPage();
-    await page.goto("/");
-    await expect(page.getByTestId("landing")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByTestId("landing-cta-demo")).toBeVisible();
-    await expect(page.getByTestId("landing-login")).toBeVisible();
-    await expect(page.getByTestId("demo-noscript")).toBeVisible();
-    await expect(page.getByTestId("demo-preview")).toBeVisible();
-    await expect(page.getByTestId("landing-cta-contact")).toHaveCount(CONTACT ? 1 : 0);
-    await expect(page.getByTestId("landing-imprint")).toHaveCount(IMPRINT ? 1 : 0);
-    await expect(page.getByTestId("landing-no-contact")).toHaveCount(CONTACT ? 0 : 1);
-    await context.close();
-  });
 
-  test("Demo unter der echten CSP: tippen, Vorschau, PDF", async ({ page }, testInfo) => {
-    const violations: string[] = [];
-    page.on("console", (m) => {
-      if (/content security policy|refused to/i.test(m.text())) violations.push(m.text());
+    test("Kontakt und Impressum erscheinen nur mit Variable", async ({ request }) => {
+      const html = await (await request.get(P.path)).text();
+      if (CONTACT) {
+        expect(html).toMatch(/data-testid="landing-cta-contact"/);
+        expect(html).toContain(`>${P.contact}<`);
+        expect(html).toContain(CONTACT.replace(/&/g, "&amp;"));
+        expect(html).not.toContain('data-testid="landing-no-contact"');
+      } else {
+        expect(html).not.toContain('data-testid="landing-cta-contact"');
+        expect(html).toContain('data-testid="landing-no-contact"');
+      }
+      if (IMPRINT) {
+        expect(html).toContain('data-testid="landing-imprint"');
+        expect(html).toContain(IMPRINT.replace(/&/g, "&amp;"));
+      } else {
+        expect(html).not.toContain('data-testid="landing-imprint"');
+      }
     });
-    await page.goto("/");
-    await page.getByTestId("landing-cta-demo").click();
-    const text = page.getByTestId("demo-text");
-    await expect(text).toBeVisible({ timeout: 30_000 });
-    await expect(text).toHaveAttribute("maxlength", MAX);
-    await text.fill("Hallo aus dem Produktions-Stack.");
-    await expect(page.getByTestId("demo-preview").last().locator("svg")).toBeVisible();
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("demo-download").click();
-    const path = testInfo.outputPath("demo.pdf");
-    await (await downloadPromise).saveAs(path);
-    expect((await readFile(path)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
-    expect(violations).toEqual([]);
+
+    test("Lesbar ohne JavaScript", async ({ browser, baseURL }) => {
+      const context = await browser.newContext({
+        javaScriptEnabled: false,
+        ignoreHTTPSErrors: true,
+        baseURL,
+      });
+      const page = await context.newPage();
+      await page.goto(P.path);
+      await expect(page.getByTestId("landing")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByTestId("landing-cta-demo")).toBeVisible();
+      await expect(page.getByTestId("landing-login")).toBeVisible();
+      await expect(page.getByTestId("demo-noscript")).toBeVisible();
+      await expect(page.getByTestId("demo-preview")).toBeVisible();
+      await expect(page.getByTestId("landing-cta-contact")).toHaveCount(CONTACT ? 1 : 0);
+      await expect(page.getByTestId("landing-imprint")).toHaveCount(IMPRINT ? 1 : 0);
+      await expect(page.getByTestId("landing-no-contact")).toHaveCount(CONTACT ? 0 : 1);
+      await context.close();
+    });
+
+    test("Demo unter der echten CSP: tippen, Vorschau, PDF", async ({ page }, testInfo) => {
+      const violations: string[] = [];
+      page.on("console", (m) => {
+        if (/content security policy|refused to/i.test(m.text())) violations.push(m.text());
+      });
+      await page.goto(P.path);
+      await page.getByTestId("landing-cta-demo").click();
+      const text = page.getByTestId("demo-text");
+      await expect(text).toBeVisible({ timeout: 30_000 });
+      await expect(text).toHaveAttribute("maxlength", MAX);
+      await text.fill("Hallo aus dem Produktions-Stack.");
+      await expect(page.getByTestId("demo-preview").last().locator("svg")).toBeVisible();
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByTestId("demo-download").click();
+      const path = testInfo.outputPath("demo.pdf");
+      await (await downloadPromise).saveAs(path);
+      expect((await readFile(path)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+      expect(violations).toEqual([]);
+    });
   });
-});
+}

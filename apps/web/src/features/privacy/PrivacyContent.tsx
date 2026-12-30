@@ -1,64 +1,55 @@
-import { lang, tx } from "@/i18n";
+import { type Lang, lang as uiLang } from "@/i18n";
+import { common as commonDe } from "@/i18n/de/common";
+import { privacy as de } from "@/i18n/de/privacy";
+import { common as commonEn } from "@/i18n/en/common";
+import { privacy as en } from "@/i18n/en/privacy";
 
-const SECTIONS: { id: string; title: string; items: string[] }[] = [
+const sections = (t: typeof de): { id: string; title: string; items: string[] }[] => [
   {
     id: "stored",
-    title: tx.privacy.stored,
-    items: [
-      tx.privacy.stored1,
-      tx.privacy.stored2,
-      tx.privacy.stored3,
-      tx.privacy.stored4,
-      tx.privacy.stored5,
-      tx.privacy.stored6,
-    ],
+    title: t.stored,
+    items: [t.stored1, t.stored2, t.stored3, t.stored4, t.stored5, t.stored6],
   },
   {
     id: "access",
-    title: tx.privacy.access,
-    items: [tx.privacy.access1, tx.privacy.access2, tx.privacy.access3, tx.privacy.access4],
+    title: t.access,
+    items: [t.access1, t.access2, t.access3, t.access4],
   },
   {
     id: "rights",
-    title: tx.privacy.rights,
-    items: [tx.privacy.rights1, tx.privacy.rights2, tx.privacy.rights3],
+    title: t.rights,
+    items: [t.rights1, t.rights2, t.rights3],
   },
   {
     id: "demo",
-    title: tx.privacy.demo,
-    items: [tx.privacy.demo1, tx.privacy.demo2, tx.privacy.demo3],
+    title: t.demo,
+    items: [t.demo1, t.demo2, t.demo3],
   },
   {
     id: "rules",
-    title: tx.privacy.rules,
-    items: [
-      tx.privacy.rules1,
-      tx.privacy.rules2,
-      tx.privacy.rules3,
-      tx.privacy.rules4,
-      tx.privacy.rules5,
-    ],
+    title: t.rules,
+    items: [t.rules1, t.rules2, t.rules3, t.rules4, t.rules5],
   },
 ];
-
-export const PRIVACY_TITLE = tx.common.privacyAndTerms;
 
 /**
  * Text der Datenschutzinfo (REQ-RMP-044, ADR-0009), vom Inhaber am 2026-11-28 freigegeben;
  * Absatz zu KI-Assistenten seit Version 2 (ADR-0026).
  * Eine Quelle für die SPA-Seite (`routes/privacy.tsx`) und die vorgerenderte `privacy.html`.
+ * Ohne `lang` gilt die Sprache der Oberfläche; die vorgerenderten Seiten geben sie vor.
  */
-export function PrivacyContent(): React.JSX.Element {
+export function PrivacyContent({ lang = uiLang }: { lang?: Lang }): React.JSX.Element {
+  const t = lang === "de" ? de : en;
   return (
     <>
-      <h1 className="mb-6 text-h1">{PRIVACY_TITLE}</h1>
+      <h1 className="mb-6 text-h1">{(lang === "de" ? commonDe : commonEn).privacyAndTerms}</h1>
       {lang !== "de" && (
         <p data-testid="privacy-authoritative" className="mb-6 text-small text-muted">
-          {tx.privacy.authoritative}
+          {t.authoritative}
         </p>
       )}
       <div className="flex flex-col gap-6">
-        {SECTIONS.map((s) => (
+        {sections(t).map((s) => (
           <section key={s.id} aria-labelledby={`privacy-${s.id}`}>
             <h2 id={`privacy-${s.id}`} className="mb-2 text-h2">
               {s.title}

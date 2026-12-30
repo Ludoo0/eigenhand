@@ -1,11 +1,14 @@
 import { useEffect } from "react";
-import { tx } from "@/i18n";
+import { type Lang, tx } from "@/i18n";
 
 const BRAND = "Eigenhand";
 const t = (name: string) => `${name} – ${BRAND}`;
 
-/** Titel der Landingpage in der SPA; gleich wie `<title>` in `landing.html`. */
-export const LANDING_TITLE = tx.titles.landing;
+/** Titel der Landingpage in der SPA; gleich wie `<title>` in `landing.html` und `landing-en.html`. */
+export const LANDING_TITLES: Record<Lang, string> = {
+  de: "Eigenhand – getippter Text in deiner Handschrift, als Goodnotes-Datei",
+  en: "Eigenhand – typed text in your handwriting, as a Goodnotes file",
+};
 
 const RULES: [RegExp, string][] = [
   [/^\/login\/?$/, t(tx.common.signIn)],

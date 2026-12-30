@@ -1,6 +1,6 @@
 /**
- * Wandelt die vorgerenderten Seiten `apps/web/dist/landing.html` und `privacy.html` (Platzhalter laut ADR-0025)
- * beim Bauen des Web-Images in Caddy-Templates (`landing.tpl.html`, `privacy.tpl.html`), das das Gateway zur Laufzeit füllt
+ * Wandelt die vorgerenderten Seiten `apps/web/dist/landing.html` und `privacy.html` samt englischer Fassung
+ * `*-en.html` (Platzhalter laut ADR-0025) beim Bauen des Web-Images in Caddy-Templates (`*.tpl.html`), das das Gateway zur Laufzeit füllt
  * (infra/Caddyfile.prod, Direktive `templates`, Delimiter `@@{ … }@@`).
  *
  * Aufruf: bun infra/scripts/landing-template.ts <dist-Ordner>
@@ -63,8 +63,7 @@ const PRIVACY_ALLOWED = new Set(["__LANDING_ORIGIN__", "__LANDING_IMPRINT_URL__"
 
 export type Page = "landing" | "privacy";
 
-export function toTemplate(html: string, page: Page = "landing"): string {
-  const name = `${page}.html`;
+export function toTemplate(html: string, page: Page = "landing", name = `${page}.html`): string {
   if (html.includes(OPEN) || html.includes(CLOSE)) {
     throw new Error(`${name} enthält den Template-Delimiter ${OPEN} / ${CLOSE}`);
   }
@@ -94,16 +93,25 @@ if (import.meta.main) {
     console.error("Aufruf: bun infra/scripts/landing-template.ts <dist-Ordner>");
     process.exit(2);
   }
-  for (const page of ["landing", "privacy"] as const) {
-    const src = join(dist, `${page}.html`);
+  const pages = [
+    ["landing", "landing"],
+    ["landing-en", "landing"],
+    ["privacy", "privacy"],
+    ["privacy-en", "privacy"],
+  ] as const;
+  for (const [file, page] of pages) {
+    const src = join(dist, `${file}.html`);
     if (!existsSync(src)) {
       console.error(
         `${src} fehlt. Der Web-Build muss die vorgerenderte Seite erzeugen (ADR-0025, Schnittstelle Frontend/Platform).`,
       );
       process.exit(1);
     }
-    writeFileSync(join(dist, `${page}.tpl.html`), toTemplate(readFileSync(src, "utf8"), page));
+    writeFileSync(
+      join(dist, `${file}.tpl.html`),
+      toTemplate(readFileSync(src, "utf8"), page, `${file}.html`),
+    );
     rmSync(src);
-    console.log(`${page}.tpl.html erzeugt, ${page}.html entfernt`);
+    console.log(`${file}.tpl.html erzeugt, ${file}.html entfernt`);
   }
 }

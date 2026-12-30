@@ -3,7 +3,7 @@
  *
  * Erzeugt aus den Quellen in `assets/brand/` (SVGs, `templates/`) mit Playwright/Chromium:
  *  - `logo.svg` / `logo-dark.svg` (Zeichen + Wortmarke, Wortmarke als Pfade, kein `<text>`)
- *  - `logo-light.png`, `logo-dark.png`, `og-light.png`, `og-dark.png`
+ *  - `logo-light.png`, `logo-dark.png`, `og-light.png`, `og-dark.png`, `og-en.png`, `og-en-dark.png`
  *  - `icon-512.png`, `icon-192.png`, `icon-maskable-512.png`, `apple-touch-icon.png`,
  *    `favicon-32.png`, `favicon-16.png`
  *  und kopiert die für die App nötigen Dateien nach `apps/web/public/`.
@@ -173,9 +173,13 @@ async function renderSvg(
   });
 }
 
-async function renderOg(page: Page, theme: "light" | "dark"): Promise<void> {
+async function renderOg(
+  page: Page,
+  theme: "light" | "dark",
+  lang: "de" | "en" = "de",
+): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 640 });
-  await page.goto(`${pathToFileURL(join(TEMPLATES, "og.html")).href}?theme=${theme}`, {
+  await page.goto(`${pathToFileURL(join(TEMPLATES, "og.html")).href}?theme=${theme}&lang=${lang}`, {
     waitUntil: "networkidle",
   });
   await page.evaluate(() => document.fonts.ready);
@@ -189,7 +193,10 @@ async function renderOg(page: Page, theme: "light" | "dark"): Promise<void> {
   if (!ok)
     throw new Error("Schriften nicht geladen (Caveat braucht Netzwerk zu fonts.googleapis.com)");
   await page.screenshot({
-    path: join(BRAND, `og-${theme}.png`),
+    path: join(
+      BRAND,
+      lang === "de" ? `og-${theme}.png` : theme === "light" ? "og-en.png" : "og-en-dark.png",
+    ),
     clip: { x: 0, y: 0, width: 1280, height: 640 },
   });
 }
@@ -222,6 +229,8 @@ async function main(): Promise<void> {
 
     await renderOg(page, "light");
     await renderOg(page, "dark");
+    await renderOg(page, "light", "en");
+    await renderOg(page, "dark", "en");
   } finally {
     await browser.close();
   }
@@ -235,6 +244,7 @@ async function main(): Promise<void> {
     "icon-192.png",
     "icon-512.png",
     "icon-maskable-512.png",
+    "og-en.png",
   ]) {
     copyFileSync(join(BRAND, f), join(PUBLIC, f));
   }

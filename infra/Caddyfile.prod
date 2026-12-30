@@ -59,7 +59,22 @@
 	}
 }
 
-# DEMO_MODE=showcase: Besucher ohne Session-Cookie sehen unter / die befüllte Landingpage, mit Cookie die App.
+# Vorgerenderte öffentliche Seite: {args[0]}.tpl.html aus dem Web-Image, zur Laufzeit befüllt. Indexierbar.
+(public_page) {
+	import security_headers
+	header Cache-Control "public, max-age=300"
+	header Vary "Cookie"
+	rewrite * /{args[0]}.tpl.html
+	templates {
+		between "@@{" "}@@"
+	}
+	reverse_proxy web:80 {
+		header_down Content-Type "text/html; charset=utf-8"
+	}
+}
+
+# DEMO_MODE=showcase: Besucher ohne Session-Cookie sehen unter / (deutsch) und /en (englisch,
+# ADR-0027) die befüllte Landingpage, mit Cookie die App.
 # Cookie-Namen: __Host-gng_session (Produktion, apps/api/src/auth.ts SESSION_COOKIE_HOST) und
 # better-auth.session_token (nicht-sichere Umgebungen). Beides nur Existenzprüfung, kein Vertrauen.
 (demo_showcase) {
@@ -68,16 +83,14 @@
 		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
 	}
 	handle @landing {
-		import security_headers
-		header Cache-Control "public, max-age=300"
-		header Vary "Cookie"
-		rewrite * /landing.tpl.html
-		templates {
-			between "@@{" "}@@"
-		}
-		reverse_proxy web:80 {
-			header_down Content-Type "text/html; charset=utf-8"
-		}
+		import public_page landing
+	}
+	@landing_en {
+		path /en /en/
+		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
+	}
+	handle @landing_en {
+		import public_page landing-en
 	}
 	handle /robots.txt {
 		import security_headers
@@ -86,7 +99,9 @@
 		respond <<TXT
 			User-agent: *
 			Allow: /$
+			Allow: /en$
 			Allow: /privacy
+			Allow: /en/privacy
 			Disallow: /api/
 			Disallow: /login
 			Disallow: /invitations/
@@ -107,7 +122,9 @@
 			<?xml version="1.0" encoding="UTF-8"?>
 			<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 			  <url><loc>{$PUBLIC_ORIGIN}/</loc></url>
+			  <url><loc>{$PUBLIC_ORIGIN}/en</loc></url>
 			  <url><loc>{$PUBLIC_ORIGIN}/privacy</loc></url>
+			  <url><loc>{$PUBLIC_ORIGIN}/en/privacy</loc></url>
 			</urlset>
 			XML 200
 	}
@@ -118,16 +135,14 @@
 		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
 	}
 	handle @privacy {
-		import security_headers
-		header Cache-Control "public, max-age=300"
-		header Vary "Cookie"
-		rewrite * /privacy.tpl.html
-		templates {
-			between "@@{" "}@@"
-		}
-		reverse_proxy web:80 {
-			header_down Content-Type "text/html; charset=utf-8"
-		}
+		import public_page privacy
+	}
+	@privacy_en {
+		path /en/privacy /en/privacy/
+		not header_regexp session Cookie (^|;\s*)(__Host-gng_session|better-auth\.session_token)=
+	}
+	handle @privacy_en {
+		import public_page privacy-en
 	}
 }
 
@@ -141,7 +156,7 @@
 	}
 
 	# Die Rohdateien/Templates der vorgerenderten Seiten (Platzhalter) ist nie öffentlich
-	@tpl path /landing.html /landing.tpl.html /privacy.html /privacy.tpl.html
+	@tpl path_regexp ^/(landing|privacy)(-en)?(\.tpl)?\.html$
 	handle @tpl {
 		respond 404
 	}

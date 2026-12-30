@@ -3,27 +3,35 @@ import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { LANDING_TITLES } from "@/lib/page-title";
 import { readLandingConfig, safeUrl } from "./config";
-import { clampText, DEMO_START_TEXT, parseMaxChars, renderDemo } from "./demo-logic";
+import { clampText, parseMaxChars, renderDemo } from "./demo-logic";
 import { createDemoPdf } from "./demo-pdf";
 import { LandingPage } from "./LandingPage";
 import { renderLandingBody } from "./prerender";
 import { makeSampleSheets } from "./samples";
+import { type Lang, landingTexts, parseLang } from "./texts";
 
-const body = renderLandingBody();
-const head = readFileSync(new URL("../../../landing.html", import.meta.url), "utf8");
+const PAGES = (["de", "en"] as Lang[]).map((lang) => ({
+  lang,
+  t: landingTexts(lang),
+  body: renderLandingBody(lang),
+  head: readFileSync(
+    new URL(`../../../landing${lang === "en" ? "-en" : ""}.html`, import.meta.url),
+    "utf8",
+  ),
+}));
+const DEMO_START_TEXT = landingTexts("de").demoSample;
 
-describe("Vorrendern (Body)", () => {
+describe.each(PAGES)("Vorrendern (Body) $lang", ({ lang, t, body }) => {
   test("alle Platzhalter vorhanden", () => {
-    for (const p of [
-      "__LANDING_CONTACT_URL__",
-      "__LANDING_CONTACT_LABEL__",
-      "__LANDING_IMPRINT_URL__",
-      "__DEMO_MAX_CHARS__",
-    ])
+    for (const p of ["__LANDING_CONTACT_URL__", "__LANDING_IMPRINT_URL__", "__DEMO_MAX_CHARS__"])
       expect(body).toContain(p);
     expect(body).toContain('data-origin="__LANDING_ORIGIN__"');
     expect(body).toContain('data-demo-max-chars="__DEMO_MAX_CHARS__"');
+    // Beschriftung des Kontakt-Knopfs: deutsch vom Betreiber, englisch fest
+    expect(body.includes("__LANDING_CONTACT_LABEL__")).toBe(lang === "de");
+    if (lang === "en") expect(body).toContain("Request access");
   });
 
   test("Blöcke vollständig, paarweise und nicht verschachtelt", () => {
@@ -55,46 +63,67 @@ describe("Vorrendern (Body)", () => {
     expect(body.match(/<h2[ >]/g)?.length).toBeGreaterThanOrEqual(3);
     expect(body).toContain("<h3");
     expect([...body.matchAll(/<nav aria-label="([^"]+)"/g)].length).toBe(2);
-    for (const id of ["top", "so-gehts", "demo", "grundsaetze", "kontakt", "inhalt"])
+    for (const id of ["top", t.idHow, "demo", t.idPrinciples, "kontakt", "inhalt"])
       expect(body).toContain(`id="${id}"`);
-    expect(body).toContain("Getippter Text.");
+    expect(body).toContain(t.h1a);
     expect(body).toContain('data-testid="landing-login"');
     expect(body).toContain('data-testid="demo-noscript"');
     expect(body).toContain('data-testid="demo-preview"');
   });
 
   test("deterministisch, ohne externe Ressourcen", () => {
-    expect(renderLandingBody()).toBe(body);
+    expect(renderLandingBody(lang)).toBe(body);
     expect(body).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
     expect(body).not.toContain("fonts.googleapis");
   });
+
+  test("Demo in der Sprache der Seite, Verweise auf die andere Fassung", () => {
+    expect(body).toContain(`data-lang="${lang}"`);
+    expect(body).toMatch(
+      new RegExp(`href="${t.otherPath}" hrefLang="${t.otherLang}" lang="${t.otherLang}"`, "i"),
+    );
+    expect(body).toContain(`href="${t.privacyPath}"`);
+    expect(body).toContain(t.unofficial);
+  });
 });
 
-describe("landing.html (Kopfdaten)", () => {
+describe.each(PAGES)("landing.html (Kopfdaten) $lang", ({ lang, t, head }) => {
   test("Titel, Beschreibung, canonical, OG, Twitter, JSON-LD", () => {
-    expect(head).toContain('<html lang="de">');
-    expect(head).toMatch(/<title>[^<]{10,}<\/title>/);
+    expect(head).toContain(`<html lang="${lang}">`);
+    expect(head).toContain(`<title>${LANDING_TITLES[lang]}</title>`);
     const desc = /name="description"\s+content="([^"]+)"/.exec(head)?.[1] ?? "";
     expect(desc.length).toBeGreaterThan(50);
     expect(desc.length).toBeLessThanOrEqual(160);
-    expect(head).toContain('rel="canonical" href="__LANDING_ORIGIN__/"');
+    expect(head).toContain(`rel="canonical" href="__LANDING_ORIGIN__${t.path}"`);
     for (const k of ["og:title", "og:description", "og:url", "og:image"])
       expect(head).toContain(`property="${k}"`);
-    expect(head).toContain('content="__LANDING_ORIGIN__/og-light.png"');
+    expect(head).toContain(
+      `content="__LANDING_ORIGIN__/${lang === "de" ? "og-light" : "og-en"}.png"`,
+    );
     expect(head).toContain('name="twitter:card" content="summary_large_image"');
     const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(head)?.[1] ?? "";
     const json = JSON.parse(ld);
     expect(json["@type"]).toBe("WebApplication");
-    expect(json.inLanguage).toBe("de");
+    expect(json.inLanguage).toBe(lang);
+    expect(json.url).toBe(`__LANDING_ORIGIN__${t.path}`);
+    for (const [l, p] of [
+      ["de", "/"],
+      ["en", "/en"],
+      ["x-default", "/en"],
+    ])
+      expect(head).toContain(
+        `<link rel="alternate" hreflang="${l}" href="__LANDING_ORIGIN__${p}" />`,
+      );
     expect(head).toContain("<!--LANDING_BODY-->");
   });
 });
 
 describe("LandingPage (ohne Vorlagenmodus)", () => {
-  const sheets = makeSampleSheets();
+  const sheets = makeSampleSheets("de");
   const render = (p: { contactUrl?: string; imprintUrl?: string }) =>
     renderToString(
       createElement(LandingPage, {
+        lang: "de",
         origin: "https://x.example",
         contactLabel: "Zugang anfragen",
         demoMaxChars: 600,
@@ -114,6 +143,30 @@ describe("LandingPage (ohne Vorlagenmodus)", () => {
     expect(h).toContain('data-testid="landing-cta-contact"');
     expect(h).toContain("Zugang anfragen");
     expect(h).toContain('href="https://x.example/impressum"');
+  });
+});
+
+describe("Englische Startseite", () => {
+  const page = PAGES.find((p) => p.lang === "en");
+  test("keine deutschen Reste außer dem Verweis auf die deutsche Fassung", () => {
+    const text = `${page?.head} ${page?.body}`
+      .replace(/<svg[\s\S]*?<\/svg>/g, " ")
+      .replaceAll(">Deutsch<", "><");
+    expect(
+      text.match(
+        /[äöüÄÖÜß„]|\b(und|oder|der|die|das|nicht|kein|keine|ist|für|mit|dein|deine|du|Anmelden|Datenschutz|Zeichen)\b/g,
+      ),
+    ).toBeNull();
+  });
+  test("Beispieltexte passen auf die Seite", () => {
+    for (const lang of ["de", "en"] as const)
+      for (const text of [landingTexts(lang).heroSample, landingTexts(lang).demoSample])
+        expect(renderDemo(text, "lined").overflow).toBe(false);
+  });
+  test("Sprache aus data-lang, unbekannt = Deutsch", () => {
+    expect(parseLang("en")).toBe("en");
+    expect(parseLang("de")).toBe("de");
+    expect(parseLang(undefined)).toBe("de");
   });
 });
 

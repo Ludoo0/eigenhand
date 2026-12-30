@@ -23,7 +23,7 @@ import {
   resendSecondsLeft,
 } from "@/features/account/invite-form";
 import { clearPendingInvite, readPendingInvite } from "@/features/account/logic";
-import { tx } from "@/i18n";
+import { homePath, tx } from "@/i18n";
 import { errorMessage, isApiError } from "@/lib/api";
 import { getAuthClient, passkeySupported } from "@/lib/auth-client";
 import { qk, useMe } from "@/lib/hooks";
@@ -75,7 +75,7 @@ export function InvitationAcceptPage() {
           {tx.errors.invitationInvalid}
         </p>
         <Button asChild variant="ghost" data-testid="invitation-dismiss">
-          <Link to="/" onClick={clearPendingInvite}>
+          <Link to={homePath} onClick={clearPendingInvite}>
             {tx.common.toHome}
           </Link>
         </Button>
@@ -93,7 +93,7 @@ export function InvitationAcceptPage() {
         </h1>
         <p className="text-muted">{tx.auth.nothingToDo}</p>
         <Button asChild data-testid="invitation-continue">
-          <Link to="/">{tx.common.toHome}</Link>
+          <Link to={homePath}>{tx.common.toHome}</Link>
         </Button>
       </Shell>
     );
@@ -172,7 +172,7 @@ function AcceptWhenSignedIn({ token }: { token: string }) {
           data-testid="invitation-dismiss"
           onClick={() => {
             clearPendingInvite();
-            void navigate({ to: "/" });
+            void navigate({ to: homePath });
           }}
         >
           {tx.common.toHome}

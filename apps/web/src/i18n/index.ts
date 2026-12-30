@@ -3,7 +3,7 @@ import { de, type Messages } from "./de";
 import { en } from "./en";
 import { intlLocale, lang } from "./lang";
 
-export { intlLocale, LANGS, type Lang, lang, langOf, localeOf, switchLang } from "./lang";
+export { homePath, intlLocale, LANGS, type Lang, lang, langOf, localeOf, switchLang } from "./lang";
 
 /** Zahl mit fester Zahl an Nachkommastellen: „1,5“ bzw. „1.5“. */
 export const fmtDecimal = (n: number, digits = 1): string =>

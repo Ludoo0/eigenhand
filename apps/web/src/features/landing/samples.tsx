@@ -3,11 +3,7 @@
 import type { SampleSheets } from "./DemoPlaceholder";
 import { DEMO_PEN, type DemoPaperId, paperSpec, renderDemo } from "./demo-logic";
 import { SheetSvg } from "./SheetSvg";
-
-export const HERO_TEXT =
-  "Einkauf für Samstag:\n\nÄpfel und Birnen\n\nBrot vom Bäcker\n\nGeschenk für Oma\n\nMathe: 12 + 7 = 19";
-export const DEMO_SAMPLE_TEXT =
-  "Liebe Oma,\ndanke für das schöne Geschenk!\nBis Sonntag, deine Lena";
+import { type Lang, landingTexts } from "./texts";
 
 function sheet(text: string, paper: DemoPaperId, label: string): React.JSX.Element {
   const r = renderDemo(text, paper);
@@ -22,13 +18,10 @@ function sheet(text: string, paper: DemoPaperId, label: string): React.JSX.Eleme
   );
 }
 
-export function makeSampleSheets(): SampleSheets {
+export function makeSampleSheets(lang: Lang): SampleSheets {
+  const t = landingTexts(lang);
   return {
-    hero: sheet(HERO_TEXT, "lined", "Beispielseite: Einkaufszettel in synthetischer Handschrift"),
-    demo: sheet(
-      DEMO_SAMPLE_TEXT,
-      "lined",
-      "Beispielseite: Brief an Oma in synthetischer Handschrift",
-    ),
+    hero: sheet(t.heroSample, "lined", t.heroSampleLabel),
+    demo: sheet(t.demoSample, "lined", t.demoSampleLabel),
   };
 }

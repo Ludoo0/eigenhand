@@ -13,18 +13,16 @@ import {
 
 export type DemoPaperId = "blank" | "lined" | "grid";
 
-export const DEMO_PAPERS: { id: DemoPaperId; label: string; spec: PaperSpec }[] = [
-  { id: "blank", label: "Blanko", spec: { kind: "blank" } },
-  { id: "lined", label: "Liniert", spec: { kind: "ruled", lineatur: "adult", marginMm: 0 } },
-  { id: "grid", label: "Kariert", spec: { kind: "squared", cellMm: 5, marginMm: 0 } },
+export const DEMO_PAPERS: { id: DemoPaperId; spec: PaperSpec }[] = [
+  { id: "blank", spec: { kind: "blank" } },
+  { id: "lined", spec: { kind: "ruled", lineatur: "adult", marginMm: 0 } },
+  { id: "grid", spec: { kind: "squared", cellMm: 5, marginMm: 0 } },
 ];
 
 /** Fester Seed: gleiche Eingabe, gleiche Schrift (ADR-0008). */
 export const DEMO_SEED = 1;
 export const DEMO_PAGE = { widthMm: 148, heightMm: 210 } as const;
 export const DEMO_PEN = { color: "#2443c9", widthMm: 0.5 } as const;
-export const DEMO_START_TEXT =
-  "Liebe Oma,\ndanke für das schöne Geschenk!\nBis Sonntag, deine Lena";
 export const DEMO_FILENAME = "eigenhand-demo.pdf";
 
 export const clampText = (text: string, max: number): string => text.slice(0, max);

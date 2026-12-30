@@ -14,7 +14,15 @@ Das Repo wird einem englischsprachigen Publikum vorgestellt. Wer kein Deutsch ka
 - **Nur Englisch:** Startprüfung und Logs des Servers, Ausgaben der Backup-Skripte, MCP-Werkzeuge, `README.md`, `SECURITY.md`, `docs/process/deploy.md` und `.env.production.example`. Die deutsche README liegt in `README.de.md`. Specs, ADRs und Status bleiben deutsch.
 - **Proben:** neues Set `saetze_en` (englische Kontrollsätze) und `zeichen` (`$ £ & @ #`), beide optional. In der englischen Oberfläche sind `ä ö ü ß Ä Ö Ü „ “` optional und zählen in der Anzeige nicht mit. Die API rechnet die Abdeckung unverändert.
 - **Datenschutzinfo:** Die deutsche Fassung ist maßgeblich, die englische sagt das. Der Inhalt ist gleich, deshalb bleibt es bei Version 2 ohne neue Bestätigung.
-- **Später:** Startseite und Demo (ADR-0025) unter `/en`, `CONTRIBUTING.md` und `infra/README.md` auf Englisch.
+- **Später:** Startseite und Demo (ADR-0025) unter `/en` (umgesetzt, siehe Ergänzung), `CONTRIBUTING.md` und `infra/README.md` auf Englisch.
+
+## Ergänzung (2026-12-30): Startseite und Datenschutzseite auf Englisch
+- **Adressen:** `/` und `/privacy` bleiben deutsch, `/en` und `/en/privacy` sind englisch. Beide Fassungen kommen aus denselben Komponenten, werden vorgerendert und vom Gateway befüllt (ADR-0025).
+- **Die Sprache hängt an der Adresse**, nicht an Browser oder Einstellung. Es gibt keine automatische Umleitung: So sehen alle hinter einem geteilten Link dasselbe, und Suchmaschinen finden beide Fassungen (`hreflang`, `x-default` = `/en`). Ein Verweis im Kopf wechselt die Fassung.
+- **Angemeldete** landen von `/en` in der App. „Zur Startseite“ führt in der englischen App nach `/en`.
+- **Kontakt-Knopf:** `LANDING_CONTACT_LABEL` gilt nur für die deutsche Seite, die englische sagt immer „Request access“. Das spart eine weitere Variable.
+- **Hinweis im Fuß beider Fassungen:** inoffizielles Projekt, nicht mit Goodnotes verbunden.
+- **Vorschaubild:** `og-en.png` (und `og-en-dark.png` für die README) aus derselben Vorlage.
 
 ## Folgen
 - + Keine neue Abhängigkeit, fehlende Texte fallen vor dem Merge auf.

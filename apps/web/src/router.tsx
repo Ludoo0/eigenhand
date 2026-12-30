@@ -3,6 +3,8 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  Navigate,
+  redirect,
 } from "@tanstack/react-router";
 import { Shell } from "@/components/shell/Shell";
 import { AuthCallbackPage } from "@/routes/auth-callback";
@@ -83,6 +85,15 @@ const routeTree = rootRoute.addChildren([
   page("/consent", ConsentPage),
   page("/privacy", PrivacyPage),
   page("/invitations/$token", InvitationAcceptPage),
+  // Englische Startseite (ADR-0027): Besucher bedient der Shell bzw. das Gateway; Angemeldete landen in der App.
+  page("/en", () => <Navigate to="/" replace />),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/en/privacy",
+    beforeLoad: () => {
+      throw redirect({ to: "/privacy" });
+    },
+  }),
 ]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
